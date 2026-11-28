@@ -2756,6 +2756,7 @@ document.body.insertAdjacentHTML('beforeend', `<button class="qfab" id="qfab" ty
     history.replaceState(null, '', clean);
   }
   hooks.saved = () => schedule();
+  hooks.daysPulled = () => refreshDaysCache();
   await initSync();
   await refreshDaysCache();
 })();

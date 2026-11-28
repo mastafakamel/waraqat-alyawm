@@ -21,8 +21,9 @@ export const state = {
   aiBusy: null, // 'day' أو 'week' وإحنا مستنيين تقرير الذكاء الاصطناعي (مابيتحفظش)
 };
 
-// main.js بيربط هنا: بعد أي حفظ، المزامنة تعرف إن فيه جديد ترفعه
-export const hooks = { saved: null };
+// main.js بيربط هنا: بعد أي حفظ، المزامنة تعرف إن فيه جديد ترفعه.
+// وdaysPulled: المزامنة سحبت أيام من جهاز تاني، فـ main.js يعيد تحميل كاش الأيام (أرقام الأهداف بتتحسب منه).
+export const hooks = { saved: null, daysPulled: null };
 
 const listeners = new Set();
 export function subscribe(fn) {

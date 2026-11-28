@@ -11,7 +11,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { allDocs, getDoc, putDoc } from './db.js';
 import { takeRemote, useQuota, keyOf } from './logic.js';
-import { state, emit, flush, loadLists, loadDay } from './store.js';
+import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
 
 const QUOTA = 400; // طلبات في اليوم
 const isData = (id) => /^(day|list)\//.test(id);
@@ -228,6 +228,8 @@ export async function syncNow() {
       // لو جه جديد يخص اللي مفتوح دلوقتي، نعيد تحميله
       if (changed.some((id) => id.startsWith('list/'))) await loadLists();
       if (changed.length) await loadDay(state.cur);
+      // أيام اتسجّلت على جهاز تاني: أرقام الأهداف محتاجة تتحسب من جديد
+      if (changed.some((id) => id.startsWith('day/'))) await hooks.daysPulled?.();
       info.last = Date.now();
       set('ok');
     } catch (e) {

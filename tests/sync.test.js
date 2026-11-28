@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
 
 const { configure, signUp, signIn, syncNow, signOut, info } = await import('../js/sync.js');
-const { state, setK, flush, loadDay } = await import('../js/store.js');
+const { state, setK, flush, loadDay, hooks } = await import('../js/store.js');
 const { getDoc, putDoc } = await import('../js/db.js');
 
 // ---------- السيرفر المزيّف ----------
@@ -139,4 +139,24 @@ test('الأهداف اللي put_docs القديم رماها بتترفع مر
   const before = puts();
   await syncNow();
   assert.equal(puts(), before);
+});
+
+// أرقام الأهداف بتتحسب من كاش الأيام في main.js. لو المزامنة سحبت أيام من جهاز تاني ومحدش قاله،
+// الأرقام بتفضل قديمة لحد ما التطبيق يتقفل ويتفتح (حصل بعد الدخول: هدف الإنجليزي فضل ٠ من ٣٠).
+test('لما المزامنة تسحب أيام جديدة بتقول لـ main.js عشان أرقام الأهداف تتحدّث', async () => {
+  await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
+  let calls = 0;
+  hooks.daysPulled = () => { calls += 1; };
+
+  // جه قايمة بس من غير أيام: مفيش داعي تتنادى
+  server.docs.set('list/ideas', { id: 'list/ideas', data: { items: [] }, updated_at: Date.now() + 60_000, synced_at: stamp() });
+  await syncNow();
+  assert.equal(calls, 0);
+
+  // يوم تاني غير المفتوح، متسجّل على جهاز تاني
+  server.docs.set('day/2026-11-18', { id: 'day/2026-11-18', data: { engm: 90 }, updated_at: Date.now() + 60_000, synced_at: stamp() });
+  await syncNow();
+  assert.equal(calls, 1);
+
+  hooks.daysPulled = null;
 });

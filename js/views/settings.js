@@ -122,7 +122,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
         <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(ev.cur)}/${fmtNum(ev.target)}</span></div>
         ${ev.steps?.length ? `<div class="list">${ev.steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
           <button class="tk-c" type="button" data-act="pgstep" data-id="${id}" data-sid="${esc(st.id)}" aria-pressed="${!!st.done}" aria-label="${esc(st.t)}"><i>${st.done ? ic(P.check) : ''}</i></button>
-          <div class="tk-m"><span class="tk-t">${esc(st.t)}</span></div>
+          <div class="tk-m"><span class="tk-t"><bdi>${esc(st.t)}</bdi></span></div>
           <button class="ib" type="button" data-act="pgstepdel" data-id="${id}" data-sid="${esc(st.id)}" aria-label="امسح الخطوة">${ic(P.close)}</button>
         </div>`).join('')}</div>` : '<p class="hint">ضيف أول خطوة تحت.</p>'}
         <form class="addrow" data-act="pgstepadd" data-pid="${id}">

@@ -43,7 +43,7 @@ function taskRow(t, today, where, goalMap) {
   return `<div class="tk${t.done ? ' done' : ''}${pri ? ' pri' : ''}">
     <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
     <button class="tk-m tk-editb" type="button" data-act="tedit" data-id="${esc(t.id)}" aria-label="عدّل المهمة: ${esc(t.t)}">
-      <span class="tk-t">${pri ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}${esc(t.t)}</span>
+      <span class="tk-t">${pri ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}<bdi>${esc(t.t)}</bdi></span>
       <span class="tk-tags">
         ${t.cat ? `<span class="tcat">${esc(t.cat)}</span>` : ''}
         ${dueBadge}

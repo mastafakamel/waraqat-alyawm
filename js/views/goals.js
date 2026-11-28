@@ -180,7 +180,7 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
   return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
       <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
       <button class="tk-m tk-editb" type="button" data-act="tedit" data-id="${esc(t.id)}" aria-label="عدّل المهمة: ${esc(t.t)}">
-        <span class="tk-t">${t.pri && !t.done ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}${esc(t.t)}</span>
+        <span class="tk-t">${t.pri && !t.done ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}<bdi>${esc(t.t)}</bdi></span>
         <span class="tk-tags">
           ${proj ? `<span class="g-tag">${ico('target')}<span>${esc(proj.t)}</span></span>` : ''}
           ${t.cat ? `<span class="tcat">${esc(t.cat)}</span>` : ''}
@@ -208,10 +208,10 @@ function nextStepHtml(p, openTasks) {
       ? `<button type="button" class="g-act attn now-next-btn" data-act="gstog" data-gid="${id}" data-sid="${esc(next.id)}">${ic(P.check)}خلّصتها</button>`
       : `<button type="button" class="g-act attn now-next-btn" data-act="tdone" data-id="${esc(nextTask.id)}">${ic(P.check)}خلّصتها</button>`;
     body = `<div class="now-next-row">
-        <span class="now-next-t">${esc((next || nextTask).t)}</span>
+        <span class="now-next-t"><bdi>${esc((next || nextTask).t)}</bdi></span>
         ${btn}
       </div>
-      ${after.length ? `<span class="now-next-after">بعدها: ${esc(after.slice(0, 2).join('، '))}${after.length > 2 ? ` و${fmtNum(after.length - 2)} كمان` : ''}</span>` : ''}`;
+      ${after.length ? `<span class="now-next-after">بعدها: ${after.slice(0, 2).map((t) => `<bdi>${esc(t)}</bdi>`).join('، ')}${after.length > 2 ? ` و${fmtNum(after.length - 2)} كمان` : ''}</span>` : ''}`;
   } else if (steps.length) {
     body = `<div class="now-next-row">
         <span class="now-next-t">كل الخطوات خلصت</span>
@@ -960,7 +960,7 @@ export function updateGoalDetail(sh, g, sys, s) {
       <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(steps.filter((x) => x.done).length)}/${fmtNum(steps.length)}</span></div>
       ${steps.length ? `<div class="list">${steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
         <button class="tk-c" type="button" data-act="gstog" data-gid="${id}" data-sid="${esc(st.id)}" aria-pressed="${!!st.done}" aria-label="${esc(st.t)}"><i>${st.done ? ic(P.check) : ''}</i></button>
-        <div class="tk-m"><span class="tk-t">${esc(st.t)}</span></div>
+        <div class="tk-m"><span class="tk-t"><bdi>${esc(st.t)}</bdi></span></div>
         <button class="ib" type="button" data-act="gsdel" data-gid="${id}" data-sid="${esc(st.id)}" aria-label="امسح الخطوة">${ic(P.close)}</button>
       </div>`).join('')}</div>` : '<p class="hint">لسه مفيش خطوات — ضيف أول خطوة واضحة تحت.</p>'}
       ${!g.done ? `<form class="addrow" data-act="gstepadd" data-gid="${id}">
@@ -973,7 +973,7 @@ export function updateGoalDetail(sh, g, sys, s) {
       <div class="blk-h"><h3>مهام المشروع</h3><span>${fmtNum(linked.length)}</span></div>
       ${linked.length ? `<div class="list">${linked.map((t) => `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
         <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
-        <div class="tk-m"><span class="tk-t">${esc(t.t)}</span><span class="tk-tags"><span class="tcat">${t.due ? (t.due <= s.today ? 'النهاردة' : shortDate(t.due)) : 'مجمّدة'}</span></span></div>
+        <div class="tk-m"><span class="tk-t"><bdi>${esc(t.t)}</bdi></span><span class="tk-tags"><span class="tcat">${t.due ? (t.due <= s.today ? 'النهاردة' : shortDate(t.due)) : 'مجمّدة'}</span></span></div>
       </div>`).join('')}</div>` : '<p class="hint">أي مهمة تضيفها هنا بتتربط بالمشروع (مع احترام حد ٣ مهام للنهاردة).</p>'}
       ${!g.done ? `<form class="addrow" data-act="gtaskadd" data-gid="${id}">
         <input class="fld" data-role="gtaskin" placeholder="+ مهمة للنهاردة في المشروع ده…" aria-label="مهمة جديدة" autocomplete="off" enterkeyhint="done">
