@@ -52,7 +52,7 @@ export function periodCardToday(p, ev, s) {
       <div class="gcard-h">
         <span class="g-med">${ico(ev.kindIcon)}</span>
         <button type="button" class="g-main" data-act="pdetail" data-id="${id}" aria-label="هدف الفترة: ${esc(ev.title)}">
-          <span class="g-src">هدف الفترة${p.name ? ` · ${esc(p.name)}` : ''} · ${esc(ev.kindLabel)}</span>
+          <span class="g-src">هدف الفترة${p.name ? `، ${esc(p.name)}` : ''}، ${esc(ev.kindLabel)}</span>
           <span class="g-title">${esc(ev.title)}</span>
         </button>
         <span class="g-pct ${ev.status}">${esc(ev.statusText)}</span>
@@ -89,7 +89,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
   if (!box || !p) return;
   const id = esc(p.id);
   const pd = periodDay(p, s.today);
-  const rangeStr = `${periodLabel(p)}${pd && s.today >= p.from && s.today <= p.to ? ` · يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}` : ''}`;
+  const rangeStr = `${periodLabel(p)}${pd && s.today >= p.from && s.today <= p.to ? `، يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}` : ''}`;
 
   let goalHtml = '';
   if (ev) {
@@ -134,12 +134,12 @@ export function updatePeriodDetail(sh, p, ev, s) {
     goalHtml = `<div class="panel g-detsum">
         <div class="gcard-h">
           <span class="g-med">${ico(ev.kindIcon)}</span>
-          <div class="g-main"><span class="g-title">${esc(ev.title)}</span><span class="g-src">${esc(ev.kindLabel)} · ${esc(ev.sourceLabel)}</span></div>
+          <div class="g-main"><span class="g-title">${esc(ev.title)}</span><span class="g-src">${esc(ev.kindLabel)}، ${esc(ev.sourceLabel)}</span></div>
           <span class="g-pct ${ev.status}">${esc(ev.statusText)}</span>
         </div>
         <div class="pace-bar tall" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div>${showTick ? `<span class="pace-tick" style="inset-inline-start:${ev.timePct}%"></span>` : ''}</div>
         <div class="pace-meta"><span class="pace-val">${valStr} (${fmtNum(ev.pct)}٪)</span><span class="pace-tag ${ev.status}">${esc(ev.paceText)}</span></div>
-        ${ev.streak >= 2 ? `<p class="note" style="margin:0">أطول سلسلة متواصلة: <b>${fmtDays(ev.streak)}</b>${ev.slipped ? ` · أيام وقعت: ${fmtNum(ev.slipped)}` : ''}</p>` : ''}
+        ${ev.streak >= 2 ? `<p class="note" style="margin:0">أطول سلسلة متواصلة: <b>${fmtDays(ev.streak)}</b>${ev.slipped ? `، أيام وقعت: ${fmtNum(ev.slipped)}` : ''}</p>` : ''}
       </div>
       ${controls}${stepsBox}`;
   } else {
@@ -467,7 +467,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
     const pd = periodDay(curP, s.today);
     periodHtml += `<div class="card"><div class="pad">
         <b>${esc(curP.name || periodLabel(curP))}</b>
-        <span>${periodLabel(curP)} · يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curEv ? ` · الهدف: ${esc(curEv.title)} (${fmtNum(curEv.pct)}٪)` : ''}</span>
+        <span>${periodLabel(curP)}، يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curEv ? `، الهدف: ${esc(curEv.title)} (${fmtNum(curEv.pct)}٪)` : ''}</span>
         <div class="btns">
           <button type="button" data-act="pdetail" data-id="${esc(curP.id)}">التفاصيل والتقييم</button>
           <button type="button" data-act="pform" data-id="${esc(curP.id)}">تعديل</button>
@@ -487,7 +487,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         const ev = evalPeriodGoal(p, { days, metrics: s.metrics, today: s.today, settings: cfg });
         const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : `${fmtNum(ev.pct)}٪`}</span>` : '';
         return `<button class="srow srow-b" type="button" data-act="pdetail" data-id="${esc(p.id)}" style="width:100%;padding-inline:14px">
-            <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? ` · ${esc(ev.title)}` : ''}</span></span>
+            <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? `، ${esc(ev.title)}` : ''}</span></span>
             ${badge}
           </button>`;
       }).join('')}</div>`;
@@ -499,7 +499,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         const list = cfg.habits.filter((h) => h.g === g.id);
         return `<div class="grp"><span>${esc(g.name)}</span><span>${fmtNum(list.filter((x) => x.on !== false).length)}/${fmtNum(list.length)}</span></div>
           <div class="card">${list.map((h) => `<div class="srow${h.on === false ? ' off' : ''}">
-            <button class="srow-b" type="button" data-act="hform" data-k="${esc(h.k)}"><span class="m"><b>${esc(h.n)}</b><span>${h.workout ? 'نوع + وقت + أرقام' : h.numU ? `مع رقم (${esc(h.numU)})` : 'تم / جزئي'}${h.rem ? ` · تذكير ${fmt12(h.rem)}` : ''}</span></span></button>
+            <button class="srow-b" type="button" data-act="hform" data-k="${esc(h.k)}"><span class="m"><b>${esc(h.n)}</b><span>${h.workout ? 'نوع + وقت + أرقام' : h.numU ? `مع رقم (${esc(h.numU)})` : 'تم / جزئي'}${h.rem ? `، تذكير ${fmt12(h.rem)}` : ''}</span></span></button>
             <button class="sw" type="button" role="switch" data-act="htoggle" data-k="${esc(h.k)}" aria-checked="${h.on !== false}" aria-label="${esc(h.n)}"><i></i></button>
           </div>`).join('') || '<p class="empty-s">مفيش عادات في الركن ده.</p>'}</div>`;
       }).join('')}
@@ -585,7 +585,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
     nc.tasksPin ? 'المهام في الستارة' : '',
     ui.push?.subscribed ? 'إشعارات الخلفية شغالة' : '',
     remCount ? `${fmtNum(remCount)} عادات ليهم ميعاد` : '',
-  ].filter(Boolean).join(' · ') || 'قائمة المهام في الستارة + أوقات العادات';
+  ].filter(Boolean).join('، ') || 'قائمة المهام في الستارة + أوقات العادات';
   const notifyHtml = `<div class="blk">
       <div class="card">
         <div class="srow">
@@ -627,12 +627,12 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
   const html = [
-    accSection('targets', 'اليوم والأهداف', `بداية ${fmtNum(cfg.dayStart)} ص · نوم ${fmtNum(cfg.sleepTarget)} س · شغل ${fmtNum(cfg.workTarget)} س`, targetsHtml, openSet),
+    accSection('targets', 'اليوم والأهداف', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)} س، شغل ${fmtNum(cfg.workTarget)} س`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('period', 'الفترة وهدف الفترة', curP ? (curEv ? `${curEv.title} (${fmtNum(curEv.pct)}٪)` : periodLabel(curP)) : 'مفيش فترة حالية', periodHtml, openSet),
     accSection('areas', 'مجالات الحياة (الفلتر والخريطة)', `${fmtNum(areasList.length)} مجالات قابلة للتخصيص`, areasHtml, openSet),
     accSection('habits', 'العادات والأركان', `${fmtNum(actHabits.length)} عادة في ${fmtNum(cfg.habitGroups.length)} أركان`, habitsHtml, openSet),
-    accSection('cats', 'المشاريع والتصنيفات', `${fmtNum(cfg.projects.length)} مشروع · وقت · فلوس · أفكار`, catsHtml, openSet),
+    accSection('cats', 'المشاريع والتصنيفات', `${fmtNum(cfg.projects.length)} مشروع، وقت، فلوس، أفكار`, catsHtml, openSet),
     accSection('stars', 'البنود الأساسية ★', `${fmtNum(enabledStars)} من ٨ مفعّلين`, starsHtml, openSet),
     accSection('metrics', 'مقاييسي', `${fmtNum((s.metrics || []).length)} مقياس`, metricsHtml, openSet),
     accSection('sync', 'النسخة الاحتياطية والمزامنة', sx.email ? `داخل بـ ${sx.email}` : 'تصدير / استيراد / Supabase', syncHtml, openSet),

@@ -57,7 +57,7 @@ function taskRow(t, today, where, goalMap) {
 }
 
 function group(title, list, today, where, emptyMsg, goalMap) {
-  const head = `<div class="sec"><b>${title}</b>${list.length ? `<span>${fmtNum(list.length)}</span>` : ''}</div>`;
+  const head = `<div class="sec"><b>${title}</b>${list.length ? `<span class="mut">${fmtNum(list.length)}</span>` : ''}</div>`;
   if (!list.length) return `${head}<div class="list"><p class="empty-s">${emptyMsg}</p></div>`;
   return `${head}<div class="list">${list.map((t) => taskRow(t, today, where, goalMap)).join('')}</div>`;
 }

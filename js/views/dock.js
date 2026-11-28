@@ -78,7 +78,7 @@ export function updateDock(root, ui, away, settings) {
     }
   } else if (ui.qmode === 'filter' && v) {
     const aName = areas.find((a) => a.id === ui.qarea)?.name || '';
-    hint.innerHTML = `هيعدّي على <b>الفلتر</b>${aName ? ` · مجال ${esc(aName)}` : ''}`;
+    hint.innerHTML = `هيعدّي على <b>الفلتر</b>${aName ? `، مجال ${esc(aName)}` : ''}`;
   } else if (ui.qmode === 'line' && v) {
     hint.textContent = `هيتضاف لـ "${lineTarget(new Date().getHours(), ds).label}"${where}`;
   } else {

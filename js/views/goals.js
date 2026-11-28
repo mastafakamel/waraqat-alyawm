@@ -60,7 +60,7 @@ export function planHeader(s) {
   const curP = periodOf(s.periods, s.today);
   const pd = periodDay(curP, s.today);
   const sub = pd
-    ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? ` · ${esc(curP.name)}` : ' في الفترة'}</button>`
+    ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? `، ${esc(curP.name)}` : ' في الفترة'}</button>`
     : `<span class="plan-h-sub">${esc(dateTitle(s.today))}</span>`;
   return `<div class="top-hero plan-h">
       <div class="top-dt">
@@ -83,7 +83,7 @@ export function reviewBannerHtml(rev) {
       <div class="rev-ban-h">
         <span class="g-med sm attn">${ico('inbox')}</span>
         <div class="rev-ban-m">
-          <b>${esc(head)} · وقت المراجعة</b>
+          <b>${esc(head)}، وقت المراجعة</b>
           <span>${esc(sub)}</span>
         </div>
       </div>
@@ -288,7 +288,7 @@ function renderNowView(s, sys, ctx = {}) {
 
   const tasksSection = `<div class="sec">
       <b>مهام النهاردة</b>
-      <span class="${capCls}">${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}${overCap ? ' · فوق الحد' : atCap ? ' · كفاية للنهاردة' : ''}</span>
+      <span class="${capCls}">${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}${overCap ? '، فوق الحد' : atCap ? '، كفاية للنهاردة' : ''}</span>
     </div>
     ${tasksBody}
     <div class="now-tacts">
@@ -298,7 +298,7 @@ function renderNowView(s, sys, ctx = {}) {
 
   // ٣. أهداف بقياس (تتحدّث تلقائي من العادات/الوقت أو عدّاد يدوي — من غير ما تكسر قاعدة المشروع الواحد)
   const trackedSection = sys.trackedGoals.length
-    ? `<div class="sec"><b>أهداف بقياس</b><span class="mut">${fmtNum(sys.trackedGoals.length)} · تتحدّث من يومك</span></div>
+    ? `<div class="sec"><b>أهداف بقياس</b><span class="mut">${fmtNum(sys.trackedGoals.length)}، تتحدّث من يومك</span></div>
       <section class="panel tgoal-list" aria-label="أهداف بقياس">
         ${sys.trackedGoals.map(({ goal: g, area, ev }) => {
           const gid = esc(g.id);
@@ -326,7 +326,7 @@ function renderNowView(s, sys, ctx = {}) {
   // ٤. العادات الصغيرة الشغّالة (تخدم المجال مباشرة)
   const areasWithHabits = sys.areas.filter((a) => a.activeHabits.length > 0);
   const totalActHabits = areasWithHabits.reduce((sum, a) => sum + a.activeHabits.length, 0);
-  const habitsSection = `<div class="sec"><b>العادات الصغيرة الشغّالة</b><span class="mut">${fmtNum(totalActHabits)} · دوس للتعديل</span></div>
+  const habitsSection = `<div class="sec"><b>العادات الصغيرة الشغّالة</b><span class="mut">${fmtNum(totalActHabits)}، دوس للتعديل</span></div>
     ${areasWithHabits.length ? `<section class="panel hab-overview">
       ${areasWithHabits.map(({ area, activeHabits: hs }) => `<div class="hab-ov-grp">
         <div class="hab-ov-h"><span class="apill on">${ico(area.icon)}<span>${esc(area.name)}</span></span></div>
@@ -403,7 +403,7 @@ function renderFrozenView(s, ui, sys, rev) {
           <span class="g-med ok">${ico('trophy')}</span>
           <button type="button" class="g-main" data-act="fltedit" data-id="${esc(g.id)}">
             <span class="g-title">${esc(g.t)}</span>
-            <span class="g-src">${esc(ev?.pillar?.name || '')}${hasGoalTarget(g) ? ` · ${fmtNum(g.target)} ${esc(ev?.unit || g.unit || '')}` : ''}</span>
+            <span class="g-src">${esc(ev?.pillar?.name || '')}${hasGoalTarget(g) ? `، ${fmtNum(g.target)} ${esc(ev?.unit || g.unit || '')}` : ''}</span>
           </button>
           <span class="g-pct done">تم ✓</span>
         </div>
@@ -463,7 +463,7 @@ function renderFrozenView(s, ui, sys, rev) {
           <span class="g-med sm">${ico(area.icon)}</span>
           <button type="button" class="g-main" data-act="fltedit" data-id="${esc(g.id)}">
             <span class="g-title">${esc(g.t)}</span>
-            <span class="g-src">${esc(area.name)} · هدف مجمّد</span>
+            <span class="g-src">${esc(area.name)}، هدف مجمّد</span>
           </button>
         </div>
         ${g.why ? `<p class="bk-why">ليه: ${esc(g.why)}</p>` : ''}
@@ -483,7 +483,7 @@ function renderFrozenView(s, ui, sys, rev) {
     sections += `<div class="sec"><b>عادات مجمّدة (محفوظ تاريخها)</b><span>${fmtNum(fHabits.length)}</span></div>
       <div class="list">${fHabits.map(({ habit: h, area }) => `<div class="srow">
         <span class="g-med sm" style="margin-inline-end:8px">${ico(area.icon)}</span>
-        <span class="m"><b>${esc(h.n)}</b><span>${esc(area.name)} · مجمّدة</span></span>
+        <span class="m"><b>${esc(h.n)}</b><span>${esc(area.name)}، مجمّدة</span></span>
         <button type="button" class="g-act sm done" data-act="hunfreeze" data-k="${esc(h.k)}">رجّعها شغّالة</button>
       </div>`).join('')}</div>`;
   }
@@ -517,7 +517,7 @@ function renderAreasMap(sys) {
       activeHabits.length ? countWord(activeHabits.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة') : '',
       goals.length ? countWord(goals.length, 'هدف واحد', 'هدفين', 'أهداف', 'هدف') : '',
       totalProjects ? countWord(totalProjects, 'مشروع واحد', 'مشروعين', 'مشاريع', 'مشروع') : '',
-    ].filter(Boolean).join(' · ') || 'لسه فاضي';
+    ].filter(Boolean).join('، ') || 'لسه فاضي';
     return `<article class="gcard acard${hasActiveProject ? ' has-now' : ''}">
         <div class="gcard-h">
           <span class="g-med${hasActiveProject ? ' ok' : ''}">${ico(area.icon)}</span>
@@ -601,7 +601,7 @@ function renderAreaTree(entry, sys) {
             <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
             <div class="pace-meta">
               <span class="pace-val">${fmtNum(ev.cur)} <small>/ ${fmtNum(ev.target)} ${esc(ev.unit || '')}</small></span>
-              <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪ · ${esc(ev.sourceLabel)}</span>
+              <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪، ${esc(ev.sourceLabel)}</span>
             </div>
           </div>
           ${g.m === 'manual' ? `<button type="button" class="g-incsm" data-act="ginc" data-id="${esc(g.id)}" aria-label="زوّد ١ على ${esc(g.t)}">+١</button>` : ''}
@@ -1055,7 +1055,7 @@ export function goalReviewSheet(rv, sys, s) {
       body: `<div class="panel rev-done">
           <span class="g-med ok">${ico('check')}</span>
           <b>المسار واضح دلوقتي</b>
-          <p>${parts.length ? esc(parts.join(' · ')) : 'راجعت كل اللي في المجمّد.'}</p>
+          <p>${parts.length ? esc(parts.join('، ')) : 'راجعت كل اللي في المجمّد.'}</p>
           <p class="hint">${sys.activeProject ? `المشروع الشغّال دلوقتي: <b>${esc(sys.activeProject.t)}</b>` : 'مفيش مشروع شغّال دلوقتي — اختار واحد لما تبقى جاهز.'}</p>
         </div>`,
       foot: !hasCurPeriod

@@ -6,33 +6,49 @@ import {
 import { esc, ic, P, setHtml } from '../ui.js';
 import { expListHtml } from './sheets.js';
 
+// أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
+// والأحمر مابقاش لون الفلوس.
 export function moneyShell(s, ui) {
   return `<section class="spent" data-out="spent" aria-live="polite"></section>
-    <form class="panel addform" data-act="addmoney">
-      <div class="g2m">
-        <input class="fld" data-role="mamt" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.mamt || '')}">
-        <input class="fld" data-role="mdesc" placeholder="على إيه؟" aria-label="على إيه" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.mdesc || '')}">
+    <div class="panel mbox">
+      <div class="mseg" role="group" aria-label="نوع الفلوس">
+        <button type="button" data-act="mmode" data-v="exp" aria-pressed="true">مصروف</button>
+        <button type="button" data-act="mmode" data-v="inc" aria-pressed="false">دخل</button>
       </div>
-      <div class="cats" data-out="mcats" role="group" aria-label="التصنيف"></div>
-      <button class="b-pri" type="submit">سجّل المصروف</button>
-      <div data-out="mnospend"></div>
-    </form>
+      <form class="addform" data-act="addmoney" data-out="mexp">
+        <label class="amt"><input class="fld amt-in" data-role="mamt" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.mamt || '')}"><span>جنيه</span></label>
+        <input class="fld amt-what" data-role="mdesc" placeholder="على إيه؟ (اختياري)" aria-label="على إيه" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.mdesc || '')}">
+        <div class="cats" data-out="mcats" role="group" aria-label="التصنيف"></div>
+        <button class="b-pri" type="submit">سجّل المصروف</button>
+      </form>
+      <form class="addform" data-act="addinc" data-out="minc" hidden>
+        <label class="amt"><input class="fld amt-in" data-role="iamt" inputmode="decimal" placeholder="المبلغ" aria-label="مبلغ الدخل" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.iamt || '')}"><span>جنيه</span></label>
+        <input class="fld amt-what" data-role="idesc" placeholder="المصدر (اختياري)" aria-label="مصدر الدخل" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.idesc || '')}">
+        <div class="cats" data-out="icatsm" role="group" aria-label="نوع الدخل">${INC_CATS.map((c) => `<button class="cat" type="button" data-act="inccat" data-c="${esc(c)}" data-keep aria-pressed="false">${esc(c)}</button>`).join('')}</div>
+        <button class="b-pri" type="submit">سجّل الدخل</button>
+      </form>
+    </div>
+    <div data-out="mnospend"></div>
     <div class="sec"><b data-out="mlisth"></b></div>
     <div data-out="mlist"></div>
-    <div class="sec"><b>دخل اليوم</b><span class="mut" data-out="inctot"></span></div>
-    <form class="panel addform" data-act="addinc">
-      <div class="g2m">
-        <input class="fld" data-role="iamt" inputmode="decimal" placeholder="المبلغ" aria-label="مبلغ الدخل" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.iamt || '')}">
-        <input class="fld" data-role="idesc" placeholder="المصدر (اختياري)" aria-label="مصدر الدخل" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.idesc || '')}">
-      </div>
-      <div class="picks" data-out="icatsm" role="group" aria-label="نوع الدخل">${INC_CATS.map((c) => `<button class="pk" type="button" data-act="inccat" data-c="${esc(c)}" data-keep aria-pressed="false">${esc(c)}</button>`).join('')}</div>
-      <button class="b-sec" type="submit">سجّل الدخل</button>
-      <div data-out="inclist"></div>
-    </form>
+    <div class="sec" data-out="inchead"><b>دخل اليوم</b><span class="mut" data-out="inctot"></span></div>
+    <div data-out="inclist"></div>
     <section class="sum" data-out="sum" aria-label="ملخص الفترة"></section>`;
 }
 
 let sumToken = 0;
+
+/** التصنيفات: أكتر ٣ بتصرف فيهم + المختار (لو مش منهم) + «تاني» بيفتح الباقي. */
+function expCatsHtml(s, ui) {
+  const expCats = s.settings.expCats || [];
+  const used = (ui.mcatOrder || []).filter((c) => expCats.includes(c));
+  const order = [...used, ...expCats.filter((c) => !used.includes(c))];
+  let shown = ui.mcatAll ? order : order.slice(0, 3);
+  if (!shown.includes(ui.cat) && expCats.includes(ui.cat)) shown = [...shown, ui.cat];
+  const more = order.length > shown.length || ui.mcatAll
+    ? `<button class="cat more" type="button" data-act="mcatall" data-keep aria-expanded="${!!ui.mcatAll}">${ui.mcatAll ? 'أقل' : 'تاني'}${ic(P.chev)}</button>` : '';
+  return shown.map((c) => `<button class="cat${ui.cat === c ? ' on' : ''}" type="button" data-act="cat" data-c="${esc(c)}" data-keep aria-pressed="${ui.cat === c}">${esc(c)}</button>`).join('') + more;
+}
 
 function incListHtml(day) {
   const list = day.inc || [];
@@ -57,22 +73,32 @@ export function updateMoney(root, s, ui, loadDays) {
   const spent = root.querySelector('[data-out="spent"]');
   if (!spent) return;
   const isToday = s.cur === s.today;
+  const when = isToday ? 'النهارده' : 'في اليوم ده';
   const cats = expByCat(s.day).map(([c, v]) => `${esc(c)} ${fmtNum(v)}`);
   const expCount = (s.day.exp || []).length;
-  const spentVal = expCount ? `${fmtNum(expTotal(s.day))}<small>جنيه</small>` : s.day.noSpend ? '٠<small>ماصرفتش</small>' : '—';
-  setHtml(spent, `<span class="spent-k">${isToday ? 'صرفت النهارده' : 'صرفت في اليوم ده'}</span>
-    <span class="spent-v">${spentVal}</span>
-    <span class="spent-s">${cats.length ? cats.join('، ') : s.day.noSpend ? 'متعلّم إنك ماصرفتش حاجة ✓' : 'لسه مفيش مصاريف.'}</span>`);
+  const total = expTotal(s.day);
+  const big = expCount
+    ? `صرفت <b>${fmtNum(total)} ج</b> ${when}`
+    : s.day.noSpend ? `${isToday ? 'النهارده' : 'اليوم ده'} عدّى من غير مصاريف`
+      : isToday ? 'لسه ماصرفتش حاجة النهارده' : 'مفيش مصاريف متسجلة في اليوم ده';
+  setHtml(spent, `<p class="mv-big">${big}</p>
+    <span class="mv-sub" data-out="mavg">${cats.length ? cats.join('، ') : ''}</span>`);
+
+  // مصروف ولا دخل: فورم واحد ظاهر في المرة
+  const mode = ui.mmode === 'inc' ? 'inc' : 'exp';
+  for (const b of root.querySelectorAll('[data-act="mmode"]')) b.setAttribute('aria-pressed', b.dataset.v === mode);
+  root.querySelector('[data-out="mexp"]').hidden = mode !== 'exp';
+  root.querySelector('[data-out="minc"]').hidden = mode !== 'inc';
 
   // تصنيفات المصاريف الديناميكية من الإعدادات
   const expCats = s.settings.expCats || [];
   if (!expCats.includes(ui.cat) && expCats.length) ui.cat = expCats[0];
-  setHtml(root.querySelector('[data-out="mcats"]'), expCats.map((c) => `<button class="cat${ui.cat === c ? ' on' : ''}" type="button" data-act="cat" data-c="${esc(c)}" data-keep aria-pressed="${ui.cat === c}">${esc(c)}</button>`).join(''));
+  setHtml(root.querySelector('[data-out="mcats"]'), expCatsHtml(s, ui));
 
   const nsp = root.querySelector('[data-out="mnospend"]');
   if (nsp) {
-    setHtml(nsp, expCount ? '' : `<button class="ch wide${s.day.noSpend ? ' on' : ''}" type="button" data-act="nospend" aria-pressed="${!!s.day.noSpend}">
-      <span>ماصرفتش حاجة النهارده</span><small>${s.day.noSpend ? 'متعلمة ✓' : 'علّم ٠ ج'}</small></button>`);
+    setHtml(nsp, expCount || mode !== 'exp' ? '' : `<button class="lnk2 mnone" type="button" data-act="nospend" aria-pressed="${!!s.day.noSpend}">
+      ${s.day.noSpend ? 'شيل علامة «من غير مصاريف»' : `${isToday ? 'النهارده' : 'اليوم ده'} عدّى من غير مصاريف`}</button>`);
   }
 
   const lh = root.querySelector('[data-out="mlisth"]');
@@ -87,7 +113,9 @@ export function updateMoney(root, s, ui, loadDays) {
   const incTot = incomeTotal(s.day);
   const incTotEl = root.querySelector('[data-out="inctot"]');
   if (incTotEl) incTotEl.textContent = incTot > 0 ? `${fmtNum(incTot)} ج` : '';
-  setHtml(root.querySelector('[data-out="inclist"]'), incListHtml(s.day));
+  const incList = incListHtml(s.day);
+  root.querySelector('[data-out="inchead"]').hidden = !incList;
+  setHtml(root.querySelector('[data-out="inclist"]'), incList);
 
   // ملخص الفترة: الصرف + الدخل + الصافي + المتوسط اليومي + الميزانية
   const my = ++sumToken;
@@ -99,6 +127,24 @@ export function updateMoney(root, s, ui, loadDays) {
     if (!box) return;
     const sum = moneySummary(days, from, s.today, budget);
     const max = sum.cats[0]?.[1] || 1;
+
+    // ترتيب التصنيفات بالأكتر صرف (للصف اللي في الفورم)
+    const order = sum.cats.map(([c]) => c);
+    if (order.join('|') !== (ui.mcatOrder || []).join('|')) {
+      ui.mcatOrder = order;
+      const mc = root.querySelector('[data-out="mcats"]');
+      if (mc) setHtml(mc, expCatsHtml(s, ui));
+    }
+    // سطر تحت الجملة: مقارنة بمتوسطك في نفس اليوم
+    const avgEl = root.querySelector('[data-out="mavg"]');
+    if (avgEl && isToday && sum.avgPerDay > 0) {
+      const avg = `${fmtNum(sum.avgPerDay)} ج`;
+      if (!expCount) avgEl.innerHTML = `متوسطك في اليوم <b>${avg}</b>`;
+      else {
+        avgEl.classList.add(total <= sum.avgPerDay ? 'ok' : 'warn');
+        avgEl.textContent = `${cats.join('، ')}، ${total <= sum.avgPerDay ? 'أقل من' : 'أكتر من'} متوسطك (${avg})`;
+      }
+    }
     const head = `<b class="sum-h">${title}</b>`;
     if (!sum.spent && !sum.income && !budget) {
       setHtml(box, `${head}<p class="empty-s" style="padding:0;text-align:right">لسه مفيش مصاريف ولا دخل. أول ما تسجّل، الإجمالي والتقسيم هيظهروا هنا.</p>`);
@@ -111,7 +157,7 @@ export function updateMoney(root, s, ui, loadDays) {
       let dailyRem = '';
       if (!over && periodEnd && periodEnd >= s.today) {
         const dLeft = Math.max(1, Math.round((new Date(`${periodEnd}T12:00:00`) - new Date(`${s.today}T12:00:00`)) / 864e5) + 1);
-        dailyRem = ` · مسموح ${fmtNum(Math.floor(sum.remaining / dLeft))} ج/يوم`;
+        dailyRem = `، مسموح ${fmtNum(Math.floor(sum.remaining / dLeft))} ج/يوم`;
       }
       budgetHtml = `<div class="bud-box">
           <div class="pace-meta">
@@ -125,13 +171,17 @@ export function updateMoney(root, s, ui, loadDays) {
     const netCls = sum.net >= 0 ? 'net-pos' : 'net-neg';
     const netSign = sum.net < 0 ? '−' : '';
 
+    // من غير دخل، "الصافي" بالسالب كان بيبان مصيبة، فبنعرض متوسط اليوم مكانه
+    const third = sum.income
+      ? `<div class="${netCls}"><span>الصافي</span><b>${netSign}${fmtNum(Math.abs(sum.net))}<small>ج</small></b></div>`
+      : `<div><span>في اليوم</span><b>${sum.avgPerDay ? `${fmtNum(sum.avgPerDay)}<small>ج</small>` : '—'}</b></div>`;
     setHtml(box, `${head}
+      <p class="sum-sub">على مدار ${fmtNum(sum.daysElapsed)} يوم</p>
       <div class="sum-tot3">
         <div class="out"><span>صرفت</span><b>${sum.spent ? `${fmtNum(sum.spent)}<small>ج</small>` : '—'}</b></div>
-        <div class="in"><span>دخل</span><b>${sum.income ? `${fmtNum(sum.income)}<small>ج</small>` : '—'}</b></div>
-        <div class="${netCls}"><span>الصافي</span><b>${(sum.spent || sum.income) ? `${netSign}${fmtNum(Math.abs(sum.net))}<small>ج</small>` : '—'}</b></div>
+        <div class="in"><span>دخل</span><b class="${sum.income ? '' : 'mut'}">${sum.income ? `${fmtNum(sum.income)}<small>ج</small>` : 'لسه'}</b></div>
+        ${third}
       </div>
-      <p class="note" style="margin:0">متوسط الصرف اليومي: <b>${fmtNum(sum.avgPerDay)} ج</b> (على مدار ${fmtNum(sum.daysElapsed)} يوم)</p>
       ${budgetHtml}
       ${sum.cats.length
         ? `<div class="sum-bars">${sum.cats.map(([c, v]) => `<div class="br"><span>${esc(c)}</span><span class="br-t"><i style="width:${Math.max(3, Math.round((v / max) * 100))}%"></i></span><span class="br-v">${fmtNum(v)}</span></div>`).join('')}</div>`

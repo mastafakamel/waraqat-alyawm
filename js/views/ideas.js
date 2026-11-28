@@ -3,9 +3,21 @@
 import { sortIdeas, searchIdeas, shortDate, fmtNum } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
 
+/** هيدر الأفكار: الأفكار مش مربوطة بيوم، فمفيش تاريخ ولا شريط أسبوع (زي هيدر «الخطة»). */
+export function ideasHeader(s) {
+  return `<div class="top-hero plan-h">
+      <div class="top-dt">
+        <h1 class="date">الأفكار</h1>
+        <span class="plan-h-sub">أي فكرة تيجي في بالك، ورجعلها وقت ما تحب</span>
+      </div>
+      <span class="saved" data-out="saved"></span>
+    </div>`;
+}
+
 export function ideasShell(s, ui) {
-  return `<form class="panel addform" data-act="addidea">
-      <textarea class="fld" data-role="ideain" rows="3" placeholder="اكتب الفكرة…" aria-label="فكرة جديدة">${esc(ui.drafts.ideain || '')}</textarea>
+  // التصنيف وزرار الحفظ بيظهروا لما تبدأ تكتب (has-text)
+  return `<form class="panel addform idea-add${(ui.drafts.ideain || '').trim() ? ' has-text' : ''}" data-act="addidea">
+      <textarea class="fld" data-role="ideain" rows="2" placeholder="اكتب فكرة جديدة…" aria-label="فكرة جديدة">${esc(ui.drafts.ideain || '')}</textarea>
       <div class="picks" data-out="icats" role="group" aria-label="التصنيف"></div>
       <button class="b-pri" type="submit">احفظ الفكرة</button>
     </form>
@@ -57,6 +69,6 @@ export function updateIdeas(root, s, ui) {
   const byCat = ui.ifilt && ui.ifilt !== 'all' ? s.ideas.filter((x) => x.c === ui.ifilt) : s.ideas;
   const list = sortIdeas(searchIdeas(byCat, q));
   const count = (q || ui.ifilt !== 'all') ? `${fmtNum(list.length)} من ${fmtNum(s.ideas.length)}` : fmtNum(s.ideas.length);
-  setHtml(out, `<div class="sec"><b>${q ? 'نتايج البحث' : ui.ifilt !== 'all' ? `أفكار: ${esc(ui.ifilt)}` : 'الأفكار'}</b><span>${count}</span></div>
+  setHtml(out, `<div class="sec"><b>${q ? 'نتايج البحث' : ui.ifilt !== 'all' ? `أفكار: ${esc(ui.ifilt)}` : 'الأفكار'}</b><span class="mut">${count}</span></div>
     ${list.length ? list.map(ideaCard).join('') : `<div class="list"><p class="empty-s">مفيش أفكار مطابقة.</p></div>`}`);
 }

@@ -30,7 +30,7 @@ import {
   sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet,
 } from './views/sheets.js';
 import { dockHtml, updateDock } from './views/dock.js';
-import { ideasShell, updateIdeas } from './views/ideas.js';
+import { ideasShell, updateIdeas, ideasHeader } from './views/ideas.js';
 import { moneyShell, updateMoney } from './views/money.js';
 import { SUGGEST, metricSheet, metricForm, updateMetricForm } from './views/metrics.js';
 import {
@@ -48,7 +48,7 @@ import {
 const ui = {
   cat: 'أكل', catManual: false, guide: null, qmode: 'filter', qmenu: false, qcat: 'أكل', qcatManual: false, qarea: 'work',
 
-  inccat: INC_CATS[0],
+  inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
@@ -173,7 +173,7 @@ function restoreScroll(view, keep) {
 
 function render() {
   const ctx = winCtx();
-  setHtml($('#top'), state.tab === 'tasks' ? planHeader(state) : renderHeader(state, ctx));
+  setHtml($('#top'), state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx));
   updateStatus($('#top'), state);
   const view = $('#view');
   view.dataset.tab = state.tab; // الـ CSS بيشيل صناديق «اليوم» من غير ما يلمس باقي التبويبات
@@ -388,7 +388,7 @@ async function handleQuick(form) {
     if (d.noSpend) await setKOn(today, 'noSpend', '');
     if (state.cur !== today) refreshDaysCache();
     ui.qcatManual = false;
-    toast(`اتسجل ${fmtNum(r.a)} جنيه · ${ui.qcat}${where}`);
+    toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.qcat}${where}`);
   } else {
     const nowH = new Date().getHours();
     const { key, label } = lineTarget(nowH, state.settings.dayStart);
@@ -472,6 +472,8 @@ function syncExpCatBtns(cat) {
     x.classList.toggle('on', on);
     x.setAttribute('aria-pressed', on);
   }
+  // تبويبة الفلوس بتعرض أكتر ٣ تصنيفات + المختار: نرسم الصف تاني عشان المختار الجديد يبان والقديم يختفي
+  if (state.tab === 'money' && !isSheetOpen()) updateView();
 }
 
 function updateParse() {
@@ -510,7 +512,7 @@ function addExpense(form) {
   inp.value = '';
   ui.catManual = false;
   updateParse();
-  toast(`اتسجل ${fmtNum(r.a)} جنيه · ${ui.cat}`);
+  toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
 }
 
 function addMoney(form) {
@@ -529,7 +531,7 @@ function addMoney(form) {
   ui.drafts.mdesc = '';
   ui.catManual = false;
   setMany({ exp: [...(state.day.exp || []), { a: r.a, w, c: ui.cat }], noSpend: '' });
-  toast(`اتسجل ${fmtNum(r.a)} جنيه · ${ui.cat}`);
+  toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
 }
 
 function openExpEdit(i) {
@@ -1987,6 +1989,13 @@ document.addEventListener('click', async (e) => {
     case 'inccat':
       ui.inccat = b.dataset.c;
       return updateView();
+    case 'mmode':
+      ui.mmode = b.dataset.v === 'inc' ? 'inc' : 'exp';
+      updateView();
+      return $(`[data-role="${ui.mmode === 'inc' ? 'iamt' : 'mamt'}"]`)?.focus({ preventScroll: true });
+    case 'mcatall':
+      ui.mcatAll = !ui.mcatAll;
+      return updateView();
     case 'delinc': return deleteIncome(+b.dataset.i);
     case 'delleginc': {
       const old = state.day.income;
@@ -2627,6 +2636,7 @@ document.addEventListener('input', (e) => {
   if (DRAFTS.includes(role)) {
     ui.drafts[role] = el.value;
     if (role === 'iq') updateView();
+    if (role === 'ideain') el.closest('form')?.classList.toggle('has-text', !!el.value.trim());
     // تخمين ذكي لتصنيف المصروف في تبويبة الفلوس
     if ((role === 'mdesc' || role === 'mamt') && !ui.catManual) {
       const txt = `${ui.drafts.mdesc || ''} ${ui.drafts.mamt || ''}`;

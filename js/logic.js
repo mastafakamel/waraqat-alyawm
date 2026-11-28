@@ -966,7 +966,8 @@ export function dayVerdict(day = {}, opt = {}) {
   } else distract = { state: 'ok', tag: !dist ? 'صفر تشتيت' : dUsual != null ? 'في حدود عادتك' : 'تحت سقفك' };
   distract = {
     id: 'distract', name: 'الشاشة والتشتيت', show: dist ? fmtNum(dist) : 'صفر', unit: dist ? 'س' : '',
-    ref: [`سقفك ${fmtNum(cap)}`, dUsual != null ? `عادتك ${fmtNum(r1(dUsual))}` : ''].filter(Boolean).join('، '),
+    // أقل من ساعة بالدقايق: "٠٫٨" فيها الصفر العربي اللي شكله نقطة
+    ref: [`سقفك ${fmtNum(cap)}`, dUsual != null ? `عادتك ${dUsual >= 1 ? fmtNum(r1(dUsual)) : dUsual ? durAr(dUsual * 60) : 'صفر'}` : ''].filter(Boolean).join('، '),
     ...distract,
   };
 
@@ -976,7 +977,7 @@ export function dayVerdict(day = {}, opt = {}) {
     const { open = 0, done = 0, proj = '' } = opt.tasks;
     const total = open + done;
     tasks = {
-      id: 'tasks', name: 'مهام النهارده', show: total ? fmtNum(done) : '—', unit: total ? `من ${fmtNum(total)}` : '',
+      id: 'tasks', name: 'مهام النهارده', show: total ? (done ? fmtNum(done) : 'صفر') : '—', unit: total ? `من ${fmtNum(total)}` : '',
       ref: proj ? `المشروع: ${proj}` : '',
       ...(!total ? { state: 'none', tag: 'مفيش مهام' } : !open ? { state: 'ok', tag: 'خلصوا' } : { state: 'wait', tag: `فاضل ${fmtNum(open)}` }),
     };
@@ -1423,10 +1424,10 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
       paceText = `تحت السقف بـ ${fmtNum(target - cur)} ${unit}`.trim();
     } else if (isBehind) {
       statusText = 'محتاج تركيز';
-      paceText = `فاضل ${fmtNum(target - cur)} ${unit} · ${fmtDays(tp.daysLeft)}`.trim();
+      paceText = `فاضل ${fmtNum(target - cur)} ${unit}، ${fmtDays(tp.daysLeft)}`.trim();
     } else {
       statusText = 'على الطريق';
-      paceText = `تحت السقف · فاضل ${fmtNum(target - cur)} ${unit}`.trim();
+      paceText = `تحت السقف، فاضل ${fmtNum(target - cur)} ${unit}`.trim();
     }
   } else {
     succeeded = target > 0 && cur >= target;
@@ -1440,11 +1441,11 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
       paceText = `انتهت الفترة (${fmtNum(cur)} من ${fmtNum(target)} ${unit})`.trim();
     } else if (isBehind) {
       statusText = 'محتاج تركيز';
-      paceText = tp.daysLeft > 0 ? `فاضل ${fmtNum(Math.max(0, target - cur))} ${unit} · ${fmtDays(tp.daysLeft)}`.trim() : 'آخر يوم في الفترة';
+      paceText = tp.daysLeft > 0 ? `فاضل ${fmtNum(Math.max(0, target - cur))} ${unit}، ${fmtDays(tp.daysLeft)}`.trim() : 'آخر يوم في الفترة';
     } else {
       statusText = 'على الطريق';
       paceText = streak >= 2 && (kind === 'build' || kind === 'quit')
-        ? `سلسلة ${fmtDays(streak)} · فاضل ${fmtDays(tp.daysLeft)}`
+        ? `سلسلة ${fmtDays(streak)}، فاضل ${fmtDays(tp.daysLeft)}`
         : tp.daysLeft > 0 ? `فاضل ${fmtDays(tp.daysLeft)} في الفترة` : 'آخر يوم في الفترة';
     }
   }
@@ -1950,8 +1951,8 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
     status = overPace ? 'attn' : 'done';
     isBehind = overPace;
     if (over) paceText = `عدّيت السقف بـ ${fmtNum(cur - target)} ${unit}`;
-    else if (overPace) paceText = `صرف أسرع من المعدّل · فاضل ${fmtNum(target - cur)} ${unit}`;
-    else paceText = `تحت السقف · فاضل ${fmtNum(target - cur)} ${unit}`;
+    else if (overPace) paceText = `صرف أسرع من المعدّل، فاضل ${fmtNum(target - cur)} ${unit}`;
+    else paceText = `تحت السقف، فاضل ${fmtNum(target - cur)} ${unit}`;
   } else if (pct >= 100) {
     status = 'done';
     isBehind = false;
@@ -1964,7 +1965,7 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
     isBehind = tp.timePct > 0 && pct + 5 < tp.timePct;
     status = isBehind ? 'attn' : 'done';
     if (tp.overdue) {
-      paceText = g.m === 'steps' ? `عدّى الميعاد · فاضل ${fmtNum(Math.max(0, target - cur))}` : `عدّى الميعاد · فاضل ${fmtNum(Math.max(0, target - cur))} ${unit}`.trim();
+      paceText = g.m === 'steps' ? `عدّى الميعاد، فاضل ${fmtNum(Math.max(0, target - cur))}` : `عدّى الميعاد، فاضل ${fmtNum(Math.max(0, target - cur))} ${unit}`.trim();
     } else if (!isBehind) {
       if (pct - tp.timePct >= 8 && tp.timePct > 0) {
         if (g.m !== 'steps' && !isTargetMetric) {
@@ -1974,20 +1975,20 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
           paceText = 'سابق المعدّل';
         }
       } else {
-        paceText = tp.daysLeft > 0 ? `على المسار · فاضل ${fmtDays(tp.daysLeft)}` : 'على المسار تماماً';
+        paceText = tp.daysLeft > 0 ? `على المسار، فاضل ${fmtDays(tp.daysLeft)}` : 'على المسار تماماً';
       }
     } else if (isBehind && unit === 'يوم') {
       const behind = Math.max(1, Math.round((target * tp.timePct) / 100 - cur));
       paceText = tp.daysLeft > 0 && (target - cur) > tp.daysLeft
-        ? `متأخر ${fmtDays(behind)} · فاضل ${fmtDays(tp.daysLeft)}`
-        : `متأخر ${fmtDays(behind)} · محتاج دفعة`;
+        ? `متأخر ${fmtDays(behind)}، فاضل ${fmtDays(tp.daysLeft)}`
+        : `متأخر ${fmtDays(behind)}، محتاج دفعة`;
     } else if (g.m !== 'steps' && !isTargetMetric && tp.daysLeft > 0) {
       const rem = Math.max(0, target - cur);
       const perDay = r1(rem / tp.daysLeft);
       const shortU = unit === 'ساعة' ? 'س' : unit;
       paceText = perDay > 0 ? `محتاج ${fmtNum(perDay)} ${shortU}/يوم عشان تلحق` : 'محتاج دفعة';
     } else {
-      paceText = tp.daysLeft > 0 ? `محتاج دفعة · فاضل ${fmtDays(tp.daysLeft)}` : 'محتاج دفعة';
+      paceText = tp.daysLeft > 0 ? `محتاج دفعة، فاضل ${fmtDays(tp.daysLeft)}` : 'محتاج دفعة';
     }
   }
 

@@ -68,7 +68,7 @@ export function renderHeader(s, ctx = {}) {
       <button class="awayb" type="button" data-act="today">ارجع للنهارده${ic(P.chev)}</button></div>`;
 
   const pBtn = pd
-    ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? ` · ${esc(curP.name)}` : ' في الفترة'}</button>`
+    ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? `، ${esc(curP.name)}` : ' في الفترة'}</button>`
     : '';
 
   // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (الأسبوع، والفترة، وحالة الحفظ)، وبعدهم الأيام
@@ -139,13 +139,13 @@ export function salahRow(day = {}, activePick = null) {
     const curOn = ps.prayed[pk];
     picker = `<div class="pray-pick" role="group" aria-label="تقييم خشوع واستعداد ${pl}">
         <div class="pray-ph">
-          <span>خشوع واستعداد <b>${pl}</b>${curSc ? ` · <em>${KHUSHU_LABELS[curSc]}</em>` : ''}</span>
+          <span>خشوع واستعداد <b>${pl}</b>${curSc ? `، <em>${KHUSHU_LABELS[curSc]}</em>` : ''}</span>
           ${curOn || curSc ? `<button class="pray-clr" type="button" data-act="prayrate" data-p="${pk}" data-v="0">مسح</button>` : ''}
         </div>
         <div class="pray-nums">
           ${[1, 2, 3, 4, 5].map((n) => `<button class="pnum${curSc === n ? ` on lv-${n}` : ''}" type="button" data-act="prayrate" data-p="${pk}" data-v="${n}" aria-pressed="${curSc === n}">${fmtNum(n)}</button>`).join('')}
         </div>
-        <div class="pray-ends"><span>١ · سريع / مشتت</span><span>٥ · خشوع واستعداد كامل</span></div>
+        <div class="pray-ends"><span>١: سريع / مشتت</span><span>٥: خشوع واستعداد كامل</span></div>
       </div>`;
   }
 
@@ -238,7 +238,7 @@ function extraSection(s, ctx) {
 function prayersSection(s, activePick) {
   const ps = prayerSummary(s.day);
   const stat = ps.count
-    ? `${fmtNum(ps.count)}/٥${ps.avg != null ? ` · خشوع ${fmtNum(ps.avg)}` : ''}`
+    ? `${fmtNum(ps.count)}/٥${ps.avg != null ? `، خشوع ${fmtNum(ps.avg)}` : ''}`
     : 'اضغط على أي صلاة لتقييم خشوعك';
   return `<div class="sec" id="prayers-sec"><b>الصلوات والخشوع</b><span class="${ps.count ? '' : 'mut'}">${stat}</span></div>
     <section class="panel pblock" aria-label="الصلوات والخشوع">
@@ -265,7 +265,7 @@ function habitsSection(s, linkedHabits) {
       ].filter(Boolean);
       if (wBits.length) {
         wkStrip = `<button class="wk-strip" type="button" data-act="sheet" data-sheet="habits">
-            <span>التمرين: <b>${esc(wBits.join(' · '))}</b></span>${ic(P.chev)}
+            <span>التمرين: <b>${esc(wBits.join('، '))}</b></span>${ic(P.chev)}
           </button>`;
       }
     }
@@ -310,7 +310,7 @@ function endOfDay(s, closeOpen) {
   if (has(d.tired)) enBits.push('إرهاق');
   if (has(d.up)) enBits.push(`رفع: ${d.up}`);
   const enHas = enBits.length > 0 || ['p1e', 'p2e', 'p3e', 'p4e'].some((k) => has(d[k]));
-  const enSub = enBits.length ? esc(enBits.join(' · ')) : enHas ? 'الطاقة متسجلة' : 'حالة اليوم، التوتر، الإرهاق';
+  const enSub = enBits.length ? esc(enBits.join('، ')) : enHas ? 'الطاقة متسجلة' : 'حالة اليوم، التوتر، الإرهاق';
 
   const loggedWrap = [enHas, has(d.post), has(d.top)].filter(Boolean).length;
   const moodVal = +d.mood || 0;

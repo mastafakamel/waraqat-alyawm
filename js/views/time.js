@@ -22,16 +22,21 @@ function nowCard(s, hour, brush, catMap, ds) {
   const brushCat = brush !== 'clear' ? catMap.get(brush) : null;
   const goCat = prevCat || brushCat;
 
+  // متسجلة: بنعرض المجال. فاضية: مفيش صندوق فاضي، الجملة اللي تحت العنوان بتقول "لسه".
   const what = cat
-    ? `<div class="tn-what filled ${catCls(cat)}"><span class="hr-ic">${ico(cat.icon)}</span><b>${esc(cat.name)}</b>${note ? `<span class="hr-txt">· ${esc(note)}</span>` : ''}</div>`
-    : `<div class="tn-what"><span class="tn-empty">لسه ماسجّلتش الساعة دي</span></div>`;
+    ? `<div class="tn-what filled ${catCls(cat)}"><span class="hr-ic">${ico(cat.icon)}</span><b>${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}</div>`
+    : '';
+  // زرار أساسي واحد: «كمّل/سجّل [المجال]»، ولو مفيش مجال نقترحه يبقى «اختار المجال» هو الأساسي.
   const acts = cat
-    ? `<button class="tn-b sec" type="button" data-act="hedit" data-h="${hour}">${ic(P.edit)}غيّر</button>`
-    : `${goCat ? `<button class="tn-b pri ${catCls(goCat)}" type="button" data-act="hnow" data-h="${hour}" data-c="${esc(goCat.id)}"><span class="hr-ic">${ico(goCat.icon)}</span>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>` : ''}
-       <button class="tn-b sec" type="button" data-act="hedit" data-h="${hour}">اختار تاني</button>`;
+    ? `<button class="tn-b txt" type="button" data-act="hedit" data-h="${hour}">${ic(P.edit)}غيّر</button>`
+    : goCat
+      ? `<button class="tn-b pri" type="button" data-act="hnow" data-h="${hour}" data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>
+         <button class="tn-b txt" type="button" data-act="hedit" data-h="${hour}">اختار مجال تاني</button>`
+      : `<button class="tn-b pri" type="button" data-act="hedit" data-h="${hour}">اختار المجال</button>`;
 
   return `<section class="panel tnow" aria-label="الساعة دي">
-      <div class="tn-h"><b>الساعة ${fmtHour(hour)}</b><small>دلوقتي، ${plabel}</small></div>
+      <div class="tn-h"><b>الساعة ${fmtHour(hour)}</b><span class="live">دلوقتي</span></div>
+      <p class="tn-sub">${cat ? plabel : `${plabel}، ولسه ماسجّلتهاش`}</p>
       ${what}
       <div class="tn-acts">${acts}</div>
       <div class="tn-en">
@@ -76,22 +81,23 @@ export function renderTime(s, ui, ctx = {}) {
   const activeCat = catMap.get(brush);
   const sleepHours = sleepHourList(s.day.sleep, s.day.wake);
   const sleepBtn = sleepHours.length
-    ? `<button class="tfill" type="button" data-act="fillsleep">ملء النوم (${fmt12(s.day.sleep)} ← ${fmt12(s.day.wake)})</button>`
-    : '<button class="tfill" type="button" data-act="sheet" data-sheet="sleep">سجّل وقت النوم</button>';
+    ? `<button class="tfill" type="button" data-act="fillsleep">${ic(P.moon)}املا النوم من ${fmt12(s.day.sleep)} لـ ${fmt12(s.day.wake)}</button>`
+    : `<button class="tfill" type="button" data-act="sheet" data-sheet="sleep">${ic(P.moon)}سجّل وقت النوم</button>`;
 
   const brushBar = `<section class="panel tbrush" aria-label="اختيار مجال الوقت">
       <div class="tb-top">
-        <span class="tb-l">اختار المجال ودوس على الساعات</span>
-        ${sleepBtn}
+        <b class="tb-l">سجّل كذا ساعة مرة واحدة</b>
+        <span class="tb-hint">دوس على الساعة تلوّنها بالمجال، وعلى رقمها تكتب تفاصيلها</span>
       </div>
       <div class="tb-chips" role="group" aria-label="مجالات الوقت" data-keep-scroll="tbchips">
         ${cats.map((c) => `<button class="bchip tc-${c.color || c.id}" type="button" data-act="tbrush" data-c="${esc(c.id)}" aria-pressed="${brush === c.id}">
           <span class="bic">${ico(c.icon)}</span><span>${esc(c.name)}</span></button>`).join('')}
         <button class="bchip clear" type="button" data-act="tbrush" data-c="clear" aria-pressed="${brush === 'clear'}">${ic(P.eraser)}<span>مسح</span></button>
       </div>
+      ${sleepBtn}
       <div class="tb-prog">
         ${timeStackBar(tb)}
-        <span class="tb-cnt">${fmtNum(tb.total)} من ٢٤ ساعة</span>
+        <span class="tb-cnt">${tb.total ? fmtNum(tb.total) : 'لسه'} من ٢٤ ساعة</span>
       </div>
     </section>`;
 
@@ -106,48 +112,60 @@ export function renderTime(s, ui, ctx = {}) {
     const shortRange = range.replace(/^من /, '');
     const n = list.length;
     // الفاصل "،" مش "·": الصفر العربي "٠" شكله نقطة، فالنقطة جنب رقم بتتقري صفر
+    // "لسه" بدل "٠": الصفر العربي شكله نقطة
     const statusTxt = {
-      now: `${fmtNum(doneCount)} من ${fmtNum(n)}`,
+      now: doneCount ? `${fmtNum(doneCount)} من ${fmtNum(n)}` : `لسه من ${fmtNum(n)}`,
       full: 'متسجلة كلها',
       gaps: `${fmtNum(n - doneCount)} فاضية من ${fmtNum(n)}`,
       empty: 'فاضية خالص',
       future: 'لسه',
     }[fold.kind];
     const en = +s.day[`${k}e`] || 0;
+    const stTxt = ph === 'now' ? `دلوقتي، ${statusTxt}` : en ? `${statusTxt}، طاقة ${fmtNum(en)}` : statusTxt;
 
     const head = `<button class="tper-h" type="button" data-act="tptog" data-p="${k}" aria-expanded="${open}">
         <span class="tper-r1">
           <b>${label}</b>
-          <small>${shortRange}، ${statusTxt}</small>
-          ${ph === 'now' ? '<span class="nowc">دلوقتي</span>' : en ? `<span class="tper-env">طاقة ${fmtNum(en)}</span>` : ''}
+          <small>${shortRange}</small>
+          <span class="tper-st${ph === 'now' ? ' now' : ''}">${stTxt}</span>
           <span class="tper-chev">${ic(P.chev)}</span>
         </span>
-        ${!open && fold.kind !== 'future' ? periodStrip(list, hrs, catMap) : ''}
-        ${!open && fold.kind === 'empty' ? '<span class="tper-cta">دوس تسجّل ساعاتها</span>' : ''}
+        ${!open && doneCount ? periodStrip(list, hrs, catMap) : ''}
       </button>`;
     const cls = `panel tper ${fold.kind}${open ? ' open' : ''}`;
     if (!open) return `<section class="${cls}" aria-label="${label}">${head}</section>`;
 
-    const rows = list.map((h) => {
+    // ورقة مسطّرة: الساعة الفاضية سطر من غير كلام، والساعات المتسجلة ورا بعض بنفس المجال
+    // بتبان بلوك واحد (الاسم والمدة في أوله بس). وكل ساعة لسه زرار لوحدها عشان تقدر تلوّنها.
+    const catOf = (j) => (j >= 0 && j < list.length ? hrs[String(list[j])]?.c || '' : '');
+    const nowMin = new Date().getMinutes();
+    const rows = list.map((h, j) => {
       const entry = hrs[String(h)];
       const cat = entry?.c ? catMap.get(entry.c) : null;
       const isNow = isToday && h === hour;
       const later = isToday && order.indexOf(h) > order.indexOf(hour);
       const note = (entry?.t || '').trim();
-      let slotInner;
-      if (cat) {
-        slotInner = `<span class="hr-ic">${ico(cat.icon)}</span><b class="hr-cat">${esc(cat.name)}</b>${note ? `<span class="hr-txt">· ${esc(note)}</span>` : ''}`;
+      const first = cat && catOf(j - 1) !== entry.c;
+      const last = cat && catOf(j + 1) !== entry.c;
+      let run = 0;
+      if (first) while (catOf(j + run) === entry.c) run++;
+      let slotInner = '';
+      if (cat && first) {
+        slotInner = `<span class="hr-ic">${ico(cat.icon)}</span><b class="hr-cat">${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}${run > 1 ? `<span class="hr-dur">${fmtHours(run)}</span>` : ''}`;
+      } else if (cat) {
+        slotInner = note ? `<span class="hr-txt">${esc(note)}</span>` : '';
       } else if (note) {
         slotInner = `<span class="hr-txt only">${esc(note)}</span><span class="hr-tag">اختار مجال</span>`;
-      } else {
-        slotInner = `<span class="hr-ph">${activeCat ? `دوس تسجّل ${esc(activeCat.name)}` : 'فاضية'}</span>`;
       }
-      const cls = cat ? `hr-slot filled tc-${cat.color || cat.id}` : note ? 'hr-slot untagged' : 'hr-slot';
+      const cls = cat
+        ? `hr-slot filled tc-${cat.color || cat.id}${first ? ' first' : ''}${last ? ' last' : ''}`
+        : note ? 'hr-slot untagged' : 'hr-slot';
       const labelWord = cat ? `${cat.name}${note ? `، ${note}` : ''}` : note || 'فاضية';
+      const tapHint = activeCat ? `، دوس تسجّلها ${activeCat.name}` : '';
       return `<div class="hr-row${isNow ? ' now' : ''}${later && !cat && !note ? ' later' : ''}">
-          <span class="hr-t">${fmtHour(h)}</span>
-          <button class="${cls}" type="button" data-act="hset" data-h="${h}" aria-label="الساعة ${fmtHour(h)}: ${esc(labelWord)}">${slotInner}</button>
-          <button class="hr-ed" type="button" data-act="hedit" data-h="${h}" aria-label="تفاصيل الساعة ${fmtHour(h)}">${ic(P.edit)}</button>
+          <button class="hr-t" type="button" data-act="hedit" data-h="${h}" aria-label="تفاصيل الساعة ${fmtHour(h)}"><span>${fmtHour(h)}</span></button>
+          <button class="${cls}" type="button" data-act="hset" data-h="${h}" aria-label="الساعة ${fmtHour(h)}: ${esc(labelWord)}${cat ? '' : esc(tapHint)}">${slotInner}</button>
+          ${isNow ? `<span class="hr-nowl" style="--m:${(nowMin / 60).toFixed(2)}" aria-hidden="true"></span>` : ''}
         </div>`;
     }).join('');
 
@@ -160,7 +178,7 @@ export function renderTime(s, ui, ctx = {}) {
 
   return `${isToday ? nowCard(s, hour, brush, catMap, ds) : ''}
     ${brushBar}${periodsHtml}
-    <button class="lnk2" type="button" data-act="sheet" data-sheet="energy" style="align-self:center">طاقة كل الفترات، والتوتر، واللي رفع ووطّى طاقتك</button>`;
+    <button class="lnk2 tmore" type="button" data-act="sheet" data-sheet="energy">طاقتك وتوترك على مدار اليوم${ic(P.chev)}</button>`;
 }
 
 /** شاشة تفاصيل ساعة واحدة: اختيار المجال + ملاحظة + يمتد كام ساعة (١، ٢، ٣، ٤، ٦). */
