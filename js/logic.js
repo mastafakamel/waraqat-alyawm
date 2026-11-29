@@ -651,6 +651,18 @@ export function hourSpan(startHour, count = 1, dayStart = DAY_START) {
   return hours.slice(i, i + Math.max(1, +count || 1));
 }
 
+/**
+ * أنصاص ورا بعض من (h, half) جوه نفس اليوم المنطقي من غير ما تلفّ لبكرة: [[h, half], ...].
+ * n بالأنصاص: ١ = نص ساعة، ٣ = ساعة ونص.
+ */
+export function halfSpan(h, half, n = 1, dayStart = DAY_START) {
+  const slots = dayHoursFor(dayStart).flatMap((x) => [[x, 0], [x, 1]]);
+  const hh = ((+h % 24) + 24) % 24;
+  const i = slots.findIndex(([x, y]) => x === hh && y === (half ? 1 : 0));
+  if (i < 0) return [];
+  return slots.slice(i, i + Math.max(1, +n || 1));
+}
+
 /** ١ ← "ساعة" ، ٢ ← "ساعتين" ، ٥ ← "ساعات" */
 export function hoursWord(n) {
   if (n === 1) return 'ساعة';
@@ -666,6 +678,13 @@ export function fmtHours(n) {
   if (n === 1) return 'ساعة';
   if (n === 2) return 'ساعتين';
   return `${fmtNum(n)} ${hoursWord(n)}`;
+}
+
+/** عدد الساعات المتسجلة "من ٢٤" من غير الصفر العربي اللي شكله نقطة: ٠ ← "لسه"، ٠٫٥ ← "نص"، ٣٫٥ ← "٣٫٥". */
+export function loggedNum(n) {
+  if (!n) return 'لسه';
+  if (n === 0.5) return 'نص';
+  return fmtNum(n);
 }
 
 // ---------- نص الساعة ----------
@@ -705,23 +724,25 @@ export function packHour(first, second) {
   return { ...one(a), b: one(b) };
 }
 
+/** نصّين الساعة دايماً: المقسومة زي ما هي، والكاملة نصّين بنفس المجال وملاحظتها في النص الأول. */
+export function hourSlots(entry) {
+  return hourHalves(entry) || [{ c: entry?.c || '', t: entry?.t || '' }, { c: entry?.c || '', t: '' }];
+}
+
 /**
  * يغيّر نص واحد من الساعة (0 الأول، 1 التاني). part.c أو part.t لو مش موجودين بيفضلوا زي ما هما.
- * لو الساعة كانت كاملة، النص التاني بياخد اللي كان فيها بملاحظتها، والنص اللي بتغيّره بيبدأ من غير ملاحظة.
+ * الساعة الكاملة بتتقسم نصّين بنفس المجال، وملاحظتها بتفضل في النص الأول.
  */
 export function setHalf(entry, half, part = {}) {
-  const halves = hourHalves(entry)
-    || [0, 1].map((i) => ({ c: entry?.c || '', t: i === half ? '' : (entry?.t || '') }));
+  const halves = hourSlots(entry);
   halves[half] = { c: part.c ?? halves[half].c, t: part.t ?? halves[half].t };
   return packHour(halves[0], halves[1]);
 }
 
-/** اللي هيتعدّل في شاشة الساعة: الساعة كلها (half = null)، أو نص منها. نص من ساعة كاملة بيبدأ بمجالها ومن غير ملاحظة. */
+/** الساعة كلها (half = null)، أو نص منها (الساعة الكاملة: النص الأول فيه ملاحظتها، والتاني من غير ملاحظة). */
 export function hourPartAt(entry, half) {
-  const halves = hourHalves(entry);
   if (half == null) return { c: entry?.c || '', t: entry?.t || '' };
-  if (halves) return halves[half];
-  return { c: entry?.c || '', t: '' };
+  return hourSlots(entry)[half];
 }
 
 /** ٧ والنص الأول ← "٧ م" ، ٧ والنص التاني ← "٧:٣٠ م" */

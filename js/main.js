@@ -13,7 +13,7 @@ import {
   addDays, cycleTri, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
-  hourSpan, sleepHoursSplit, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
+  sleepHoursSplit, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
@@ -398,13 +398,9 @@ async function handleQuick(form) {
     await setKOn(today, key, mergeLine(d[key], v));
     const curHrs = { ...(d.hrs || {}) };
     const slot = curHrs[String(nowH)] || { c: '' };
-    if (hourHalves(slot)) {
-      // ساعة مقسومة: الملاحظة تروح للنص اللي إنت فيه، والنص التاني يفضل زي ما هو
-      const half = new Date().getMinutes() >= 30 ? 1 : 0;
-      curHrs[String(nowH)] = setHalf(slot, half, { t: mergeLine(hourPartAt(slot, half).t, v) });
-    } else {
-      curHrs[String(nowH)] = { c: slot.c || '', t: mergeLine(slot.t, v) };
-    }
+    // الملاحظة بتروح للنص ساعة اللي إنت فيه، والنص التاني يفضل زي ما هو
+    const half = new Date().getMinutes() >= 30 ? 1 : 0;
+    curHrs[String(nowH)] = setHalf(slot, half, { t: mergeLine(hourPartAt(slot, half).t, v) });
     await setKOn(today, 'hrs', curHrs);
     if (state.cur !== today) refreshDaysCache();
     toast(`اتكتب في ${fmtHour(nowH)} (${label})${where}`);
@@ -1265,82 +1261,44 @@ function paintNow(hStr, c, halfStr) {
   toast(`${at}: ${cat.name}`, 'رجّع', () => saveHrs(before));
 }
 function openHourEdit(h, halfStr) {
-  const prev = state.day.hrs?.[String(h)];
-  // الساعة المقسومة بتفتح على نص (الأول لو ماتحددش)، والكاملة على الساعة كلها
-  const half = hourHalves(prev) ? (readHalf(halfStr) ?? 0) : readHalf(halfStr);
-  const part = hourPartAt(prev, half);
-  ui.hf = { h, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || '', span: 1, half, cTouched: false };
+  const half = readHalf(halfStr) ?? 0;
+  const part = hourPartAt(state.day.hrs?.[String(h)], half);
+  ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || '', span: 1 };
   openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), onClose: () => { ui.hf = null; } });
   updateHourSheet(sheetEl(), ui.hf, state);
   afterOpen();
 }
-/**
- * تغيير «المدة» في شاشة الساعة (نص أول، نص تاني، أو ساعة كاملة):
- * المجال والملاحظة بيتبدلوا باللي متسجل في الجزء الجديد، إلا لو إنت غيّرتهم بإيدك.
- */
-function pickHourPart(half, span) {
-  const hf = ui.hf;
-  if (!hf) return;
-  const input = sheetEl()?.querySelector('[data-role="hnote"]');
-  const typed = input ? input.value : hf.t;
-  hf.half = half;
-  if (span) hf.span = span;
-  const part = hourPartAt(state.day.hrs?.[String(hf.h)], half);
-  if (!hf.cTouched && part.c) hf.c = part.c;
-  if (typed.trim() === (hf.t || '').trim()) {
-    hf.t = part.t || '';
-    if (input) input.value = hf.t;
-  }
-  updateHourSheet(sheetEl(), hf, state);
+/** نفس المجال على كل نص في المدة، والملاحظة في أول نص بس عشان ماتتكررش في كل سطر. */
+function applySpan(hrsObj, list, c, note) {
+  const next = { ...hrsObj };
+  list.forEach(([h, half], i) => {
+    const k = String(h);
+    const packed = setHalf(next[k], half, { c, t: i === 0 ? note : '' });
+    if (packed) next[k] = packed;
+    else delete next[k];
+  });
+  return next;
 }
 function saveHourSheet() {
   if (!ui.hf) return undefined;
   const note = (sheetEl()?.querySelector('[data-role="hnote"]')?.value ?? ui.hf.t ?? '').trim();
-  if (ui.hf.half != null) {
-    const next = { ...(state.day.hrs || {}) };
-    const k = String(ui.hf.h);
-    const packed = setHalf(next[k], ui.hf.half, { c: ui.hf.c, t: note });
-    if (packed) next[k] = packed;
-    else delete next[k];
-    saveHrs(next);
-    return requestClose();
-  }
-  const list = hourSpan(ui.hf.h, ui.hf.span, state.settings.dayStart);
-  const next = { ...(state.day.hrs || {}) };
-  for (const h of list) {
-    next[String(h)] = note ? { c: ui.hf.c, t: note } : { c: ui.hf.c };
-  }
-  saveHrs(next);
+  const list = halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart);
+  saveHrs(applySpan(state.day.hrs || {}, list, ui.hf.c, note));
   requestClose();
-  if (list.length > 1) toast(`اتسجل ${fmtHours(list.length)}`);
+  if (list.length > 1) toast(`اتسجل ${fmtHours(list.length / 2)}`);
   return undefined;
 }
 function clearHourSheet() {
   if (!ui.hf) return undefined;
-  if (ui.hf.half != null) {
-    const before = structuredClone(state.day.hrs || {});
-    const k = String(ui.hf.h);
-    const cur = hourPartAt(before[k], ui.hf.half);
-    if (cur.c || cur.t) {
-      const next = { ...before };
-      const packed = setHalf(before[k], ui.hf.half, { c: '', t: '' });
-      if (packed) next[k] = packed;
-      else delete next[k];
-      saveHrs(next);
-      toast(`اتمسح النص اللي من ${fmtHalfHour(ui.hf.h, ui.hf.half)}`, 'رجّع', () => saveHrs(before));
-    }
-    return requestClose();
-  }
-  const list = hourSpan(ui.hf.h, ui.hf.span, state.settings.dayStart);
+  const list = halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart);
   const before = structuredClone(state.day.hrs || {});
-  const next = { ...before };
-  let removed = 0;
-  for (const h of list) {
-    if (next[String(h)]) { delete next[String(h)]; removed += 1; }
-  }
-  if (removed) {
-    saveHrs(next);
-    toast(removed > 1 ? `اتمسح ${fmtHours(removed)}` : `اتمسحت الساعة ${fmtHour(ui.hf.h)}`, 'رجّع', () => saveHrs(before));
+  const had = list.filter(([h, half]) => {
+    const p = hourPartAt(before[String(h)], half);
+    return p.c || p.t;
+  }).length;
+  if (had) {
+    saveHrs(applySpan(before, list, '', ''));
+    toast(`اتمسح ${fmtHours(had / 2)}`, 'رجّع', () => saveHrs(before));
   }
   return requestClose();
 }
@@ -2109,10 +2067,11 @@ document.addEventListener('click', async (e) => {
     case 'hset': return paintHour(b.dataset.h, b.dataset.half);
     case 'hedit': return openHourEdit(+b.dataset.h, b.dataset.half);
     case 'hcat':
-      if (ui.hf) { ui.hf.c = b.dataset.c; ui.hf.cTouched = true; updateHourSheet(sheetEl(), ui.hf, state); }
+      if (ui.hf) { ui.hf.c = b.dataset.c; updateHourSheet(sheetEl(), ui.hf, state); }
       return undefined;
-    case 'hhalf': return pickHourPart(+b.dataset.n);
-    case 'hspan': return pickHourPart(null, +b.dataset.n);
+    case 'hspan':
+      if (ui.hf) { ui.hf.span = +b.dataset.n; updateHourSheet(sheetEl(), ui.hf, state); }
+      return undefined;
     case 'hsave': return saveHourSheet();
     case 'hclear': return clearHourSheet();
     case 'guide': return startGuide(b.dataset.q);

@@ -4,7 +4,7 @@ import {
   PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabits, activeHabitGroups,
   habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, todayTasks, has,
   periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
-  dayNums, timeByCat, dayVerdict,
+  dayNums, timeByCat, dayVerdict, loggedNum,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { timeStackBar } from './time.js';
@@ -354,7 +354,7 @@ export function renderToday(s, ctx = {}) {
   const tb = timeByCat(s.day, s.settings);
   const hoursFoot = `<div class="v-foot">
       ${timeStackBar(tb)}
-      <span>${tb.total ? fmtNum(tb.total) : 'لسه'} من ٢٤ ساعة متسجلة</span>
+      <span>${tb.total ? `${loggedNum(tb.total)} من ٢٤ ساعة متسجلة` : 'لسه مفيش ساعات متسجلة'}</span>
       <button class="v-go" type="button" data-act="tab" data-tab="time">الوقت${ic(P.chev)}</button>
     </div>`;
   return `${verdictHero(v, ready)}

@@ -13,7 +13,7 @@ import {
   suggestTimes, lastWith, readDuration, recentValues,
   fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit,
   firstCatHour, lastCatBefore, timeBaseline, periodFold, timeCatUsage, sortTimeCats, durAr, dayBaselines, dayVerdict,
-  hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour,
+  hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour, loggedNum, hourSlots, halfSpan,
   CORE_KEYS, coreMissing,
   goalRange, goalTimeProgress, evalGoal, goalsSummary, goalDigestLines,
   DEFAULT_LIFE_AREAS, TODAY_TASK_LIMIT, activeLifeAreas, lifeAreaMap, isBacklogGoal, backlogAgeText, periodReviewState,
@@ -1171,10 +1171,13 @@ test('تاب الوقت: الساعة تتقسم نصين، وكل نص بيتح
   assert.equal(hourDone({ c: 'deen', b: { c: '' } }), false); // النص التاني لسه فاضي
   assert.equal(hourDone({ c: '', t: 'ملاحظة' }), false);
 
-  // تقسيم ساعة كاملة: النص التاني بياخد اللي كان فيها بملاحظتها، واللي بتغيّره بيبدأ من غير ملاحظة
+  // الساعة الكاملة = نصّين بنفس المجال، وملاحظتها في النص الأول (عشان ماتتكتبش مرتين في السطرين)
   const whole = { c: 'work', t: 'ورقة اليوم' };
+  assert.deepEqual(hourSlots(whole), [{ c: 'work', t: 'ورقة اليوم' }, { c: 'work', t: '' }]);
+  assert.deepEqual(hourSlots(undefined), [{ c: '', t: '' }, { c: '', t: '' }]);
   assert.deepEqual(setHalf(whole, 1, { c: 'deen' }), { c: 'work', t: 'ورقة اليوم', b: { c: 'deen' } });
-  assert.deepEqual(setHalf(whole, 0, { c: 'deen', t: 'أذكار' }), { c: 'deen', t: 'أذكار', b: { c: 'work', t: 'ورقة اليوم' } });
+  assert.deepEqual(setHalf(whole, 0, { c: 'deen', t: 'أذكار' }), { c: 'deen', t: 'أذكار', b: { c: 'work' } });
+  assert.deepEqual(setHalf(whole, 0, { c: 'deen' }), { c: 'deen', t: 'ورقة اليوم', b: { c: 'work' } }); // الفرشاة بتسيب الملاحظة مكانها
   // لو النصين بقوا زي بعض، ترجع ساعة واحدة
   assert.deepEqual(setHalf({ c: 'work', b: { c: 'deen' } }, 1, { c: 'work' }), { c: 'work' });
   assert.deepEqual(setHalf(whole, 1, { c: 'work' }), whole); // نفس المجال: مفيش تقسيم
@@ -1186,6 +1189,14 @@ test('تاب الوقت: الساعة تتقسم نصين، وكل نص بيتح
   assert.deepEqual(setHalf({ c: 'work', b: { c: 'deen' } }, 1, { t: 'ورد' }), { c: 'work', b: { c: 'deen', t: 'ورد' } });
   // اللي بيتعدّل في شاشة الساعة
   assert.deepEqual(hourPartAt({ c: 'work', t: 'x' }, 1), { c: 'work', t: '' });
+  assert.deepEqual(hourPartAt({ c: 'work', t: 'x' }, 0), { c: 'work', t: 'x' });
+
+  // المدة بالأنصاص من أي سطر، ومن غير ما تعدّي بداية اليوم الجاي (٤ الفجر)
+  assert.deepEqual(halfSpan(7, 1, 3), [[7, 1], [8, 0], [8, 1]]);
+  assert.deepEqual(halfSpan(7, 0, 1), [[7, 0]]);
+  assert.deepEqual(halfSpan(23, 1, 2), [[23, 1], [0, 0]]);
+  assert.deepEqual(halfSpan(3, 0, 6), [[3, 0], [3, 1]]);
+  assert.deepEqual(halfSpan(4, 0, 2, 5), [[4, 0], [4, 1]]); // يوم بيبدأ ٥: الساعة ٤ آخره
   assert.deepEqual(hourPartAt({ c: 'work', t: 'x' }, null), { c: 'work', t: 'x' });
   assert.deepEqual(hourPartAt({ c: 'work', b: { c: 'deen', t: 'ورد' } }, 1), { c: 'deen', t: 'ورد' });
 
@@ -1209,4 +1220,9 @@ test('تاب الوقت: الساعة تتقسم نصين، وكل نص بيتح
   assert.equal(fmtHalfHour(19, 0), '٧ م');
   assert.equal(fmtHalfHour(19, 1), '٧:٣٠ م');
   assert.equal(fmtHalfHour(0, 1), '١٢:٣٠ ص');
+  // "من ٢٤ ساعة" من غير الصفر العربي اللي شكله نقطة
+  assert.equal(loggedNum(0), 'لسه');
+  assert.equal(loggedNum(0.5), 'نص');
+  assert.equal(loggedNum(3.5), '٣٫٥');
+  assert.equal(loggedNum(10), '١٠');
 });
