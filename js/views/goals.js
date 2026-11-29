@@ -1,9 +1,9 @@
 // views/goals.js — نظام الفلتر والربط الموحّد:
-// المجال ← هدف (ليه) ← مشروع (واحد بس شغّال) ← مهمة النهاردة (٣ بالكتير)
+// المجال ← هدف (ليه) ← مشروع (٣ شغّالين بالكتير) ← مهمة النهاردة (٣ بالكتير)
 // والعادات الصغيرة بتخدم المجال مباشرة من غير هدف تحتها، والباقي مجمّد مش ممسوح.
 
 import {
-  TODAY_TASK_LIMIT, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
+  TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
   fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle,
 } from '../logic.js';
@@ -27,8 +27,8 @@ export const LIFE_AREA_ICONS = [
 
 export const FILTER_KINDS = [
   ['habit',   'عادة صغيرة', 'check',  'بتتكرر وصغيرة وتخدم المجال مباشرة (مش محتاجة هدف تحتها).'],
-  ['goal',    'هدف (ليه؟)', 'compass', 'الاتجاه أو السبب جوه المجال — المشاريع هي اللي بتحققه.'],
-  ['project', 'مشروع',      'target', 'له نتيجة ونهاية وبيحقق هدف. القاعدة: مشروع واحد بس شغّال.'],
+  ['goal',    'هدف (ليه؟)', 'compass', 'ليه بتعمل الحاجة: نتيجة مالهاش آخر بزرار، والمشاريع هي اللي بتقرّبك منها.'],
+  ['project', 'مشروع',      'target', 'ليه آخر وخطوات، وبيقرّبك من هدف. القاعدة: ٣ مشاريع شغّالة بالكتير.'],
   ['task',    'مهمة',       'tasks',  'خطوة مرة واحدة. القاعدة: ٣ مهام بالكتير للنهاردة من الشغّال.'],
 ];
 
@@ -236,7 +236,7 @@ function renderNowView(s, sys, ctx = {}) {
   if (ch) {
     const { project: p, goal, area, ev, openTasks } = ch;
     const id = esc(p.id);
-    projSection = `<div class="sec"><b>المشروع الشغّال</b><span class="mut">١ بس للتركيز</span></div>
+    projSection = `<div class="sec"><b>المشروع الشغّال</b><span class="mut">${fmtNum(1 + sys.extraActiveProjects.length)} من ${fmtNum(ACTIVE_PROJECT_LIMIT)}</span></div>
       <article class="gcard chain-card">
         ${chainCrumbs(area, goal)}
         <button type="button" class="g-main chain-head" data-act="gopen" data-id="${id}">
@@ -262,16 +262,15 @@ function renderNowView(s, sys, ctx = {}) {
       </div>`;
   }
 
-  // لو في مشاريع شغّالة زيادة من بيانات قديمة
+  // المشاريع الشغّالة كمان (لحد ٣ مع اللي فوق). ولو زادوا عن الحد (من بيانات قديمة) بيظهر تنبيه وزرار «جمّده»
+  const overLimit = 1 + sys.extraActiveProjects.length > ACTIVE_PROJECT_LIMIT;
   const extraWarn = sys.extraActiveProjects.length
-    ? `<section class="panel extra-warn">
-        <b>عندك ${countWord(sys.extraActiveProjects.length, 'مشروع تاني مفتوح', 'مشروعين تانيين مفتوحين', 'مشاريع تانية مفتوحة', 'مشروع تاني مفتوح')}</b>
-        <p class="hint" style="margin:0">عشان التركيز مايتشتتش، يفضّل تجمّد الزيادة وتخلي مشروع واحد بس شغّال دلوقتي.</p>
-        <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea }) => `<div class="srow">
+    ? `<div class="sec"><b>شغّال كمان</b></div>
+      ${overLimit ? `<p class="hint" style="margin:0">عندك أكتر من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. جمّد اللي مش وقته عشان التركيز.</p>` : ''}
+      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea }) => `<div class="srow">
           <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${esc(ea.name)}</span></span></button>
-          <button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>
-        </div>`).join('')}</div>
-      </section>` : '';
+          ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
+        </div>`).join('')}</div>` : '';
 
   // ٢. مهام النهاردة (٣ مهام بالكتير من الشغّال)
   const overCap = sys.todayOpen.count > TODAY_TASK_LIMIT;
@@ -339,7 +338,7 @@ function renderNowView(s, sys, ctx = {}) {
   const periodCard = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
 
   // الترتيب: تحذير كسر القاعدة ← المشروع ← هدف الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
-  return `${extraWarn}${projSection}${periodCard}${trackedSection}${tasksSection}${habitsSection}`;
+  return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${habitsSection}`;
 }
 
 /** chip عادة: لمسة واحدة بتفتح التعديل، و«جمّد» اتنقل جوه شاشة التعديل (كان زرار على كل عادة). */
@@ -846,14 +845,15 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
     setHtml(fieldsBox, html);
   }
 
-  // حارس القواعد (مشروع واحد شغّال + ٣ مهام بالكتير للنهاردة)
+  // حارس القواعد (٣ مشاريع شغّالة بالكتير + ٣ مهام بالكتير للنهاردة)
+  const projVictim = f.kind === 'project' && f.st === 'active' ? projectToFreeze(s.goals, f.id) : null;
   const guardBox = sh.querySelector('[data-out="fltguard"]');
   if (guardBox) {
     let gHtml = '';
-    if (f.kind === 'project' && f.st === 'active' && sys.activeProject && String(sys.activeProject.id) !== String(f.id || '')) {
+    if (projVictim) {
       gHtml = `<div class="guard-box">
-          <b>قاعدة المشروع الواحد:</b>
-          <p>عندك مشروع شغّال دلوقتي: <b>«${esc(sys.activeProject.t)}»</b>. لو حفظت ده شغّال، القديم هيتجمّد (مش هيتمسح) وده يبدأ مكانه — أو اختار «مجمّد» فوق.</p>
+          <b>قاعدة الـ ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع:</b>
+          <p>عندك ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. لو حفظت ده شغّال، <b>«${esc(projVictim.t)}»</b> هيتجمّد (مش هيتمسح) وده ياخد مكانه. أو اختار «مجمّد» فوق.</p>
         </div>`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
       gHtml = `<div class="guard-box">
@@ -870,8 +870,8 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   const foot = sh.querySelector('[data-out="fltfoot"]');
   if (foot) {
     let saveLbl = f.id ? 'احفظ التعديل' : (f.st === 'frozen' ? 'احفظها في المجمّد' : 'أضف للشغّال ✓');
-    if (f.kind === 'project' && f.st === 'active' && sys.activeProject && String(sys.activeProject.id) !== String(f.id || '')) {
-      saveLbl = 'جمّد القديم وشغّل ده ✓';
+    if (projVictim) {
+      saveLbl = `جمّد «${esc(projVictim.t)}» وشغّل ده ✓`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
       saveLbl = f.swapTaskId ? 'بدّل وأضف للنهاردة ✓' : 'احفظها في المجمّد لبعدين';
     }
@@ -886,14 +886,14 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   }
 }
 
-// ---------- شاشات حارس القواعد (تبديل المشروع الواحد + حد الـ ٣ مهام + المشروع التالي بعد الإنجاز) ----------
+// ---------- شاشات حارس القواعد (تبديل مشروع لما الشغّالين ٣ + حد الـ ٣ مهام + المشروع التالي بعد الإنجاز) ----------
 export function projectSwapSheet(incoming, current) {
   return {
-    label: 'قاعدة المشروع الواحد',
-    head: '<h2>مشروع واحد شغّال بس</h2>',
+    label: `قاعدة الـ ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع`,
+    head: `<h2>${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة بالكتير</h2>`,
     body: `<div class="guard-box">
-        <b>الشغّال دلوقتي: «${esc(current.t)}»</b>
-        <p>عشان تكمل وماتتشتتش، القاعدة إن يكون في مشروع كبير واحد بس شغّال. لو شغّلت <b>«${esc(incoming.t)}»</b>، القديم هيتجمّد (مش هيتمسح) وتقدر ترجعله في أي وقت.</p>
+        <b>اللي هيتجمّد: «${esc(current.t)}»</b>
+        <p>عشان التركيز، القاعدة إن يكون ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع بالكتير شغّالين. لو شغّلت <b>«${esc(incoming.t)}»</b>، «${esc(current.t)}» هيتجمّد (مش هيتمسح) وتقدر ترجعله في أي وقت.</p>
       </div>
       <div class="rev-decisions">
         <button type="button" class="b-pri" data-act="gswapdo" data-id="${esc(incoming.id)}">جمّد «${esc(current.t)}» وشغّل ده ✓</button>
@@ -1079,6 +1079,7 @@ export function goalReviewSheet(rv, sys, s) {
   const kind = itemKind(g);
   const parentGoal = g.parentId ? (s.goals || []).find((x) => String(x.id) === String(g.parentId)) : null;
   const age = backlogAgeText(g.at, s.today, s.settings?.dayStart);
+  const revVictim = kind === 'project' ? projectToFreeze(s.goals, g.id) : null;
 
   return {
     label: 'مراجعة المجمّد',
@@ -1096,8 +1097,8 @@ export function goalReviewSheet(rv, sys, s) {
         ${g.outcome ? `<p class="g-ref"><b>النتيجة:</b> ${esc(g.outcome)}</p>` : ''}
         ${g.why ? `<p class="g-ref"><b>ليه كنت عايز ده:</b> ${esc(g.why)}</p>` : ''}
         <p class="rev-ctx">${sys.activeProject
-          ? `المشروع الشغّال حالياً: «${esc(sys.activeProject.t)}»${kind === 'project' ? ' (لو شغّلت ده، القديم هيتجمّد)' : ''}`
-          : 'مفيش مشروع شغّال دلوقتي — المساحة فاضية لـ ١ مشروع.'}</p>
+          ? `شغّال دلوقتي ${fmtNum(1 + sys.extraActiveProjects.length)} من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع${revVictim ? `. لو شغّلت ده، «${esc(revVictim.t)}» هيتجمّد` : ''}`
+          : `مفيش مشروع شغّال دلوقتي، والمساحة فاضية لـ ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع.`}</p>
       </div>
       <div class="rev-decisions">
         <button type="button" class="b-pri" data-act="grevact" data-id="${esc(g.id)}">${kind === 'goal' ? 'فعّل الهدف دلوقتي ←' : (sys.activeProject ? 'جمّد الحالي وشغّل ده ←' : 'شغّله كمشروعك الواحد ←')}</button>

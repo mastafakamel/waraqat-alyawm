@@ -94,6 +94,8 @@ export const DEFAULT_LIFE_AREAS = [
 ];
 
 export const TODAY_TASK_LIMIT = 3;
+/** المشاريع الشغّالة في نفس الوقت (CONTEXT.md: «مشروع شغّال»). كانت ١ لحد 2026-11-29. */
+export const ACTIVE_PROJECT_LIMIT = 3;
 
 export const EXP_CATS = ['أكل', 'مواصلات', 'بيت', 'شخصي', 'شغل', 'صحة', 'تعلم', 'اشتراكات'];
 export const IDEA_CATS = ['مشروع', 'شغل', 'شخصي', 'تعلم', 'تاني'];
@@ -1774,6 +1776,15 @@ export function itemStatus(g) {
   return 'active';
 }
 
+/** لو تشغيل المشروع incomingId هيعدّي حد الـ ٣ شغّالين، بيرجّع المشروع اللي هيتجمّد مكانه (الأقدم في ترتيب الشغّالين)، وإلا null.
+ *  ولو incomingId نفسه شغّال أصلاً، مش بيتحسب، فمفيش حاجة بتتجمّد. */
+export function projectToFreeze(goals, incomingId = '') {
+  const active = (goals || [])
+    .filter((g) => itemKind(g) === 'project' && itemStatus(g) === 'active' && String(g.id) !== String(incomingId || ''))
+    .sort((a, b) => (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
+  return active.length >= ACTIVE_PROJECT_LIMIT ? active[active.length - 1] : null;
+}
+
 /** هل الهدف/المشروع مجمّد (في الانتظار للمراجعة)؟ يدعم الاسم القديم backlog والجديد frozen. */
 export function isBacklogGoal(g) {
   return !!g && !g.done && (g.st === 'backlog' || g.st === 'frozen');
@@ -2137,7 +2148,7 @@ export function goalsSummary(goals, ctx) {
 
 /**
  * حالة النظام الكاملة بناءً على الفلتر والربط الموحّد:
- * المجال ← هدف (ليه) ← مشروع (إيه اللي هيحققه — واحد بس شغّال) ← مهمة النهاردة (٣ بالكتير)
+ * المجال ← هدف (ليه) ← مشروع (إيه اللي هيحققه — ٣ شغّالين بالكتير) ← مهمة النهاردة (٣ بالكتير)
  * + العادات تخدم المجال مباشرة (شغّالة / مجمّدة) من غير هدف تحتها.
  */
 export function systemState(goals, tasks, settings, ctx = {}) {

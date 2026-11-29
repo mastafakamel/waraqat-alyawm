@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  projectToFreeze, ACTIVE_PROJECT_LIMIT,
   toEn, arDigits, fmtNum, readNumber, addDays, periodIndex, sleepMinutes, fmtHM, fmt12,
   cycleTri, rateTap, rateSet, parseExpense, starCount, missingStars, itemsWord, todayTasks, mergeLine,
   habitsDone, workTotal, expTotal, expByCat, dayRel, lineTarget, uid,
@@ -1225,4 +1226,15 @@ test('تاب الوقت: الساعة تتقسم نصين، وكل نص بيتح
   assert.equal(loggedNum(0.5), 'نص');
   assert.equal(loggedNum(3.5), '٣٫٥');
   assert.equal(loggedNum(10), '١٠');
+});
+
+test("قاعدة ٣ مشاريع شغّالة: الرابع بيجمّد الأقدم، واللي شغّال أصلاً مابيجمّدش حاجة", () => {
+  const P = (id, at, st) => ({ id, kind: "project", t: id, st, f: st === "active", at });
+  const two = [P("a", 1, "active"), P("b", 2, "active"), { id: "g", kind: "goal", t: "g", st: "active" }];
+  assert.equal(ACTIVE_PROJECT_LIMIT, 3);
+  assert.equal(projectToFreeze(two, "new"), null);
+  const three = [...two, P("c", 3, "active"), P("z", 9, "frozen")];
+  assert.equal(projectToFreeze(three, "new").id, "a");
+  assert.equal(projectToFreeze(three, "b"), null);
+  assert.equal(projectToFreeze(three, "z").id, "a");
 });

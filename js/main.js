@@ -15,7 +15,7 @@ import {
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepHoursSplit, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
-  TODAY_TASK_LIMIT, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
+  TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
@@ -378,7 +378,7 @@ async function handleQuick(form) {
   } else if (ui.qmode === 'filter') {
     inp.value = '';
     updateDock($('#dock'), ui, state.cur !== today, state.settings);
-    return openFilterSheet({ t: v, p: ui.qarea, kind: 'project', st: sysNow().activeProject ? 'frozen' : 'active' });
+    return openFilterSheet({ t: v, p: ui.qarea, kind: 'project', st: projectToFreeze(state.goals) ? 'frozen' : 'active' });
   } else if (ui.qmode === 'task') {
     const ok = tryAddTodayTask(v, { goalId: sysNow().activeProject?.id || '' });
     if (ok) toast('المهمة اتضافت للنهارده');
@@ -1316,18 +1316,15 @@ function addLine(form) {
   return toast(`اتكتب في ${label}`);
 }
 
-// ---------- نظام الفلتر والربط الموحّد (المجال ← هدف ← مشروع واحد شغّال ← ٣ مهام للنهاردة + عادات للمجال) ----------
+// ---------- نظام الفلتر والربط الموحّد (المجال ← هدف ← ٣ مشاريع شغّالة بالكتير ← ٣ مهام للنهاردة + عادات للمجال) ----------
 const findGoal = (id) => state.goals.find((x) => String(x.id) === String(id));
 
-function freezeOtherActiveProjects(exceptId = '') {
-  let frozenPrev = null;
-  for (const g of state.goals) {
-    if (String(g.id) !== String(exceptId) && itemKind(g) === 'project' && itemStatus(g) === 'active') {
-      frozenPrev = frozenPrev || g.t;
-      patchItem('goals', g.id, { st: 'frozen', f: false });
-    }
-  }
-  return frozenPrev;
+/** بيفضّي مكان لمشروع شغّال: لو الشغّالين (غير ده) وصلوا ٣، بيجمّد الأقدم فيهم. بيرجّع اسمه، أو null لو مفيش حاجة اتجمّدت. */
+function makeRoomForProject(incomingId = '') {
+  const victim = projectToFreeze(state.goals, incomingId);
+  if (!victim) return null;
+  patchItem('goals', victim.id, { st: 'frozen', f: false });
+  return victim.t;
 }
 
 function openGoalDetail(id) {
@@ -1352,7 +1349,7 @@ function openFilterSheet(prefill = {}) {
   const kind = prefill.kind || 'project';
   const defaultSt = kind === 'habit' || kind === 'task'
     ? 'active'
-    : (kind === 'project' ? (sys.activeProject ? 'frozen' : 'active') : 'active');
+    : (kind === 'project' ? (projectToFreeze(state.goals) ? 'frozen' : 'active') : 'active');
   ui.gdet = null;
   ui.flt = {
     id: null,
@@ -1534,7 +1531,7 @@ function saveFilterSheet() {
     return toast(f.st === 'frozen' ? `اتجمّد هدف «${t}»` : `اتضاف هدف «${t}» ✓`);
   }
 
-  // ٤. مشروع (له نتيجة ونهاية وبيحقق هدف — قاعدة مشروع واحد شغّال بس)
+  // ٤. مشروع (ليه آخر وخطوات وبيقرّب من هدف — قاعدة ٣ مشاريع شغّالة بالكتير)
   const outcome = (sh?.querySelector('[data-role="fltout"]')?.value ?? f.outcome ?? '').trim();
   let parentId = f.parentId || '';
   if (f.newGoal) {
@@ -1547,7 +1544,7 @@ function saveFilterSheet() {
   }
 
   let frozenOld = null;
-  if (f.st === 'active') frozenOld = freezeOtherActiveProjects(f.id || '');
+  if (f.st === 'active') frozenOld = makeRoomForProject(f.id || '');
 
   if (f.id) {
     const old = findGoal(f.id);
@@ -1597,9 +1594,9 @@ function unfreezeGoal(id) {
     toast(`الهدف «${g.t}» بقى نشط ✓`);
     return;
   }
-  const curAct = sysNow().activeProject;
-  if (curAct && String(curAct.id) !== String(g.id)) {
-    openSheet(projectSwapSheet(g, curAct));
+  const victim = projectToFreeze(state.goals, g.id);
+  if (victim) {
+    openSheet(projectSwapSheet(g, victim));
     return;
   }
   patchItem('goals', id, { st: 'active', f: true, done: false, dAt: undefined });
@@ -1613,7 +1610,7 @@ function unfreezeGoal(id) {
 function doProjectSwap(incomingId) {
   const g = findGoal(incomingId);
   if (!g) return;
-  const oldTitle = freezeOtherActiveProjects(incomingId);
+  const oldTitle = makeRoomForProject(incomingId);
   patchItem('goals', incomingId, { st: 'active', f: true, done: false, dAt: undefined });
   requestClose();
   state.tab = 'tasks';
@@ -1780,7 +1777,7 @@ function reviewActivate(id) {
   const g = findGoal(id);
   if (!g) return;
   if (itemKind(g) === 'project') {
-    freezeOtherActiveProjects(id);
+    makeRoomForProject(id);
     patchItem('goals', id, { st: 'active', f: true, done: false });
     toast(`بدأ مشروع «${g.t}» دلوقتي ✓`);
   } else {
@@ -2168,7 +2165,7 @@ document.addEventListener('click', async (e) => {
         ui.flt.parentId = '';
         ui.flt.newGoal = false;
         ui.flt.swapTaskId = '';
-        if (ui.flt.kind === 'project') ui.flt.st = sysNow().activeProject ? 'frozen' : 'active';
+        if (ui.flt.kind === 'project') ui.flt.st = projectToFreeze(state.goals) ? 'frozen' : 'active';
         else if (ui.flt.kind === 'habit' || ui.flt.kind === 'task') ui.flt.st = 'active';
         updateFilterSheet(sheetEl(), ui.flt, sysNow(), state, true);
       }
