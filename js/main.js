@@ -29,7 +29,6 @@ import {
 import {
   sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet,
 } from './views/sheets.js';
-import { dockHtml, updateDock } from './views/dock.js';
 import { ideasShell, updateIdeas, ideasHeader } from './views/ideas.js';
 import { moneyShell, updateMoney } from './views/money.js';
 import { SUGGEST, metricSheet, metricForm, updateMetricForm } from './views/metrics.js';
@@ -46,7 +45,7 @@ import {
 
 // حالة الواجهة بس (مش بتتحفظ)
 const ui = {
-  cat: 'أكل', catManual: false, guide: null, qmode: 'filter', qmenu: false, qcat: 'أكل', qcatManual: false, qarea: 'work',
+  cat: 'أكل', catManual: false, guide: null,
 
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
@@ -206,10 +205,8 @@ function render() {
   }
   syncFields(view, state.day);
   setHtml($('#tabs'), renderTabs(state));
-  // الشريط السريع اتشال من «اليوم» (٢٨ نوفمبر): زرار "+ سجّل" بيسأل على الـ ٥ الأساسيين الناقصين بس،
+  // الشريط السريع اتشال (٢٨ نوفمبر، والكود اتمسح ٢٩ نوفمبر): زرار "+ سجّل" بيسأل على الـ ٥ الأساسيين الناقصين بس،
   // والأفكار والمهام والفلوس بتتسجل من تبويباتهم
-  const dock = $('#dock');
-  dock.hidden = true;
   const fab = $('#qfab');
   const fabOn = state.tab === 'day';
   if (fab) {
@@ -361,53 +358,6 @@ async function fillSleepHours() {
     if (beforePrev !== null) await setKOn(prevKey, 'hrs', Object.keys(beforePrev).length ? beforePrev : '');
     refreshDaysCache();
   });
-}
-
-// ---------- التسجيل السريع ----------
-async function handleQuick(form) {
-  const inp = form.querySelector('[data-role="quickin"]');
-  const v = inp.value.trim();
-  if (!v) return inp.focus();
-  refreshToday();
-  const today = state.today;
-  const where = state.cur !== today ? ' في النهارده' : '';
-
-  if (ui.qmode === 'idea') {
-    addIdea(v, state.settings.ideaCats?.at(-1) || 'تاني');
-    toast('الفكرة اتحفظت');
-  } else if (ui.qmode === 'filter') {
-    inp.value = '';
-    updateDock($('#dock'), ui, state.cur !== today, state.settings);
-    return openFilterSheet({ t: v, p: ui.qarea, kind: 'project', st: projectToFreeze(state.goals) ? 'frozen' : 'active' });
-  } else if (ui.qmode === 'task') {
-    const ok = tryAddTodayTask(v, { goalId: sysNow().activeProject?.id || '' });
-    if (ok) toast('المهمة اتضافت للنهارده');
-  } else if (ui.qmode === 'exp') {
-    const r = parseExpense(v);
-    if (!r) return toastErr('اكتب المبلغ رقم، زي ٧٥ غدا');
-    const d = await getDayData(today);
-    await setKOn(today, 'exp', [...(d.exp || []), { a: r.a, w: r.w, c: ui.qcat }]);
-    if (d.noSpend) await setKOn(today, 'noSpend', '');
-    if (state.cur !== today) refreshDaysCache();
-    ui.qcatManual = false;
-    toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.qcat}${where}`);
-  } else {
-    const nowH = new Date().getHours();
-    const { key, label } = lineTarget(nowH, state.settings.dayStart);
-    const d = await getDayData(today);
-    await setKOn(today, key, mergeLine(d[key], v));
-    const curHrs = { ...(d.hrs || {}) };
-    const slot = curHrs[String(nowH)] || { c: '' };
-    // الملاحظة بتروح للنص ساعة اللي إنت فيه، والنص التاني يفضل زي ما هو
-    const half = new Date().getMinutes() >= 30 ? 1 : 0;
-    curHrs[String(nowH)] = setHalf(slot, half, { t: mergeLine(hourPartAt(slot, half).t, v) });
-    await setKOn(today, 'hrs', curHrs);
-    if (state.cur !== today) refreshDaysCache();
-    toast(`اتكتب في ${fmtHour(nowH)} (${label})${where}`);
-  }
-  inp.value = '';
-  updateDock($('#dock'), ui, state.cur !== today, state.settings);
-  return undefined;
 }
 
 function withHistory() {
@@ -1905,22 +1855,6 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   if ('close' in b.dataset) return requestClose();
 
-  if (b.dataset.qmode) {
-    ui.qmode = b.dataset.qmode;
-    ui.qmenu = false;
-    updateDock($('#dock'), ui, state.cur !== state.today, state.settings);
-    return $('[data-role="quickin"]').focus();
-  }
-  if (b.dataset.qcat) {
-    ui.qcat = b.dataset.qcat;
-    ui.qcatManual = true;
-    return updateDock($('#dock'), ui, state.cur !== state.today, state.settings);
-  }
-  if (b.dataset.qarea) {
-    ui.qarea = b.dataset.qarea;
-    return updateDock($('#dock'), ui, state.cur !== state.today, state.settings);
-  }
-
   const rg = b.closest('[data-rate]');
   if (rg && b.dataset.v) {
     const k = rg.dataset.rate;
@@ -2072,9 +2006,6 @@ document.addEventListener('click', async (e) => {
     case 'hsave': return saveHourSheet();
     case 'hclear': return clearHourSheet();
     case 'guide': return startGuide(b.dataset.q);
-    case 'qmenu':
-      ui.qmenu = !ui.qmenu;
-      return updateDock($('#dock'), ui, state.cur !== state.today, state.settings);
     case 'gnext': return nextStep();
     case 'sheet': return openNamed(b.dataset.sheet);
     case 'likey': {
@@ -2523,7 +2454,6 @@ function addSettingChip(form, role, key, label) {
 
 const FORMS = {
   addexp: addExpense,
-  quick: handleQuick,
   addtask: addTaskFromForm,
   addidea: addIdeaFromForm,
   addmoney: addMoney,
@@ -2551,10 +2481,9 @@ document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const typing = document.activeElement?.matches?.('input, textarea');
-  if (typing && (b.closest('#dock') || 'keep' in b.dataset)) e.preventDefault();
+  if (typing && 'keep' in b.dataset) e.preventDefault();
 });
 const typingClass = (el) => {
-  if (el.dataset?.role === 'quickin') return 'typing';
   if (el.matches?.('input, textarea') && el.closest('#view')) return 'typing-page';
   return null;
 };
@@ -2589,9 +2518,6 @@ if (window.visualViewport) {
   vv.addEventListener('resize', onVV);
   vv.addEventListener('scroll', onVV);
 }
-new ResizeObserver(() => {
-  document.documentElement.style.setProperty('--dock-h', `${$('#dock').offsetHeight}px`);
-}).observe($('#dock'));
 
 // ---------- الكتابة ----------
 document.addEventListener('input', (e) => {
@@ -2627,10 +2553,6 @@ document.addEventListener('input', (e) => {
   }
 
   if (role === 'expin') return updateParse();
-  if (role === 'quickin') {
-    if (!el.value.trim()) ui.qcatManual = false;
-    return updateDock($('#dock'), ui, state.cur !== state.today, state.settings);
-  }
   if (ui.mf && (role === 'mname' || role === 'munit' || role === 'marea')) {
     ui.mf[{ mname: 'n', munit: 'u', marea: 'a' }[role]] = el.value;
     return updateMetricForm(sheetEl(), ui.mf, state);
@@ -2769,15 +2691,12 @@ if ('serviceWorker' in navigator && !devHost) {
 }
 
 // ---------- التشغيل ----------
-$('#dock').innerHTML = dockHtml();
 // زرار "+ سجّل" العايم في «اليوم»: بيسأل على الأساسيين الناقصين سؤال بسؤال، والرقم عليه = كام فاضل
 document.body.insertAdjacentHTML('beforeend', `<button class="qfab" id="qfab" type="button" data-act="coreguide" hidden>${ic(P.plus)}<span>سجّل</span><b class="qfab-n" data-n></b></button>`);
 (async () => {
   await askPersist();
   await loadLists();
   ui.cat = state.settings.expCats[0] || 'أكل';
-  ui.qcat = ui.cat;
-  ui.qarea = activeLifeAreas(state.settings)[0]?.id || 'deen';
   ui.icat = state.settings.ideaCats.at(-1) || 'تاني';
   ui.tbrush = activeTimeCats(state.settings)[1]?.id || 'work';
   await loadDay(state.today);

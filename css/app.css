@@ -96,7 +96,7 @@ svg { display: block; }
 .star { color: var(--muted); } /* ★ = بند أساسي بس، والانتباه بييجي من "ناقص" */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.app { max-width: 540px; margin: 0 auto; padding: calc(var(--sat) + 14px) 16px calc(var(--sab) + 84px + var(--dock-h, 0px)); }
+.app { max-width: 540px; margin: 0 auto; padding: calc(var(--sat) + 14px) 16px calc(var(--sab) + 84px); }
 
 /* ---------- الهيدر المعماري (سطر الأسبوع ← التاريخ الكبير ← حلقات السبت للجمعة) ---------- */
 .top { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
@@ -283,7 +283,6 @@ svg { display: block; }
 .tpw .tp-e i:not(.on):not(.lo) { border-color: var(--ink); }
 .tpw .tp-h small { color: var(--ink); }
 .tp-in { display: flex; gap: 7px; padding: 0 12px; padding-inline-start: 42px; }
-.tp-in .qf { background: var(--surf); }
 
 /* العادات: صف واحد بيتسحب لجنب */
 .hs { margin-inline: -14px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -393,26 +392,8 @@ input[type="search"].fld { -webkit-appearance: none; appearance: none; }
 .sum-bars .br { min-height: 44px; border-top: 1px solid var(--line); }
 
 /* ---------- التسجيل السريع ---------- */
-.dock { position: fixed; inset-inline: 0; bottom: calc(var(--sab) + 59px); z-index: 5; background: var(--glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: 8px 12px; }
-.dock-in { max-width: 540px; margin: 0 auto; }
-.modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
-.md { flex: 1 1 auto; min-width: 64px; height: 44px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; padding: 0 10px; }
-.md[aria-pressed="true"] { border: 2px solid var(--pri); background: var(--surf2); color: var(--ink); font-weight: 600; }
-.qcats { margin-bottom: 7px; }
-.qrow { display: flex; gap: 7px; }
-.qf { flex: 1; height: 46px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; font-size: 16px; outline: none; }
-.qf::placeholder { color: var(--muted); }
-.qf:focus { border-color: var(--pri); }
-.qmode { flex: none; height: 46px; padding: 0 9px 0 11px; padding-inline: 12px 8px; border-radius: 6px; border: 1.5px solid var(--line); background: var(--surf2); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-.qmode .ic { width: 15px; height: 15px; }
-.qmode[aria-expanded="true"] .ic { transform: rotate(180deg); }
-.qgo { flex: none; width: 46px; height: 46px; border: 0; border-radius: 6px; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
-.qhint { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
-.qhint:empty { display: none; }
-.qhint b { color: var(--money); }
-.qhint.err { color: var(--attn); font-weight: 600; }
 /* زرار "+ سجّل" العايم في «اليوم»: بيسأل على الـ ٥ الأساسيين الناقصين بس، والرقم = كام فاضل */
-.qfab { position: fixed; z-index: 5; bottom: calc(var(--sab) + 73px); inset-inline-end: max(16px, calc((100vw - 540px) / 2 + 16px)); display: inline-flex; align-items: center; gap: 6px; height: 48px; padding-inline: 14px 18px; border: 0; border-radius: 6px; background: var(--pri); color: var(--on-pri); font: 600 16px var(--sans); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+.qfab { position: fixed; z-index: 5; bottom: calc(var(--sab) + 73px); inset-inline-end: max(16px, calc((100vw - 540px) / 2 + 16px)); display: inline-flex; align-items: center; gap: 6px; height: 48px; padding-inline: 14px 18px; border: 0; border-radius: 12px; background: var(--pri); color: var(--on-pri); font: 600 16px var(--sans); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
 .qfab .ic { width: 18px; height: 18px; stroke-width: 2.2; }
 .qfab-n { min-width: 22px; height: 22px; padding: 0 6px; margin-inline-start: 2px; border-radius: 11px; background: var(--attn); color: var(--on-amber); font: 600 12px/22px var(--disp); text-align: center; }
 .qfab-n:empty { display: none; }
@@ -422,7 +403,7 @@ html.has-fab .app { padding-bottom: calc(var(--sab) + 148px); }
 /* ---------- تبويبة «اليوم»: حكم اليوم هو الصندوق الوحيد، والباقي سطور على الخلفية ---------- */
 /* مقاسات الخط هنا ٤ بس: ١٧ القيمة والجملة، ١٥ الأسماء، ١٣ المرجع، ١٢ الحكم */
 .v-hero { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-.v-big { margin: 0; display: flex; flex-direction: column; gap: 4px; font: 600 16px/1.55 var(--sans); color: var(--ink); text-wrap: balance; }
+.v-big { margin: 0; display: flex; flex-direction: column; gap: 4px; font: 600 20px/1.5 var(--disp); color: var(--ink); text-wrap: balance; }
 .v-lbl { font: 600 12px/1.4 var(--sans); color: var(--muted); }
 .v-lbl.warn { color: var(--attn); }
 .v-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -484,10 +465,9 @@ button.v-row:active { background: var(--surf); }
 #view[data-tab="money"] > .sum { background: none; border: 0; box-shadow: none; border-radius: 0; padding-inline: 0; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 8px; }
 /* وإنت بتكتب: التبويبات بتختفي والشريط بيقعد فوق الكيبورد على طول */
 html.typing .tabs { display: none; }
-html.typing .dock { bottom: var(--kb, 0px); }
-html.typing .app { padding-bottom: calc(var(--dock-h, 0px) + 16px); }
+html.typing .app { padding-bottom: 16px; }
 /* وإنت بتكتب في خانة جوه الصفحة (السطر في الفترة، المهام، الأفكار، الفلوس): الشريط والتبويبات بيختفوا عشان مايغطوش الخانة */
-html.typing-page .dock, html.typing-page .tabs { display: none; }
+html.typing-page .tabs { display: none; }
 html.typing-page .app { padding-bottom: 24px; }
 
 /* ---------- التبويبات (٥ تبويبات بأيقونات Duotone فخمة) ---------- */
@@ -518,7 +498,7 @@ html.typing-page .app { padding-bottom: 24px; }
 .sh-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 10px; display: flex; flex-direction: column; gap: 14px; }
 .sh-foot { padding: 10px 16px calc(var(--sab) + 12px); border-top: 1px solid var(--line); }
 .foot2 { display: grid; grid-template-columns: 1fr 1.7fr; gap: 9px; }
-.b-pri { width: 100%; height: 50px; border: 0; border-radius: 6px; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.b-pri { width: 100%; height: 50px; border: 0; border-radius: 12px; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .b-pri .ic { width: 16px; height: 16px; }
 .b-sec { height: 50px; border: 0; border-radius: 6px; background: var(--surf2); font-size: 16px; font-weight: 600; }
 
