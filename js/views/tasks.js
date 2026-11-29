@@ -1,4 +1,4 @@
-// views/tasks.js — تبويبة المهام جوه «الخطة»: ميعاد مرن (النهارده/بكرة/تاريخ/بعدين) + تصنيف + تعديل + ربط بالأهداف.
+// views/tasks.js — تبويبة المهام جوه «الخطة»: ميعاد مرن (النهارده/بكرة/تاريخ/بعدين) + تصنيف + تعديل + ربط بمشروع.
 
 import { TASK_CATS, groupTasks, isOverdue, shortDate, addDays, fmtNum } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
@@ -81,16 +81,16 @@ export function updateTasks(root, s, ui) {
   const inp = root.querySelector('[data-role="taskin"]');
   inp.placeholder = ui.twhen === 'today' ? 'مهمة للنهارده…' : ui.twhen === 'tomorrow' ? 'مهمة لبكرة…' : ui.twhen === 'date' ? 'مهمة للتاريخ المختار…' : 'مهمة لبعدين…';
 
-  // ربط بهدف
-  const activeGoals = (s.goals || []).filter((g) => !g.done && g.st !== 'backlog');
+  // ربط بمشروع شغّال (المهمة جزء من مشروع، CONTEXT.md)
+  const activeGoals = (s.goals || []).filter((g) => !g.done && g.kind !== 'goal' && g.st !== 'backlog' && g.st !== 'frozen');
   const gpick = root.querySelector('[data-out="tgoalpick"]');
   if (gpick) {
     gpick.hidden = !activeGoals.length;
     if (activeGoals.length) {
       if (ui.tgoal && !activeGoals.some((g) => String(g.id) === String(ui.tgoal))) ui.tgoal = '';
-      setHtml(gpick, `<span class="tgp-l">ربط بهدف (اختياري):</span>
-        <div class="pfilt tgp-row" role="group" aria-label="ربط المهمة بهدف">
-          <button class="pf" type="button" data-act="tgoal" data-id="" data-keep aria-pressed="${!ui.tgoal}">بدون هدف</button>
+      setHtml(gpick, `<span class="tgp-l">ربط بمشروع (اختياري):</span>
+        <div class="pfilt tgp-row" role="group" aria-label="ربط المهمة بمشروع">
+          <button class="pf" type="button" data-act="tgoal" data-id="" data-keep aria-pressed="${!ui.tgoal}">بدون مشروع</button>
           ${activeGoals.map((g) => `<button class="pf" type="button" data-act="tgoal" data-id="${esc(g.id)}" data-keep aria-pressed="${String(ui.tgoal) === String(g.id)}">${esc(g.t)}</button>`).join('')}
         </div>`);
     }
@@ -117,7 +117,7 @@ export function updateTasks(root, s, ui) {
   const showFilt = hasLinked || usedCats.length > 0;
   const filt = showFilt ? `<div class="pfilt" role="group" aria-label="فلترة المهام">
       <button class="pf" type="button" data-act="tfilt" data-v="all" aria-pressed="${ui.tfilt === 'all'}">الكل (${fmtNum(s.tasks.length)})</button>
-      ${hasLinked ? `<button class="pf" type="button" data-act="tfilt" data-v="linked" aria-pressed="${ui.tfilt === 'linked'}">مربوطة بأهداف</button>` : ''}
+      ${hasLinked ? `<button class="pf" type="button" data-act="tfilt" data-v="linked" aria-pressed="${ui.tfilt === 'linked'}">مربوطة بمشروع</button>` : ''}
       ${usedCats.map((c) => `<button class="pf" type="button" data-act="tfilt" data-v="cat:${esc(c)}" aria-pressed="${ui.tfilt === `cat:${c}`}">${esc(c)}</button>`).join('')}
     </div>` : '';
   const todayEmpty = g.later.length ? 'النهارده فاضي. انقل مهمة من "بعدين" بالسهم.' : 'النهارده فاضي.';

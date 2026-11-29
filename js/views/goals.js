@@ -232,7 +232,7 @@ function nextStepHtml(p, openTasks) {
   return `<div class="now-next"><span class="now-next-k">الخطوة الجاية</span>${body}</div>`;
 }
 
-// ---------- شاشة ١: «دلوقتي» (المشروع الواحد + هدف الفترة + أهداف بقياس + ٣ مهام بالكتير + العادات) ----------
+// ---------- شاشة ١: «دلوقتي» (المشروع الواحد + تحدّي الفترة + أهداف بقياس + ٣ مهام بالكتير + العادات) ----------
 function renderNowView(s, sys, ctx = {}) {
   const projMap = new Map((s.goals || []).map((g) => [String(g.id), g]));
   const ch = sys.activeChain;
@@ -340,10 +340,10 @@ function renderNowView(s, sys, ctx = {}) {
       <button type="button" class="lnk" data-act="fltform" data-kind="habit" data-st="active">${ic(P.plus)} عادة صغيرة جديدة${ic(P.chev)}</button>
     </section>` : `<div class="list"><p class="empty-s">مفيش عادات شغّالة دلوقتي. <button type="button" class="bk-link" data-act="fltform" data-kind="habit" data-st="active">+ ضيف عادة</button></p></div>`}`;
 
-  // هدف الفترة (اتنقل هنا من غير ما يتشال من شاشة اليوم): تخطيط على مدى أيام
+  // تحدّي الفترة (اتنقل هنا من غير ما يتشال من شاشة اليوم): تخطيط على مدى أيام
   const periodCard = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
 
-  // الترتيب: تحذير كسر القاعدة ← المشروع ← هدف الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
+  // الترتيب: تحذير كسر القاعدة ← المشروع ← تحدّي الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
   return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${habitsSection}`;
 }
 

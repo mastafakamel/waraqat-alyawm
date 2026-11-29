@@ -168,12 +168,12 @@ function habitsBody(s, ui) {
   return html || '<p class="note">مفيش عادات ليها أرقام تفصيلية. تقدر تضيف وحدة لأي عادة من الإعدادات.</p>';
 }
 
-/** الشغل: إجازة + ربط بتاب الوقت + مشاريعك النشطة + ساعات + تركيز عميق. */
+/** الشغل: إجازة + ربط بتاب الوقت + تصنيفات الشغل + ساعات + تركيز عميق. */
 function workRow(i, s, recent) {
   return `<div class="per">
-      <div class="wph"><b>مشروع ${fmtNum(i)}</b></div>
+      <div class="wph"><b>تصنيف ${fmtNum(i)}</b></div>
       ${recent.length ? `<div class="chs">${recent.map((p) => chip(`w${i}p`, p, esc(p))).join('')}</div>` : ''}
-      ${input(`w${i}p`, { ph: recent.length ? 'أو اكتب اسم تاني' : 'اسم المشروع' })}
+      ${input(`w${i}p`, { ph: recent.length ? 'أو اكتب اسم تاني' : 'شغل على إيه؟' })}
       <div><span class="lbl">كام ساعة؟</span><div class="chs">${['1', '2', '3', '4', '5', '6'].map((h) => chip(`w${i}h`, h, fmtNum(h))).join('')}</div></div>
       <div class="wrow">${input(`w${i}o`, { ph: 'الناتج الملموس (لو حابب)', ekh: 'done' })}${hours(`w${i}h`)}</div></div>`;
 }
@@ -187,7 +187,7 @@ function workBody(s, ui, { guide = false } = {}) {
   const timeWorkH = timeByCat(s.day, cfg).by.work || 0;
   const timeBanner = timeWorkH > 0 ? `<div class="wk-link">
       <span>سجّلت في تاب «الوقت»: <b>${fmtHours(timeWorkH)}</b> شغل</span>
-      <button type="button" class="tfill" data-act="workfromtime" data-h="${timeWorkH}">انقلها لمشروع ١</button>
+      <button type="button" class="tfill" data-act="workfromtime" data-h="${timeWorkH}">انقلها لتصنيف ١</button>
     </div>` : '';
 
   const offBtn = `<button class="ch wide${s.day.workOff ? ' on' : ''}" type="button" data-act="workoff" aria-pressed="${!!s.day.workOff}">
@@ -196,14 +196,14 @@ function workBody(s, ui, { guide = false } = {}) {
     </button>`;
 
   const deepBlock = guide ? '' : `<div class="per">
-      <span class="lbl">تركيز عميق متواصل (الهدف ${fmtNum(cfg.deepTarget)} س)</span>
+      <span class="lbl">تركيز عميق متواصل (المطلوب ${fmtNum(cfg.deepTarget)} س)</span>
       <div class="chs">${['1', '2', '3', '4'].map((h) => chip('deep', h, `${fmtNum(+h)} س`)).join('')}</div>
       ${hours('deep', 'تركيز عميق')}
     </div>`;
 
   return `${offBtn}${timeBanner}
     ${[1, 2, 3, 4].slice(0, rows).map((i) => workRow(i, s, recent)).join('')}
-    ${rows < 4 ? `<button class="lnk2" type="button" data-act="workmore"${guide ? ' data-guide' : ''}>+ مشروع تاني</button>` : ''}
+    ${rows < 4 ? `<button class="lnk2" type="button" data-act="workmore"${guide ? ' data-guide' : ''}>+ تصنيف تاني</button>` : ''}
     ${deepBlock}`;
 }
 
@@ -281,7 +281,8 @@ export function expEditSheet(item, idx, s) {
 }
 
 export function taskEditSheet(t, tf, s) {
-  const activeGoals = (s.goals || []).filter((g) => !g.done && g.kind !== 'goal');
+  // المشاريع اللي ممكن المهمة تتربط بيها، ومعاهم اللي هي مربوطة بيه دلوقتي (حتى لو هدف قديم) عشان الربط مايختفيش
+  const activeGoals = (s.goals || []).filter((g) => (!g.done && g.kind !== 'goal') || (tf.goalId && String(g.id) === String(tf.goalId)));
   return {
     label: 'تعديل المهمة',
     head: '<h2>تعديل المهمة</h2>',
@@ -301,9 +302,9 @@ export function taskEditSheet(t, tf, s) {
           ${TASK_CATS.map((c) => `<button class="pk" type="button" data-act="tecat" data-v="${esc(c)}" data-keep aria-pressed="${tf.cat === c}">${esc(c)}</button>`).join('')}
         </div>
       </div>
-      ${activeGoals.length ? `<div><span class="lbl">ربط بهدف</span>
+      ${activeGoals.length ? `<div><span class="lbl">ربط بمشروع</span>
         <div class="picks">
-          <button class="pk" type="button" data-act="tegoal" data-id="" data-keep aria-pressed="${!tf.goalId}">بدون هدف</button>
+          <button class="pk" type="button" data-act="tegoal" data-id="" data-keep aria-pressed="${!tf.goalId}">بدون مشروع</button>
           ${activeGoals.map((g) => `<button class="pk" type="button" data-act="tegoal" data-id="${esc(g.id)}" data-keep aria-pressed="${String(tf.goalId) === String(g.id)}">${esc(g.t)}</button>`).join('')}
         </div>
       </div>` : ''}`,
@@ -384,8 +385,8 @@ export function updateOutputs(root, s, ui) {
     const m = sleepMinutes(s.day.sleep, s.day.wake);
     const goal = cfg.sleepTarget || 7.5;
     dur.innerHTML = m == null
-      ? `اكتب الوقتين والمدة هتتحسب لوحدها (هدفك ${fmtNum(goal)} س).`
-      : `مدة النوم: <b>${fmtHM(m)}</b> (هدفك ${fmtNum(goal)} س${+s.day.nap > 0 ? ` + قيلولة ${fmtNum(+s.day.nap)}د` : ''})`;
+      ? `اكتب الوقتين والمدة هتتحسب لوحدها (المطلوب ${fmtNum(goal)} س).`
+      : `مدة النوم: <b>${fmtHM(m)}</b> (المطلوب ${fmtNum(goal)} س${+s.day.nap > 0 ? ` + قيلولة ${fmtNum(+s.day.nap)}د` : ''})`;
   }
   const caf = root.querySelector('[data-out="cafval"]');
   if (caf) caf.textContent = +s.day.caf ? fmtNum(+s.day.caf) : '—';

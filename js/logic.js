@@ -45,8 +45,8 @@ export const TIME_CAT_COLORS = ['sleep', 'work', 'learn', 'move', 'health', 'dee
 export const PERIOD_GOAL_KINDS = [
   ['build', 'اكتساب عادة', 'check'],
   ['quit', 'إزالة عادة', 'alert'],
-  ['project', 'تخليص مشروع', 'tasks'],
-  ['target', 'هدف رقمي / عام', 'target'],
+  ['project', 'خطوات تخلّصها', 'tasks'],
+  ['target', 'رقم توصله أو سقف', 'target'],
 ];
 
 const DEFAULT_HABIT_LIST = [
@@ -909,7 +909,7 @@ export function dayBaselines(days, key, settings, min = 3) {
 }
 
 /**
- * حكم اليوم في تبويبة «اليوم»: كل بند ليه قيمة، ومرجع (هدفك أو عادتك)، وحالة:
+ * حكم اليوم في تبويبة «اليوم»: كل بند ليه قيمة، ومرجع (المطلوب أو عادتك)، وحالة:
  * ok في السليم، warn محتاج انتباه، wait لسه بيتحسب أو لسه بدري نقارن، none مش متسجل.
  * القاعدة: لو فيه هدف في الإعدادات بنقارن بيه، وإلا بعادتك آخر ٧ أيام.
  * والنهارده: اللي بيتجمع على اليوم (الشغل، والعادات، والمهام) بيقول "فاضل" مش "ناقص" لحد ما اليوم يخلص.
@@ -935,16 +935,16 @@ export function dayVerdict(day = {}, opt = {}) {
   const sGoal = Math.round(cfg.sleepTarget * 60);
   let sleep;
   if (sleepMin == null) sleep = isToday ? { show: '—', state: 'none', tag: 'سجّل' } : empty();
-  else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت هدفك' };
+  else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت المطلوب' };
   else {
     sleep = {
-      state: 'warn', tag: `أقل من هدفك ب${durAr(sGoal - sleepMin)}`,
-      dev: (sGoal - sleepMin) / sGoal, big: `نمت ${fmtHM(Math.round(sleepMin))}، وهدفك ${fmtHM(sGoal)}.`,
+      state: 'warn', tag: `أقل من المطلوب ب${durAr(sGoal - sleepMin)}`,
+      dev: (sGoal - sleepMin) / sGoal, big: `نمت ${fmtHM(Math.round(sleepMin))}، والمطلوب ${fmtHM(sGoal)}.`,
     };
   }
   sleep = {
     id: 'sleep', name: 'النوم', show: sleepMin != null ? fmtHM(Math.round(sleepMin)) : '—',
-    ref: [`هدفك ${fmtHM(sGoal)}`, base.sleep != null ? `عادتك ${fmtHM(Math.round(base.sleep))}` : ''].filter(Boolean).join('، '),
+    ref: [`المطلوب ${fmtHM(sGoal)}`, base.sleep != null ? `عادتك ${fmtHM(Math.round(base.sleep))}` : ''].filter(Boolean).join('، '),
     ...sleep,
   };
 
@@ -957,18 +957,18 @@ export function dayVerdict(day = {}, opt = {}) {
   let work;
   if (d.workOff) work = { show: 'إجازة', unit: '', state: 'ok', tag: 'يوم إجازة' };
   else if (!wLogged) work = empty();
-  else if (w >= wGoal) work = { state: 'ok', tag: 'وصلت هدفك' };
+  else if (w >= wGoal) work = { state: 'ok', tag: 'وصلت المطلوب' };
   else if (isToday) work = { state: 'wait', tag: `فاضل ${durAr((wGoal - w) * 60)}` };
   else {
     work = {
-      state: 'warn', tag: `أقل من هدفك ب${durAr((wGoal - w) * 60)}`, dev: (wGoal - w) / wGoal,
-      big: w ? `اشتغلت ${durAr(w * 60)}، وهدفك ${durAr(wGoal * 60)}.` : `مااشتغلتش، وهدفك ${durAr(wGoal * 60)}.`,
+      state: 'warn', tag: `أقل من المطلوب ب${durAr((wGoal - w) * 60)}`, dev: (wGoal - w) / wGoal,
+      big: w ? `اشتغلت ${durAr(w * 60)}، والمطلوب ${durAr(wGoal * 60)}.` : `مااشتغلتش، والمطلوب ${durAr(wGoal * 60)}.`,
     };
   }
   work = {
     // "صفر" بالكلام: الصفر العربي "٠" شكله نقطة، فـ "٠ س" بتتقري "• س"
     id: 'work', name: 'الشغل', show: w ? fmtNum(w) : 'صفر', unit: w ? 'س' : '',
-    ref: [`هدفك ${fmtNum(wGoal)}`, wUsual != null ? `عادتك ${fmtNum(r1(wUsual))}` : ''].filter(Boolean).join('، '),
+    ref: [`المطلوب ${fmtNum(wGoal)}`, wUsual != null ? `عادتك ${fmtNum(r1(wUsual))}` : ''].filter(Boolean).join('، '),
     ...work,
   };
 
@@ -1090,7 +1090,7 @@ export function dayVerdict(day = {}, opt = {}) {
   if (worst) big = worst.big;
   else if (anyLogged) big = isToday ? 'مفيش حاجة خرجت عن عادتك لحد دلوقتي.' : 'مفيش حاجة خرجت عن عادتك اليوم ده.';
   else big = isToday ? 'لسه مفيش تسجيل النهارده. ابدأ من تاب الوقت.' : 'اليوم ده مااتسجلش.';
-  const bigLabel = worst && !vsUsual ? 'أكبر فرق عن هدفك' : 'أكبر فرق عن عادتك';
+  const bigLabel = worst && !vsUsual ? 'أكبر فرق عن المطلوب' : 'أكبر فرق عن عادتك';
   return { core, time, tasks, counts, big, bigLabel, warnBig: !!worst, hours: tb.total };
 }
 
@@ -1293,7 +1293,7 @@ export function longDate(key) {
   return new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
 }
 
-// ---------- الفترات وهدف الفترة الواحد (list/periods) ----------
+// ---------- الفترات وتحدّي الفترة (list/periods) ----------
 /** الفترة اللي فيها اليوم ده، أو null. */
 export function periodOf(periods, key) {
   return (periods || []).find((p) => p.from <= key && key <= p.to) || null;
@@ -1304,7 +1304,7 @@ export function periodDay(p, key) {
   const days = (a, b) => Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 864e5);
   return { n: days(p.from, key) + 1, of: days(p.from, p.to) + 1 };
 }
-/** فترة جديدة من يوم معيّن، افتراضي ١١ يوم (أو أي مدة تختارها، ومعاها اسم وهدف اختياري). */
+/** فترة جديدة من يوم معيّن، افتراضي ١١ يوم (أو أي مدة تختارها، ومعاها اسم وتحدّي اختياري). */
 export function newPeriod(from, len = 11, extra = {}) {
   return { id: uid(), from, to: addDays(from, Math.max(1, len) - 1), ...extra };
 }
@@ -1321,7 +1321,7 @@ export function summaryStart(periods, today) {
 }
 
 /**
- * تقييم هدف الفترة الواحد (اكتساب عادة / إزالة عادة / تخليص مشروع / هدف رقمي عام).
+ * تقييم تحدّي الفترة (اكتساب عادة / إزالة عادة / خطوات تخلّصها / رقم توصله أو سقف).
  * period.goal = { title, kind, source, target, unit?, dir?, steps?, log?, val? }
  */
 export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKeyAt(), settings } = {}) {
@@ -1455,7 +1455,7 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
     } else if (src.startsWith('proj:')) {
       const pName = src.slice(5);
       const want = normAr(pName);
-      sourceLabel = `تلقائي: مشروع «${pName}»`;
+      sourceLabel = `تلقائي: تصنيف الشغل «${pName}»`;
       unit = unit || 'ساعة';
       cur = r1(inRange.reduce((a, { data }) => a + workRows(data).filter((w) => want && normAr(w.p) === want).reduce((x, w) => x + w.h, 0), 0));
       pct = Math.min(100, Math.max(0, Math.round((cur / target) * 100)));
@@ -1465,7 +1465,7 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
       pct = Math.min(100, Math.max(0, Math.round((cur / target) * 100)));
     }
   } else {
-    // target (هدف رقمي / عام)
+    // target (رقم توصله أو سقف)
     if (src === 'spend') {
       sourceLabel = 'تلقائي: مصاريف الفترة';
       unit = unit || 'ج';
@@ -1526,8 +1526,8 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
     isBehind = !succeeded && (ended || (tp.timePct > 0 && pct + 8 < tp.timePct));
     status = isBehind ? 'attn' : 'done';
     if (succeeded) {
-      statusText = ended ? 'نجحت الفترة ✓' : 'حققت الهدف ✓';
-      paceText = streak >= 2 ? `أطول سلسلة ${fmtDays(streak)}` : 'الهدف اتحقق بالكامل';
+      statusText = ended ? 'نجحت الفترة ✓' : 'عدّيت التحدّي ✓';
+      paceText = streak >= 2 ? `أطول سلسلة ${fmtDays(streak)}` : 'التحدّي اتحقق بالكامل';
     } else if (ended) {
       statusText = `وصلت ${fmtNum(pct)}٪`;
       paceText = `انتهت الفترة (${fmtNum(cur)} من ${fmtNum(target)} ${unit})`.trim();
@@ -1556,7 +1556,7 @@ export function periodGoalDigestLines(periods, ctx) {
   const ev = evalPeriodGoal(cur, ctx);
   if (!ev) return [];
   return [
-    `هدف الفترة الحالية (${cur.name ? `${clip(cur.name, 40)}، ` : ''}${cur.from} لـ ${cur.to}): ${clip(ev.title, 80)} [${ev.kindLabel}] — ${ev.pct}% (${ev.cur}/${ev.target}${ev.unit ? ` ${ev.unit}` : ''}، فاضل ${ev.daysLeft} يوم، ${ev.statusText})`,
+    `تحدّي الفترة الحالية (${cur.name ? `${clip(cur.name, 40)}، ` : ''}${cur.from} لـ ${cur.to}): ${clip(ev.title, 80)} [${ev.kindLabel}] — ${ev.pct}% (${ev.cur}/${ev.target}${ev.unit ? ` ${ev.unit}` : ''}، فاضل ${ev.daysLeft} يوم، ${ev.statusText})`,
   ];
 }
 
@@ -1909,7 +1909,7 @@ export function goalSourceLabel(g, metrics = [], settings) {
   }
   if (g.m === 'time') {
     if (s.kind === 'deep') return 'تلقائي من التركيز العميق';
-    if (s.kind === 'proj') return `تلقائي من مشروع «${s.proj || ''}»`;
+    if (s.kind === 'proj') return `تلقائي من تصنيف الشغل «${s.proj || ''}»`;
     if (s.kind === 'work' || s.c === 'work') return 'تلقائي من الوقت والشغل';
     return `تلقائي من تاب الوقت (${tMap.get(s.c)?.name || 'وقت'})`;
   }
@@ -2354,7 +2354,7 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   // أهداف المستخدم الشخصية عشان التحليل يقارن بيها
   const targets = [`نوم ${cfg.sleepTarget} ساعة`, `شغل ${cfg.workTarget} ساعة`, `تركيز ${cfg.deepTarget} ساعة`, `سقف الشاشة ${cfg.screenLimit} ساعة`];
   if (cfg.budget > 0) targets.push(`ميزانية ${cfg.budget} جنيه`);
-  L.push(`أهدافه اليومية: ${targets.join('، ')}`);
+  L.push(`المطلوب منه كل يوم: ${targets.join('، ')}`);
 
   const sleep = [];
   if (has(d.sleep)) sleep.push(`نام ${toEn(d.sleep)}`);
@@ -2507,7 +2507,7 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
   const on = week.filter(([, d]) => logged(d));
   const avg = (xs) => (xs.length ? r1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
   const L = [`الأسبوع: من ${from} لـ ${endKey}، اتسجل فيه ${on.length} من 7 أيام`];
-  L.push(`أهدافه اليومية: نوم ${cfg.sleepTarget} ساعة، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `، ميزانية ${cfg.budget} جنيه` : ''}`);
+  L.push(`المطلوب منه كل يوم: نوم ${cfg.sleepTarget} ساعة، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `، ميزانية ${cfg.budget} جنيه` : ''}`);
   L.push('كل يوم:');
   for (const [k, d] of week) L.push(`- ${dayLine(k, d, cfg)}`);
 

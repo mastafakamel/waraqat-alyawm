@@ -633,7 +633,7 @@ function addTaskFromForm(form) {
   inp.value = '';
   ui.drafts.taskin = '';
   updateView();
-  return toast(ui.tgoal ? 'اتضافت واتربطت بالهدف' : due === state.today ? 'اتضافت للنهارده' : due ? 'اتجدولت المهمة' : 'اتضافت لبعدين');
+  return toast(ui.tgoal ? 'اتضافت واتربطت بالمشروع' : due === state.today ? 'اتضافت للنهارده' : due ? 'اتجدولت المهمة' : 'اتضافت لبعدين');
 }
 
 function openTaskEdit(id) {
@@ -920,7 +920,7 @@ function deleteTimeCatForm() {
   toast('اتمسح المجال', 'رجّع', () => patchSettings({ timeCats: before }));
 }
 
-// ---------- الفترات وهدف الفترة الواحد ----------
+// ---------- الفترات وتحدّي الفترة ----------
 const findPeriod = (id) => state.periods.find((x) => String(x.id) === String(id));
 
 function openPeriodDetail(id) {
@@ -1987,7 +1987,7 @@ document.addEventListener('click', async (e) => {
       const h = b.dataset.h;
       const before = state.day.w1h ?? '';
       setK('w1h', h);
-      return toast(`اتنقلت ${fmtHours(+h)} لمشروع ١`, before ? 'رجّع' : null, () => setK('w1h', before));
+      return toast(`اتنقلت ${fmtHours(+h)} لتصنيف ١`, before ? 'رجّع' : null, () => setK('w1h', before));
     }
     // الفلوس: ماصرفتش + تعديل مصروف + دخل
     case 'nospend':
@@ -2281,7 +2281,7 @@ document.addEventListener('click', async (e) => {
         requestClose();
       }
       return undefined;
-    // الفترات وهدف الفترة الواحد
+    // الفترات وتحدّي الفترة
     case 'pdetail': return openPeriodDetail(id);
     case 'pform': return openPeriodForm(id);
     case 'pflen':
@@ -2535,7 +2535,7 @@ const FORMS = {
   gstepadd: addGoalStep,
   gtaskadd: addGoalTask,
   pgstepadd: addPeriodStep,
-  addproj: (f) => addSettingChip(f, 'newproj', 'projects', 'المشروع'),
+  addproj: (f) => addSettingChip(f, 'newproj', 'projects', 'التصنيف'),
   addexpcat: (f) => addSettingChip(f, 'newexpcat', 'expCats', 'التصنيف'),
   addideacat: (f) => addSettingChip(f, 'newideacat', 'ideaCats', 'التصنيف'),
 };

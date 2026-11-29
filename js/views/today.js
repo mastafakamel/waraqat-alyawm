@@ -18,7 +18,7 @@ export const HINTS = {
   screen: 'من إعدادات الموبايل: Screen Time أو Digital Wellbeing',
   mood: 'دوسة واحدة',
   habits: 'دوس على اللي عملته، وقيّم خشوعك في كل صلاة من ١ لـ ٥',
-  work: 'المشروع والساعات، أو علّم إجازة لو مفيش شغل',
+  work: 'الساعات واشتغلت على إيه، أو علّم إجازة لو مفيش شغل',
   money: 'المبلغ والوصف في سطر واحد، زي "٧٥ غدا"',
   post: 'اكتب اللي اتأجل وليه، في ١٠ ثواني',
   top: 'جملة واحدة كفاية، وممكن تكتب أولوية بكرة تحتها',
@@ -173,7 +173,7 @@ function vValue(r) {
   return `${esc(r.show)} <small>${esc(r.unit)}</small>`;
 }
 
-/** سطر واحد: الاسم والقيمة فوق، والمرجع (هدفك أو عادتك) والحكم تحت. قبل ما الأيام اللي فاتت تتحمّل، الحكم بيفضل فاضي. */
+/** سطر واحد: الاسم والقيمة فوق، والمرجع (المطلوب أو عادتك) والحكم تحت. قبل ما الأيام اللي فاتت تتحمّل، الحكم بيفضل فاضي. */
 function vRow(r, ready) {
   const tag = ready ? `<span class="v-tag ${r.state}">${esc(r.tag)}</span>` : '<span class="v-tag wait">&nbsp;</span>';
   return `<button class="v-row" type="button" ${V_ACT[r.id] || ''} aria-label="${esc(r.name)}: ${esc(r.show)}${r.unit && r.show !== '—' ? ` ${esc(r.unit)}` : ''}${ready ? `، ${esc(r.tag)}` : ''}">
@@ -202,7 +202,7 @@ function verdictHero(v, ready) {
     </section>`;
 }
 
-/** خطتك: سطر مهام النهارده، وأولوية النهارده من امبارح، وهدف الفترة. */
+/** خطتك: سطر مهام النهارده، وأولوية النهارده من امبارح، وتحدّي الفترة. */
 function planSection(v, s, ctx, ready) {
   const isToday = s.cur === s.today;
   const nextp = isToday && ctx.prevNextp

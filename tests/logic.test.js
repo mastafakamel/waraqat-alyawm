@@ -677,7 +677,7 @@ test('نظام الأهداف المتكامل: النطاق الزمني، ال
   assert.match(wd, /الأهداف النشطة:/);
 });
 
-test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات، النوم، الصلوات بالاسم، التخمين، الدخل، وهدف الفترة', () => {
+test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات، النوم، الصلوات بالاسم، التخمين، الدخل، وتحدّي الفترة', () => {
   // ١. الإعدادات وبداية اليوم الديناميكية وتقسيم ساعات النوم بعد نص الليل
   const cfg = normalizeSettings({ dayStart: 5, sleepTarget: 8, screenLimit: 2.5, budget: 4000 });
   assert.equal(cfg.dayStart, 5);
@@ -719,7 +719,7 @@ test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات
   const cfgNoPost = normalizeSettings({ stars: { ...DEFAULT_SETTINGS.stars, post: { on: false, due: 3 } } });
   assert.equal(missingStars({}, cfgNoPost).length, 7);
 
-  // ٤. هدف الفترة الواحد (الـ ٤ أنواع: اكتساب عادة، إزالة عادة، تخليص مشروع، هدف رقمي/سقف)
+  // ٤. تحدّي الفترة (الـ ٤ أنواع: اكتساب عادة، إزالة عادة، خطوات تخلّصها، هدف رقمي/سقف)
   const pDays = [
     { key: '2026-11-15', data: { ex: 2, screen: '2:00', hrs: { 9: { c: 'work' }, 10: { c: 'work' } }, exp: [{ a: 300, c: 'أكل' }] } },
     { key: '2026-11-16', data: { ex: 2, screen: '4:30', hrs: { 9: { c: 'distract' } }, exp: [{ a: 200, c: 'أكل' }] } },
@@ -759,11 +759,11 @@ test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات
     sleep: '23:30', wake: '07:00', sleepq: 'fresh', nap: '20',
     ext: 'مقاومة صدر', exm: '45', exn: '٤×١٢', stress: 'mild', moodTag: 'مركّز', nextp: 'تقفيل الميزة',
   }, { periods: [pBuild], days: pDays, settings: cfg });
-  assert.match(dig, /أهدافه اليومية: نوم 8 ساعة/);
+  assert.match(dig, /المطلوب منه كل يوم: نوم 8 ساعة/);
   assert.match(dig, /الجودة فايق، قيلولة 20 دقيقة/);
   assert.match(dig, /تفاصيل التمرين: النوع: مقاومة صدر، 45 دقيقة، أرقام: 4×12/);
   assert.match(dig, /أولوية بكرة: تقفيل الميزة/);
-  assert.match(dig, /هدف الفترة الحالية/);
+  assert.match(dig, /تحدّي الفترة الحالية/);
   assert.equal(periodGoalDigestLines([pBuild], { days: pDays, today: '2026-11-17' }).length, 1);
 });
 
@@ -970,7 +970,7 @@ test('الأهداف بقياس (ساعات إنجليزي، كتاب، كورس
   assert.equal(hasGoalTarget(items[2]), true);
 
   const sys = systemState(items, [], settings, { days, today: '2026-11-26' });
-  // قاعدة المشروع الواحد سليمة، والأهداف بقياس تتتبع لوحدها
+  // قاعدة الـ ٣ مشاريع سليمة، والأهداف بقياس تتتبع لوحدها
   assert.equal(sys.activeProject.id, 'pIncome');
   assert.equal(sys.trackedGoals.length, 4);
 
@@ -1101,8 +1101,8 @@ test('حكم اليوم: الهدف الأول وبعده عادتك، والن�
     hrs: { 11: { c: 'work' }, 12: { c: 'work' }, 13: { c: 'work' }, 20: { c: 'distract' }, 21: { c: 'distract' }, 22: { c: 'distract' } },
   };
   const v1 = dayVerdict(past, { isToday: false, tbase, hb });
-  assert.equal(st(v1, 'sleep').state, 'warn'); // ٦ ساعات وهدفك ٧:٣٠
-  assert.equal(st(v1, 'sleep').tag, 'أقل من هدفك بساعة ونص');
+  assert.equal(st(v1, 'sleep').state, 'warn'); // ٦ ساعات والمطلوب ٧:٣٠
+  assert.equal(st(v1, 'sleep').tag, 'أقل من المطلوب بساعة ونص');
   assert.equal(st(v1, 'work').state, 'warn'); // ٣ من ٧
   assert.equal(st(v1, 'mood').state, 'warn'); // ٢ وعادتك ٣
   assert.equal(st(v1, 'top').state, 'none'); // ماتكتبتش في يوم خلص
@@ -1113,7 +1113,7 @@ test('حكم اليوم: الهدف الأول وبعده عادتك، والن�
   assert.equal(v1.bigLabel, 'أكبر فرق عن عادتك');
   // لو مفيش فرق عن العادة، أكبر فرق عن الهدف
   const v1b = dayVerdict({ sleep: '01:00', wake: '06:00', hrs: { 8: { c: 'work' }, 9: { c: 'work' }, 10: { c: 'work' }, 11: { c: 'work' } } }, { isToday: false, tbase, hb });
-  assert.equal(v1b.bigLabel, 'أكبر فرق عن هدفك');
+  assert.equal(v1b.bigLabel, 'أكبر فرق عن المطلوب');
 
   // النهارده الساعة ١٠ الصبح: الشغل "فاضل"، والمزاج "بالليل"، ومفيش "ناقص"
   const today = { sleep: '23:30', wake: '07:00', hrs: { 8: { c: 'work' }, 9: { c: 'work' } }, wird: 2 };
