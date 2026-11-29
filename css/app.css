@@ -1380,3 +1380,16 @@ h3.blk-h { display: block; }
 #view[data-tab="ideas"] .idea.pin + .idea:not(.pin):last-child { border-radius: 16px; }
 /* شريط التابات: خط واضح فوقه */
 .tabs { border-top-color: var(--line2); }
+
+/* ---------- الإعدادات بالمجموعات (نسخة ٣٫١): كل قسم مجموعة، وجواه سطور مش صناديق ---------- */
+.sacc-list { gap: 12px; }
+.sacc { border: 0; border-radius: 16px; box-shadow: none; }
+.sacc-b { background: none; padding: 4px 14px 14px; }
+/* الكروت اللي جوه القسم بقت سطور بينها خط: مفيش صندوق جوه صندوق */
+.sacc-b .card { background: none; border: 0; border-radius: 0; border-top: 1px solid var(--line); overflow: visible; }
+.sacc-b .card:first-child { border-top: 0; }
+.sacc-b .pad { padding-inline: 0; }
+.sacc-b .card > .srow { padding-inline: 0; }
+/* أزرار جوه الأقسام: إطار بس. الزرار الأساسي الوحيد في الشاشة هو «تمام» */
+.sacc-b .btns button,
+.sacc-b .btns button.pri { border: 0; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-weight: 400; }

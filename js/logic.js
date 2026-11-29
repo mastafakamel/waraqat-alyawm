@@ -529,7 +529,7 @@ export function guessExpCat(text, cats = EXP_CATS) {
   return null;
 }
 
-// ---------- البنود الأساسية ★ ----------
+// ---------- بنود اليوم (الـ ٨). والأساسي منهم ٥ بس: CORE_KEYS ----------
 export const STAR_ITEMS = [
   { k: 'sleep', t: 'النوم', q: 'نمت إمتى وصحيت إمتى؟', done: (d) => has(d.sleep) || has(d.wake) },
   { k: 'screen', t: 'الشاشة', q: 'الـ Screen time كان كام النهارده؟', done: (d) => has(d.screen) },
@@ -869,7 +869,7 @@ export function sortTimeCats(cats, usage = {}) {
 /** الـ ٥ الأساسيين اللي بيخلّوا اليوم "مسجّل"، بترتيب اليوم. */
 export const CORE_KEYS = ['sleep', 'habits', 'work', 'mood', 'top'];
 
-/** الأساسيين المفعّلين: الـ ٥، إلا اللي اتقفل من الإعدادات ("البنود الأساسية ★"). */
+/** الأساسيين المفعّلين: الـ ٥، إلا اللي اتقفل من الإعدادات («بنود اليوم»). */
 export function coreItemsFor(settings) {
   const cfg = normalizeSettings(settings);
   return CORE_KEYS.filter((k) => cfg.stars[k]?.on !== false);
