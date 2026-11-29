@@ -1,4 +1,4 @@
-/* app.css — ورقة اليوم. القيم كلها من DESIGN.md (نسخة ٢).
+/* app.css — ورقة اليوم. القيم كلها من DESIGN.md (نسخة ٣٫١).
    المعاني: --attn = محتاج انتباهك، --done = خلص أو شغال، --money = فلوس وبس، --pri = الزرار الأساسي والمختار.
    الكود بيستخدم المعاني دي، مش أسامي الألوان (--amber و--mint و--coral) مباشرة. */
 
@@ -27,10 +27,10 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0a0b0e; --surf: #121418; --surf2: #1a1d24; --surf3: #232732;
-    --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .065); --line2: rgba(255, 255, 255, .13);
+    --bg: #0a0b0e; --surf: #1a1c22; --surf2: #25282f; --surf3: #2f333d;
+    --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
     --sheen: inset 0 1px 0 rgba(255, 255, 255, .048);
-    --glass: rgba(12, 13, 16, .88);
+    --glass: rgba(21, 23, 28, .94);
     --amber: #d8b26e; --on-amber: #0a0b0e; --amber-w: rgba(216, 178, 110, .11);
     --mint: #5bc09c; --on-mint: #08120e; --mint-w: rgba(91, 192, 156, .11);
     --coral: #d48272; --on-coral: #0a0b0e; --coral-w: rgba(212, 130, 114, .10);
@@ -49,10 +49,10 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0b0e; --surf: #121418; --surf2: #1a1d24; --surf3: #232732;
-  --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .065); --line2: rgba(255, 255, 255, .13);
+  --bg: #0a0b0e; --surf: #1a1c22; --surf2: #25282f; --surf3: #2f333d;
+  --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
   --sheen: inset 0 1px 0 rgba(255, 255, 255, .048);
-  --glass: rgba(12, 13, 16, .88);
+  --glass: rgba(21, 23, 28, .94);
   --amber: #d8b26e; --on-amber: #0a0b0e; --amber-w: rgba(216, 178, 110, .11);
   --mint: #5bc09c; --on-mint: #08120e; --mint-w: rgba(91, 192, 156, .11);
   --coral: #d48272; --on-coral: #0a0b0e; --coral-w: rgba(212, 130, 114, .10);
@@ -1333,3 +1333,56 @@ h3.blk-h { display: block; }
 .ch { border: 0; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--line2); font-weight: 400; color: var(--muted); }
 .ch.on, .ch[aria-pressed="true"] { border: 0; background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); font-weight: 600; }
 .ch.wide { border-radius: 12px; }
+
+/* ---------- المجموعات (نسخة ٣٫١): كل قسم على سطح أفتح شوية من غير إطار، والخلفية هي الفاصل ----------
+   الصندوق الأساسي في كل تاب بس هو اللي ليه إطار (--line2). ومفيش مجموعة جوه مجموعة.
+   ليه: في الغامق الخطوط الرفيعة لوحدها كانت بتختفي، والأقسام كانت داخلة في بعض. */
+/* المسافة: قبل عنوان القسم أكبر من اللي بعده، فالعنوان يبان إنه تبع المجموعة اللي تحته */
+#view > .sec:not(:first-child) { margin-top: 16px; }
+.v-hr { display: none; }
+/* الصندوق الأساسي: نفس الإطار في كل التابات */
+#view > .panel.v-hero, #view > .panel.tnow, #view > .panel.mbox { border-color: var(--line2); border-radius: 16px; }
+/* المجموعة نفسها */
+#view[data-tab="day"] > .v-list,
+#view[data-tab="day"] > .panel.pblock,
+#view[data-tab="day"] > .panel.hunified,
+#view[data-tab="day"] > .panel.eod-card,
+#view[data-tab="day"] > .metrics,
+#view[data-tab="time"] > .panel.tbrush,
+#view[data-tab="time"] > .panel.tper,
+#view[data-tab="tasks"] > .list,
+#view[data-tab="tasks"] > .panel.hab-overview,
+#view[data-tab="money"] [data-out="mlist"] > .explist,
+#view[data-tab="money"] [data-out="inclist"] > .explist,
+#view[data-tab="money"] > .sum {
+  margin-top: 0; border: 0; border-radius: 16px; background: var(--surf); box-shadow: none;
+}
+/* اليوم */
+#view[data-tab="day"] > .v-list { padding: 0 14px; }
+#view[data-tab="day"] > .panel.pblock,
+#view[data-tab="day"] > .panel.hunified,
+#view[data-tab="day"] > .panel.eod-card { padding: 12px 14px; }
+#view[data-tab="day"] > .metrics { padding: 0 14px; }
+#view[data-tab="day"] > .metrics .mgrid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+#view[data-tab="day"] > .metrics .mc:first-child { border-top: 0; }
+/* الوقت: «سجّل كذا ساعة» مجموعة، وكل فترة مجموعة لوحدها */
+#view[data-tab="time"] > .panel.tbrush { padding: 14px 16px; }
+#view[data-tab="time"] > .panel.tper { padding: 2px 14px; }
+/* الخطة */
+#view[data-tab="tasks"] > .list { padding-inline: 2px; overflow: hidden; }
+#view[data-tab="tasks"] > .panel.hab-overview { padding: 12px 14px; }
+/* الفلوس */
+#view[data-tab="money"] .explist { overflow: hidden; }
+#view[data-tab="money"] > .sum { padding: 14px 16px 0; }
+/* الأفكار: الأفكار ورا بعض مجموعة واحدة، بينها خط */
+#view[data-tab="ideas"] .stack[data-out="ideas"] { gap: 0; }
+#view[data-tab="ideas"] .stack[data-out="ideas"] > .sec { margin-bottom: 8px; }
+#view[data-tab="ideas"] .idea.pin { margin-bottom: 12px; }
+#view[data-tab="ideas"] .idea:not(.pin) { background: var(--surf); padding-inline: 14px 4px; }
+#view[data-tab="ideas"] .sec + .idea:not(.pin),
+#view[data-tab="ideas"] .idea.pin + .idea:not(.pin) { border-top: 0; border-radius: 16px 16px 0 0; }
+#view[data-tab="ideas"] .idea:not(.pin):last-child { border-radius: 0 0 16px 16px; }
+#view[data-tab="ideas"] .sec + .idea:not(.pin):last-child,
+#view[data-tab="ideas"] .idea.pin + .idea:not(.pin):last-child { border-radius: 16px; }
+/* شريط التابات: خط واضح فوقه */
+.tabs { border-top-color: var(--line2); }

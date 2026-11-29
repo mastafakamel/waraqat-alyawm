@@ -354,7 +354,7 @@ export function renderToday(s, ctx = {}) {
   const tb = timeByCat(s.day, s.settings);
   const hoursFoot = `<div class="v-foot">
       ${timeStackBar(tb)}
-      <span>${fmtNum(tb.total)} من ٢٤ ساعة متسجلة</span>
+      <span>${tb.total ? fmtNum(tb.total) : 'لسه'} من ٢٤ ساعة متسجلة</span>
       <button class="v-go" type="button" data-act="tab" data-tab="time">الوقت${ic(P.chev)}</button>
     </div>`;
   return `${verdictHero(v, ready)}
