@@ -1781,7 +1781,7 @@ export function itemStatus(g) {
 export function projectToFreeze(goals, incomingId = '') {
   const active = (goals || [])
     .filter((g) => itemKind(g) === 'project' && itemStatus(g) === 'active' && String(g.id) !== String(incomingId || ''))
-    .sort((a, b) => (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
+    .sort((a, b) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
   return active.length >= ACTIVE_PROJECT_LIMIT ? active[active.length - 1] : null;
 }
 
@@ -2168,7 +2168,7 @@ export function systemState(goals, tasks, settings, ctx = {}) {
 
   const activeProjects = allProjects
     .filter((p) => itemStatus(p) === 'active')
-    .sort((a, b) => (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
+    .sort((a, b) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
   const activeProject = activeProjects[0] || null;
   const extraActiveProjects = activeProjects.slice(1);
 

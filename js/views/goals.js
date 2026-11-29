@@ -102,6 +102,12 @@ function chainCrumbs(area, goal) {
     </div>`;
 }
 
+/** سطر قصير لمشروع بيتعدّ تلقائي (من عادة أو وقت أو عدّاد): «لسه من ٢٠ صفحة، تلقائي من …». ولمشروع الخطوات بيرجّع فاضي. */
+function trackedProjLine(p, ev) {
+  if (!p?.m || p.m === 'steps' || !(ev?.target > 0)) return '';
+  return `${ev.cur ? fmtNum(ev.cur) : 'لسه'} من ${fmtNum(ev.target)} ${esc(ev.unit || '')}، ${esc(ev.sourceLabel || '')}`;
+}
+
 function projectProgressHtml(project, ev) {
   const steps = Array.isArray(project.steps) ? project.steps : [];
   if (project.m && project.m !== 'steps' && ev && ev.target > 0) {
@@ -267,8 +273,8 @@ function renderNowView(s, sys, ctx = {}) {
   const extraWarn = sys.extraActiveProjects.length
     ? `<div class="sec"><b>شغّال كمان</b></div>
       ${overLimit ? `<p class="hint" style="margin:0">عندك أكتر من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. جمّد اللي مش وقته عشان التركيز.</p>` : ''}
-      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea }) => `<div class="srow">
-          <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${esc(ea.name)}</span></span></button>
+      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea, ev: eev }) => `<div class="srow">
+          <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${esc(ea.name)}${trackedProjLine(ep, eev) ? `، ${trackedProjLine(ep, eev)}` : ''}</span></span></button>
           ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
         </div>`).join('')}</div>` : '';
 
@@ -581,6 +587,7 @@ function renderAreaTree(entry, sys) {
             <span class="apill ${isAct ? 'done' : ''}">${isAct ? 'شغّال دلوقتي' : 'مجمّد'}</span>
           </span>
           ${p.outcome ? `<span class="g-src">النتيجة: ${esc(p.outcome)}</span>` : ''}
+          ${trackedProjLine(p, ev) ? `<span class="g-src">${trackedProjLine(p, ev)}</span>` : ''}
           ${openTasks.length ? `<span class="g-src">${countWord(openTasks.length, 'مهمة مفتوحة', 'مهمتين مفتوحين', 'مهام مفتوحة', 'مهمة مفتوحة')}</span>` : (ev?.pct > 0 ? `<span class="g-src">تقدّم ${fmtNum(ev.pct)}٪</span>` : '')}
         </button>
         ${isAct
@@ -660,6 +667,9 @@ export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
 export function filterSheet(f, sys, s) {
   const editing = !!f.id;
   const areas = activeLifeAreas(s.settings);
+  // في التعديل: الهدف والمشروع يتبدّلوا (CONTEXT.md). إلا هدف تحته مشاريع، عشان مشاريعه ماتفضلش من غير هدف
+  const hasChildren = f.kind === 'goal' && (s.goals || []).some((x) => String(x.parentId || '') === String(f.id));
+  const canSwitchKind = editing && (f.kind === 'goal' || f.kind === 'project') && !hasChildren;
   const title = editing
     ? (f.kind === 'goal' ? 'عدّل الهدف' : f.kind === 'habit' ? 'عدّل العادة' : 'عدّل المشروع')
     : 'الفلتر — ٣ أسئلة بس';
@@ -678,6 +688,14 @@ export function filterSheet(f, sys, s) {
           <span class="lbl">٢. نوعها إيه؟</span>
           <div class="mode-grid2" role="group" aria-label="النوع">
             ${FILTER_KINDS.map(([k, l, icon]) => `<button class="mopt" type="button" data-act="fltkind" data-v="${k}" data-keep aria-pressed="false">${ico(icon)}<span>${l}</span></button>`).join('')}
+          </div>
+          <p class="hint" data-out="fltkdesc" style="margin-top:6px"></p>
+        </div>` : ''}
+        ${canSwitchKind ? `<div>
+          <span class="lbl">النوع</span>
+          <div class="seg2" role="group" aria-label="النوع">
+            <button type="button" class="so" data-act="fltkind" data-v="goal" data-keep aria-pressed="false">هدف (ليه)</button>
+            <button type="button" class="so" data-act="fltkind" data-v="project" data-keep aria-pressed="false">مشروع (ليه آخر)</button>
           </div>
           <p class="hint" data-out="fltkdesc" style="margin-top:6px"></p>
         </div>` : ''}
@@ -808,7 +826,8 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
           ${trackHtml}
         </div>`;
     } else if (f.kind === 'project') {
-      const areaGoals = (s.goals || []).filter((g) => itemKind(g) === 'goal' && !g.done && g.p === f.p);
+      // الهدف نفسه مايبقاش أب لنفسه لما يتحوّل لمشروع
+      const areaGoals = (s.goals || []).filter((g) => itemKind(g) === 'goal' && !g.done && g.p === f.p && String(g.id) !== String(f.id || ''));
       html = `<label class="f"><span class="lbl">اسم المشروع (له نتيجة ونهاية)</span>
           <input class="fld" data-role="flttitle" autocomplete="off" placeholder="مثلاً: إطلاق متجر الأسواف، تظبيط نومي ١٤ يوم…" value="${esc(f.t)}">
         </label>

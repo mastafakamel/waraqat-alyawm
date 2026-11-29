@@ -2162,10 +2162,10 @@ document.addEventListener('click', async (e) => {
     case 'fltkind':
       if (ui.flt) {
         ui.flt.kind = b.dataset.v;
-        ui.flt.parentId = '';
+        if (!ui.flt.id) ui.flt.parentId = '';
         ui.flt.newGoal = false;
         ui.flt.swapTaskId = '';
-        if (ui.flt.kind === 'project') ui.flt.st = projectToFreeze(state.goals) ? 'frozen' : 'active';
+        if (ui.flt.kind === 'project' && !ui.flt.id) ui.flt.st = projectToFreeze(state.goals) ? 'frozen' : 'active';
         else if (ui.flt.kind === 'habit' || ui.flt.kind === 'task') ui.flt.st = 'active';
         updateFilterSheet(sheetEl(), ui.flt, sysNow(), state, true);
       }
