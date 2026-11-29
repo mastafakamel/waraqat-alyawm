@@ -108,6 +108,24 @@ function trackedProjLine(p, ev) {
   return `${ev.cur ? fmtNum(ev.cur) : 'لسه'} من ${fmtNum(ev.target)} ${esc(ev.unit || '')}، ${esc(ev.sourceLabel || '')}`;
 }
 
+/**
+ * صف مشروع شغّال تاني (تحت «شغّال كمان»): اسمه ومجاله. ومشروع الخطوات بيقول كام خلص،
+ * والخطوة الجاية، وجنبها «خلّصتها» عشان تعلّمها من غير ما تفتح التفاصيل (زي الكارت الكبير).
+ */
+function extraProjRow(ep, ea, eev, overLimit) {
+  const steps = (!ep.m || ep.m === 'steps') && Array.isArray(ep.steps) ? ep.steps : [];
+  const next = steps.find((x) => !x.done) || null;
+  const doneCnt = steps.filter((x) => x.done).length;
+  const meta = steps.length
+    ? `${esc(ea.name)}، ${doneCnt ? fmtNum(doneCnt) : 'لسه'} من ${fmtNum(steps.length)}`
+    : `${esc(ea.name)}${trackedProjLine(ep, eev) ? `، ${trackedProjLine(ep, eev)}` : ''}`;
+  return `<div class="srow">
+      <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${meta}</span>${next ? `<span class="srow-next">الجاية: <bdi>${esc(next.t)}</bdi></span>` : ''}</span></button>
+      ${next ? `<button class="g-act sm" type="button" data-act="gstog" data-gid="${esc(ep.id)}" data-sid="${esc(next.id)}" aria-label="خلّصت ${esc(next.t)}">${ic(P.check)}خلّصتها</button>` : ''}
+      ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
+    </div>`;
+}
+
 function projectProgressHtml(project, ev) {
   const steps = Array.isArray(project.steps) ? project.steps : [];
   if (project.m && project.m !== 'steps' && ev && ev.target > 0) {
@@ -273,10 +291,7 @@ function renderNowView(s, sys, ctx = {}) {
   const extraWarn = sys.extraActiveProjects.length
     ? `<div class="sec"><b>شغّال كمان</b></div>
       ${overLimit ? `<p class="hint" style="margin:0">عندك أكتر من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. جمّد اللي مش وقته عشان التركيز.</p>` : ''}
-      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea, ev: eev }) => `<div class="srow">
-          <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${esc(ea.name)}${trackedProjLine(ep, eev) ? `، ${trackedProjLine(ep, eev)}` : ''}</span></span></button>
-          ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
-        </div>`).join('')}</div>` : '';
+      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea, ev: eev }) => extraProjRow(ep, ea, eev, overLimit)).join('')}</div>` : '';
 
   // ٢. مهام النهاردة (٣ مهام بالكتير من الشغّال)
   const overCap = sys.todayOpen.count > TODAY_TASK_LIMIT;
