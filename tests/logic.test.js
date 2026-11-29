@@ -13,6 +13,7 @@ import {
   suggestTimes, lastWith, readDuration, recentValues,
   fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit,
   firstCatHour, lastCatBefore, timeBaseline, periodFold, timeCatUsage, sortTimeCats, durAr, dayBaselines, dayVerdict,
+  hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour,
   CORE_KEYS, coreMissing,
   goalRange, goalTimeProgress, evalGoal, goalsSummary, goalDigestLines,
   DEFAULT_LIFE_AREAS, TODAY_TASK_LIMIT, activeLifeAreas, lifeAreaMap, isBacklogGoal, backlogAgeText, periodReviewState,
@@ -1158,4 +1159,54 @@ test('زرار سجّل: الـ ٥ الأساسيين الناقصين بس، و
   const ok = dayVerdict({ hrs: { 9: { c: 'work' }, 20: { c: 'distract' } } }, { isToday: false }).time.find((r) => r.id === 'distract');
   assert.equal(ok.state, 'ok');
   assert.equal(ok.tag, 'تحت سقفك');
+});
+
+test('تاب الوقت: الساعة تتقسم نصين، وكل نص بيتحسب نص ساعة', () => {
+  // الساعة الكاملة زي ما هي، والمقسومة فيها b للنص التاني
+  assert.equal(hourHalves({ c: 'work' }), null);
+  assert.deepEqual(hourHalves({ c: 'deen', t: 'ورد', b: { c: 'learn' } }), [{ c: 'deen', t: 'ورد' }, { c: 'learn', t: '' }]);
+  assert.deepEqual(hourParts({ c: 'work' }), [{ c: 'work', t: '', w: 1 }]);
+  assert.deepEqual(hourParts(undefined), []);
+  assert.equal(hourDone({ c: 'work' }), true);
+  assert.equal(hourDone({ c: 'deen', b: { c: '' } }), false); // النص التاني لسه فاضي
+  assert.equal(hourDone({ c: '', t: 'ملاحظة' }), false);
+
+  // تقسيم ساعة كاملة: النص التاني بياخد اللي كان فيها بملاحظتها، واللي بتغيّره بيبدأ من غير ملاحظة
+  const whole = { c: 'work', t: 'ورقة اليوم' };
+  assert.deepEqual(setHalf(whole, 1, { c: 'deen' }), { c: 'work', t: 'ورقة اليوم', b: { c: 'deen' } });
+  assert.deepEqual(setHalf(whole, 0, { c: 'deen', t: 'أذكار' }), { c: 'deen', t: 'أذكار', b: { c: 'work', t: 'ورقة اليوم' } });
+  // لو النصين بقوا زي بعض، ترجع ساعة واحدة
+  assert.deepEqual(setHalf({ c: 'work', b: { c: 'deen' } }, 1, { c: 'work' }), { c: 'work' });
+  assert.deepEqual(setHalf(whole, 1, { c: 'work' }), whole); // نفس المجال: مفيش تقسيم
+  // مسح نص واحد بيسيب التاني، ومسح النصين بيمسح الساعة
+  assert.deepEqual(setHalf({ c: 'work', b: { c: 'deen' } }, 0, { c: '', t: '' }), { c: '', b: { c: 'deen' } });
+  assert.equal(setHalf({ c: '', b: { c: 'deen' } }, 1, { c: '', t: '' }), null);
+  assert.equal(packHour({ c: '' }, { c: '' }), null);
+  // الملاحظة لوحدها من غير المجال بتتغيّر وتسيب المجال
+  assert.deepEqual(setHalf({ c: 'work', b: { c: 'deen' } }, 1, { t: 'ورد' }), { c: 'work', b: { c: 'deen', t: 'ورد' } });
+  // اللي بيتعدّل في شاشة الساعة
+  assert.deepEqual(hourPartAt({ c: 'work', t: 'x' }, 1), { c: 'work', t: '' });
+  assert.deepEqual(hourPartAt({ c: 'work', t: 'x' }, null), { c: 'work', t: 'x' });
+  assert.deepEqual(hourPartAt({ c: 'work', b: { c: 'deen', t: 'ورد' } }, 1), { c: 'deen', t: 'ورد' });
+
+  // الحساب: نص ساعة = ٠٫٥
+  const d = { hrs: { 7: { c: 'deen', b: { c: 'learn' } }, 8: { c: 'learn' }, 9: { c: '', b: { c: 'work', t: 'eCIR' } } } };
+  const tb = timeByCat(d);
+  assert.equal(tb.total, 2.5);
+  assert.equal(tb.by.learn, 1.5);
+  assert.equal(tb.by.deen, 0.5);
+  assert.equal(tb.by.work, 0.5);
+  assert.equal(firstCatHour(d, 'work'), 9);
+  assert.deepEqual(lastCatBefore(d, 8), { h: 7, c: 'learn' }); // آخر حاجة في الساعة المقسومة هي النص التاني
+  assert.deepEqual(timeCatUsage([{ key: '2026-11-28', data: d }], '2026-11-29'), { deen: 1, learn: 2, work: 1 });
+  assert.match(dayDigest('2026-11-28', d), /9:30 شغل \(eCIR\)/);
+
+  // الكلام
+  assert.equal(fmtHours(0.5), 'نص ساعة');
+  assert.equal(fmtHours(1.5), 'ساعة ونص');
+  assert.equal(fmtHours(2.5), 'ساعتين ونص');
+  assert.equal(fmtHours(3.5), '٣ ساعات ونص');
+  assert.equal(fmtHalfHour(19, 0), '٧ م');
+  assert.equal(fmtHalfHour(19, 1), '٧:٣٠ م');
+  assert.equal(fmtHalfHour(0, 1), '١٢:٣٠ ص');
 });

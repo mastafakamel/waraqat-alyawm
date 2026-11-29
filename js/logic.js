@@ -660,9 +660,75 @@ export function hoursWord(n) {
 
 /** صيغة عربية سليمة للساعات من غير تكرار الرقم في المثنى: ١ ← "ساعة" ، ٢ ← "ساعتين" ، ٣ ← "٣ ساعات" ، ١٢ ← "١٢ ساعة". */
 export function fmtHours(n) {
+  if (n === 0.5) return 'نص ساعة';
+  const whole = Math.floor(n);
+  if (n - whole === 0.5) return `${fmtHours(whole)} ونص`;
   if (n === 1) return 'ساعة';
   if (n === 2) return 'ساعتين';
   return `${fmtNum(n)} ${hoursWord(n)}`;
+}
+
+// ---------- نص الساعة ----------
+// الساعة الكاملة: { c, t }. الساعة المقسومة نصين: { c, t, b: { c, t } }،
+// فيها c و t للنص الأول (:٠٠ لـ :٣٠)، و b للنص التاني (:٣٠ لـ :٠٠).
+// البيانات القديمة زي ما هي، والنسخة القديمة من التطبيق هتشوف المقسومة ساعة كاملة بمجال النص الأول.
+
+/** نصّين الساعة [الأول، التاني] لو مقسومة، أو null لو ساعة كاملة أو فاضية. */
+export function hourHalves(entry) {
+  if (!entry || typeof entry !== 'object' || !entry.b || typeof entry.b !== 'object') return null;
+  return [{ c: entry.c || '', t: entry.t || '' }, { c: entry.b.c || '', t: entry.b.t || '' }];
+}
+
+/** أجزاء الساعة بوزنها: الكاملة [{ c, t, w: 1 }]، والمقسومة نصّين كل واحد w: 0.5. */
+export function hourParts(entry) {
+  if (!entry || typeof entry !== 'object') return [];
+  const halves = hourHalves(entry);
+  if (halves) return halves.map((x) => ({ ...x, w: 0.5 }));
+  return [{ c: entry.c || '', t: entry.t || '', w: 1 }];
+}
+
+/** الساعة اتسجلت كلها؟ الكاملة ليها مجال، والمقسومة نصّيها الاتنين ليهم مجال. */
+export function hourDone(entry) {
+  const parts = hourParts(entry);
+  return parts.length > 0 && parts.every((x) => x.c);
+}
+
+/** يبني خانة الساعة من نصّين: لو النصّين زي بعض ترجع ساعة كاملة، ولو فاضيين خالص null (تتمسح). */
+export function packHour(first, second) {
+  const a = { c: first?.c || '', t: (first?.t || '').trim() };
+  const b = { c: second?.c || '', t: (second?.t || '').trim() };
+  const one = (x) => (x.t ? { c: x.c, t: x.t } : { c: x.c });
+  if (a.c === b.c && (!a.t || !b.t || a.t === b.t)) {
+    const whole = { c: a.c, t: a.t || b.t };
+    return whole.c || whole.t ? one(whole) : null;
+  }
+  return { ...one(a), b: one(b) };
+}
+
+/**
+ * يغيّر نص واحد من الساعة (0 الأول، 1 التاني). part.c أو part.t لو مش موجودين بيفضلوا زي ما هما.
+ * لو الساعة كانت كاملة، النص التاني بياخد اللي كان فيها بملاحظتها، والنص اللي بتغيّره بيبدأ من غير ملاحظة.
+ */
+export function setHalf(entry, half, part = {}) {
+  const halves = hourHalves(entry)
+    || [0, 1].map((i) => ({ c: entry?.c || '', t: i === half ? '' : (entry?.t || '') }));
+  halves[half] = { c: part.c ?? halves[half].c, t: part.t ?? halves[half].t };
+  return packHour(halves[0], halves[1]);
+}
+
+/** اللي هيتعدّل في شاشة الساعة: الساعة كلها (half = null)، أو نص منها. نص من ساعة كاملة بيبدأ بمجالها ومن غير ملاحظة. */
+export function hourPartAt(entry, half) {
+  const halves = hourHalves(entry);
+  if (half == null) return { c: entry?.c || '', t: entry?.t || '' };
+  if (halves) return halves[half];
+  return { c: entry?.c || '', t: '' };
+}
+
+/** ٧ والنص الأول ← "٧ م" ، ٧ والنص التاني ← "٧:٣٠ م" */
+export function fmtHalfHour(h, half) {
+  if (!half) return fmtHour(h);
+  const n = ((+h % 24) + 24) % 24;
+  return `${fmt12(`${n}:30`)} ${n < 12 ? 'ص' : 'م'}`;
 }
 
 /** تجميع ساعات اليوم حسب المجال: { total, by, rows: [{ id, name, icon, color, hours }] } مترتبة من الأكبر للأصغر. */
@@ -675,10 +741,11 @@ export function timeByCat(day = {}, settings) {
   let total = 0;
   if (hrs && typeof hrs === 'object') {
     for (const h of hours) {
-      const c = hrs[String(h)]?.c;
-      if (c && catMap.has(c)) {
-        by[c] = (by[c] || 0) + 1;
-        total += 1;
+      for (const { c, w } of hourParts(hrs[String(h)])) {
+        if (c && catMap.has(c)) {
+          by[c] = (by[c] || 0) + w;
+          total += w;
+        }
       }
     }
   }
@@ -697,7 +764,7 @@ export function timeByCat(day = {}, settings) {
 export function firstCatHour(day = {}, cat = 'work', dayStart = DAY_START) {
   const hrs = day?.hrs;
   if (!hrs || typeof hrs !== 'object') return null;
-  for (const h of dayHoursFor(dayStart)) if (hrs[String(h)]?.c === cat) return h;
+  for (const h of dayHoursFor(dayStart)) if (hourParts(hrs[String(h)]).some((x) => x.c === cat)) return h;
   return null;
 }
 
@@ -708,8 +775,9 @@ export function lastCatBefore(day = {}, hour, dayStart = DAY_START) {
   const order = dayHoursFor(dayStart);
   const i = order.indexOf(((+hour % 24) + 24) % 24);
   for (let j = i - 1; j >= 0; j -= 1) {
-    const c = hrs[String(order[j])]?.c;
-    if (c && c !== 'sleep') return { h: order[j], c };
+    // في الساعة المقسومة، آخر حاجة فيها هي النص التاني
+    const c = hourParts(hrs[String(order[j])]).reverse().find((x) => x.c && x.c !== 'sleep')?.c;
+    if (c) return { h: order[j], c };
   }
   return null;
 }
@@ -760,7 +828,8 @@ export function timeCatUsage(days, key, n = 30) {
     const hrs = x?.data?.hrs;
     if (!keys.has(x.key) || !hrs || typeof hrs !== 'object') continue;
     for (const e of Object.values(hrs)) {
-      if (e?.c && !e.auto) use[e.c] = (use[e.c] || 0) + 1;
+      if (e?.auto) continue;
+      for (const { c } of hourParts(e)) if (c) use[c] = (use[c] || 0) + 1;
     }
   }
   return use;
@@ -2292,9 +2361,9 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   if (tb.total) {
     L.push(`توزيع الوقت (${tb.total} ساعة): ${tb.rows.map((r) => `${r.name} ${r.hours} ساعة`).join('، ')}`);
     const notes = hours
-      .map((h) => [h, d.hrs?.[String(h)]])
-      .filter(([, x]) => x && has(x.t))
-      .map(([h, x]) => `${h}:00 ${tMap.get(x.c)?.name || ''} (${clip(x.t, 40)})`);
+      .flatMap((h) => hourParts(d.hrs?.[String(h)]).map((x, i) => [i ? `${h}:30` : `${h}:00`, x]))
+      .filter(([, x]) => has(x.t))
+      .map(([at, x]) => `${at} ${tMap.get(x.c)?.name || ''} (${clip(x.t, 40)})`);
     if (notes.length) L.push(`- تفاصيل الساعات: ${clip(notes.join('، '), 320)}`);
   }
   if (has(d.up)) L.push(`رفع طاقته: ${clip(d.up)}`);

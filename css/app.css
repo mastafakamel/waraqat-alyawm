@@ -872,6 +872,18 @@ h3.blk-h { display: block; }
 .hr-nowl::before { content: ""; position: absolute; inset-inline-start: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--attn); }
 .tmore { align-self: stretch; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 4px; font-size: 14px; font-weight: 400; }
 .tmore .ic { width: 16px; height: 16px; color: var(--muted); }
+/* الساعة المقسومة: كل نص سطر لوحده بارتفاع سطر الساعة، وخط النص متقطّع عشان يبان إنه جوه الساعة */
+.hr-row.h2 .hr-slot:not(.filled) { border-top-style: dashed; }
+.tper-strip i.sp { display: flex; gap: 1px; background: none; }
+.tper-strip i.sp b { flex: 1; border-radius: 2px; background: var(--surf2); }
+.tper-strip i.sp b[class] { background: var(--tc); }
+.tn-halves { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.tn-half { display: flex; align-items: center; gap: 8px; }
+.tn-half .tn-what { flex: 1; min-width: 0; margin-top: 0; }
+.tn-hm { flex: none; width: 48px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tn-half.cur .tn-hm { color: var(--attn); font-weight: 600; }
+.tn-half:not(.cur) .tn-what { opacity: .65; }
+.tn-empty { flex: 1; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: var(--muted); }
 
 /* ---------- نظام الأهداف المتكامل وتبويبة «الخطة» (Obsidian & Champagne) ---------- */
 .plan-top { display: flex; align-items: center; gap: 8px; }
