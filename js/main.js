@@ -13,7 +13,7 @@ import {
   addDays, cycleTri, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
-  sleepHoursSplit, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
+  sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
@@ -333,7 +333,8 @@ async function fillSleepHours() {
     if (hourHalves(old)) continue; // الساعة المقسومة فيها تفاصيل إنت كاتبها، فمابتتغطاش بالنوم
     nextCur[String(h)] = old?.t ? { c: 'sleep', t: old.t, auto: 1 } : { c: 'sleep', auto: 1 };
   }
-  saveHrs(nextCur);
+  // الساعات دي جاية من «نمت/صحيت»، فمابترجعش تغيّرهم (١١:٤٠ ماتتقلبش ١٢:٠٠)
+  saveHrs(nextCur, false);
 
   let beforePrev = null;
   if (prevHrs.length) {
@@ -353,7 +354,7 @@ async function fillSleepHours() {
     ? `اتملى ${fmtHours(todayHrs.length)} الصبح و${fmtHours(prevHrs.length)} ليلة امبارح`
     : prevHrs.length ? `اتملى ${fmtHours(prevHrs.length)} في ليلة امبارح` : `اتملى ${fmtHours(todayHrs.length)} نوم`;
   return toast(msg, 'رجّع', async () => {
-    if (state.cur === curKey) saveHrs(beforeCur);
+    if (state.cur === curKey) saveHrs(beforeCur, false);
     else await setKOn(curKey, 'hrs', Object.keys(beforeCur).length ? beforeCur : '');
     if (beforePrev !== null) await setKOn(prevKey, 'hrs', Object.keys(beforePrev).length ? beforePrev : '');
     refreshDaysCache();
@@ -1170,8 +1171,42 @@ function moveMonth(n) {
 }
 
 // ---------- سجل الوقت ساعة بساعة ----------
-function saveHrs(next) {
+function saveHrs(next, syncSleep = true) {
+  const before = state.day.hrs || {};
   setK('hrs', Object.keys(next).length ? next : '');
+  if (syncSleep && sleepSlotsKey(before) !== sleepSlotsKey(next)) syncSleepFromTime(state.cur, before, next);
+}
+
+/**
+ * ساعات النوم اتغيّرت في صفحة وقت: «النوم» في اليوم يتحدّث منها بالتاريخ العادي (sleepFromTime).
+ * الصفحة دي فيها صباح اليوم ده، وفيها كمان ساعات بعد ١٢ بالليل اللي تبع بكرة، فبنشوف اليومين،
+ * وبنغيّر بس اليوم اللي نومه اتغيّر فعلاً من التعديل ده.
+ */
+async function syncSleepFromTime(pageKey, beforeHrs, afterHrs) {
+  const ds = state.settings.dayStart;
+  const nextKey = addDays(pageKey, 1);
+  const [prevDoc, nextDoc] = await Promise.all([getDayData(addDays(pageKey, -1)), getDayData(nextKey)]);
+  const checks = [
+    [pageKey, sleepFromTime(prevDoc.hrs, beforeHrs, ds), sleepFromTime(prevDoc.hrs, afterHrs, ds)],
+    [nextKey, sleepFromTime(beforeHrs, nextDoc.hrs, ds), sleepFromTime(afterHrs, nextDoc.hrs, ds)],
+  ];
+  let other = false;
+  for (const [key, was, now] of checks) {
+    if (was?.sleep === now?.sleep && was?.wake === now?.wake) continue;
+    const doc = await getDayData(key);
+    // النوم اتمسح من الوقت: بيتمسح من اليوم بس لو كان جاي من الوقت، مش لو إنت كاتبه بإيدك
+    if (!now && !(doc.sleep === was.sleep && doc.wake === was.wake)) continue;
+    const vals = { sleep: now?.sleep || '', wake: now?.wake || '' };
+    if ((doc.sleep || '') === vals.sleep && (doc.wake || '') === vals.wake) continue;
+    if (key === state.cur) {
+      setMany(vals);
+    } else {
+      await setKOn(key, 'sleep', vals.sleep);
+      await setKOn(key, 'wake', vals.wake);
+      other = true;
+    }
+  }
+  if (other) refreshDaysCache();
 }
 /** نص ساعة من البيانات (data-half): 0 أو 1، أو null لو الساعة كلها. */
 const readHalf = (v) => (v === '0' || v === '1' ? +v : null);

@@ -1132,6 +1132,52 @@ export function sleepHoursSplit(sleep, wake, dayStart = DAY_START) {
   return { prev: [], today: raw };
 }
 
+/** أنصاص ساعات النوم في صفحة وقت واحدة كنص واحد ("4:0,4:1"): لو ماتغيّرش يبقى التعديل ماغيّرش النوم. */
+export function sleepSlotsKey(hrs) {
+  const out = [];
+  for (const [h, entry] of Object.entries(hrs || {})) {
+    hourSlots(entry).forEach((x, half) => { if (x.c === 'sleep') out.push(`${h}:${half}`); });
+  }
+  return out.sort().join(',');
+}
+
+/**
+ * نوم يوم بالتاريخ العادي (بيبدأ ١٢ بالليل) من ساعات تاب الوقت. صفحة الوقت نفسها بتفضل بادئة من dayStart،
+ * فساعات ١٢ بالليل لحد dayStart بتبقى في صفحة امبارح: prevHrs صفحة امبارح، و curHrs صفحة اليوم ده.
+ * - النومة اللي صحيت منها في اليوم ده بتتحسب له كلها، حتى لو نمت قبل ١٢ (١١ بالليل لـ ٧ = ٨ ساعات).
+ * - صحيان ساعة أو أقل في النص (للفجر مثلاً) مابيقسمش النومة.
+ * - لو فيه أكتر من نومة (زي القيلولة) بتاخد الأطول.
+ * بترجع { sleep: 'HH:MM', wake: 'HH:MM' }، أو null لو مفيش نوم صحيت منه في اليوم ده.
+ */
+export function sleepFromTime(prevHrs, curHrs, dayStart = DAY_START) {
+  const ds = [3, 4, 5].includes(+dayStart) ? +dayStart : DAY_START;
+  const order = [...Array.from({ length: 24 - ds }, (_, i) => ds + i), ...Array.from({ length: ds }, (_, i) => i)];
+  // خط بأنصاص الساعات من dayStart امبارح لحد dayStart بكرة، والدقيقة صفر فيه = ١٢ بالليل في أول اليوم ده
+  const on = [];
+  for (const hrs of [prevHrs, curHrs]) {
+    for (const h of order) for (const x of hourSlots(hrs?.[String(h)])) on.push(x.c === 'sleep');
+  }
+  const t0 = -(24 - ds) * 60;
+  const blocks = [];
+  for (let i = 0; i < on.length;) {
+    if (!on[i]) { i += 1; continue; }
+    let j = i;
+    while (j < on.length && on[j]) j += 1;
+    const last = blocks[blocks.length - 1];
+    if (last && i - last.b <= 2) last.b = j; // صحيت نصين (ساعة) أو أقل: نفس النومة
+    else blocks.push({ a: i, b: j });
+    i = j;
+  }
+  const inDay = blocks.filter((x) => t0 + x.b * 30 > 0 && t0 + x.b * 30 <= 1440);
+  if (!inDay.length) return null;
+  const best = inDay.reduce((m, x) => (x.b - x.a > m.b - m.a ? x : m));
+  const hm = (m) => {
+    const n = ((m % 1440) + 1440) % 1440;
+    return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  };
+  return { sleep: hm(t0 + best.a * 30), wake: hm(t0 + best.b * 30) };
+}
+
 /** الأرقام الأربعة بتاعة الملخص بالدقايق والساعات والجنيه، و null للي ماتسجلش (مش صفر). */
 export function dayNums(d = {}) {
   return {

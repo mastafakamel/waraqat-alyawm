@@ -12,7 +12,7 @@ import {
   weekKeys, satWeekKeys, weekNumber, HABITS, HABIT_GROUPS, habitGroupStats,
   dayStatus, dayProgress, starSplit, dayNums, avgOf, baselineFor, compareTo, fmtDiff,
   suggestTimes, lastWith, readDuration, recentValues,
-  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit,
+  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit, sleepFromTime, sleepSlotsKey,
   firstCatHour, lastCatBefore, timeBaseline, periodFold, timeCatUsage, sortTimeCats, durAr, dayBaselines, dayVerdict,
   hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour, loggedNum, hourSlots, halfSpan,
   CORE_KEYS, coreMissing,
@@ -1237,4 +1237,30 @@ test("قاعدة ٣ مشاريع شغّالة: الرابع بيجمّد الأ�
   assert.equal(projectToFreeze(three, "new").id, "a");
   assert.equal(projectToFreeze(three, "b"), null);
   assert.equal(projectToFreeze(three, "z").id, "a");
+});
+
+test('النوم من تاب الوقت بالتاريخ العادي من ١٢ بالليل', () => {
+  const S = (...hs) => Object.fromEntries(hs.map((h) => [String(h), { c: 'sleep' }]));
+  // نمت ٢ بالليل وصحيت ٩: ساعة ٢ و٣ في صفحة امبارح (اليوم بيبدأ ٤)، والباقي في صفحة النهارده
+  assert.deepEqual(sleepFromTime(S(2, 3), S(4, 5, 6, 7, 8), 4), { sleep: '02:00', wake: '09:00' });
+  // نمت ١١ بالليل قبل ١٢: النومة كلها لليوم اللي صحيت فيه
+  assert.deepEqual(sleepFromTime(S(23, 0, 1, 2, 3), S(4, 5, 6), 4), { sleep: '23:00', wake: '07:00' });
+  // صحيت نص ساعة للفجر: نفس النومة
+  const fajr = { ...S(5, 6, 7, 8), 4: { c: 'sleep', b: { c: 'deen' } } };
+  assert.deepEqual(sleepFromTime(S(0, 1, 2, 3), fajr, 4), { sleep: '00:00', wake: '09:00' });
+  // قيلولة الضهر مابتغلبش نومة الليل
+  assert.deepEqual(sleepFromTime(S(1, 2, 3), S(4, 5, 6, 15), 4), { sleep: '01:00', wake: '07:00' });
+  // أنصاص الساعات: نمت ١:٣٠ وصحيت ٧:٣٠
+  const half = { ...S(2, 3), 1: { c: '', b: { c: 'sleep' } } };
+  assert.deepEqual(sleepFromTime(half, { ...S(4, 5, 6), 7: { c: 'sleep', b: { c: 'work' } } }, 4), { sleep: '01:30', wake: '07:30' });
+  // النوم اللي بدأ ١١ بالليل وكمّل بعد ١٢ تبع بكرة، مش النهارده
+  assert.equal(sleepFromTime({}, S(23, 0, 1, 2, 3), 4), null);
+  assert.equal(sleepFromTime({}, {}, 4), null);
+  // اليوم بيبدأ ٣: ساعة ٢ لسه في صفحة امبارح
+  assert.deepEqual(sleepFromTime(S(2), S(3, 4, 5, 6, 7, 8), 3), { sleep: '02:00', wake: '09:00' });
+  // تلوين ساعة شغل مابيغيّرش النوم، وتلوين ساعة نوم بيغيّره
+  const day = S(4, 5);
+  assert.equal(sleepSlotsKey({ ...day, 10: { c: 'work' } }), sleepSlotsKey(day));
+  assert.notEqual(sleepSlotsKey({ ...day, 6: { c: 'sleep' } }), sleepSlotsKey(day));
+  assert.equal(sleepSlotsKey(''), '');
 });
