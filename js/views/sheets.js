@@ -4,10 +4,10 @@ import {
   SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
-  suggestTimes, lastWith, readDuration, recentValues, mins, has,
+  suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged,
 } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
-import { HINTS, habitsGrid, salahRow } from './today.js';
+import { HINTS, salahRow } from './today.js';
 
 // ---------- قطع صغيرة ----------
 function input(k, { label, type = 'text', dt = 'txt', im = '', ph = '', cls = '', ekh = 'next', focus = false } = {}) {
@@ -48,7 +48,7 @@ function sleepBody(s, ui) {
   // النوم التاني اللي جاي من «الوقت» (بعد الفجر مثلاً) ممكن يبقى أي رقم، فبيظهر chip بقيمته عشان يبان متختار
   const nap = String(s.day.nap ?? '');
   const naps = +nap > 0 && !NAP_OPTS.some(([v]) => v === nap) ? [...NAP_OPTS, [nap, `${fmtHM(+nap)} من الوقت`]] : NAP_OPTS;
-  return `${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:30')}
+  return `${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:00')}
     ${timeChips('wake', 'صحيت', ui, s, cfg.sleepWake || '06:30')}
     <p class="note" data-out="sleepdur"></p>
     <div><span class="lbl">صحيت إزاي؟ (جودة النوم)</span>${seg('sleepq', SLEEP_QUAL, 3)}</div>
@@ -331,8 +331,29 @@ export function ideaEditSheet(it, ie, s) {
   };
 }
 
+// ---------- عادات لسه فاضية (قفلة اليوم) ----------
+/**
+ * كل عادة ماتسجلتش بـ ٣ إجابات صريحة، عشان «لأ» (ماعملتهاش) تبان غير «نسيت أسجل».
+ * القايمة بتتحسب وقت ما الشاشة تفتح، فالعادة اللي بتجاوبها بتفضل قدامك لو حبيت تغيّر.
+ */
+export function habitsLeftBody(s) {
+  const left = habitsUnlogged(s.day, s.settings);
+  if (!left.length) return '<p class="gsub">كل العادات متسجلة.</p>';
+  return `<div class="hleft">${left.map((h) => `<div class="hl-row">
+      <span class="hl-n">${esc(h.n)}</span>
+      <div class="hl-seg" role="group" aria-label="${esc(h.n)}">
+        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="2">تم</button>
+        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="1">جزئي</button>
+        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="-1">لأ</button>
+      </div>
+    </div>`).join('')}
+    <button class="hl-rest" type="button" data-act="hrestno">الباقي كله «لأ»</button>
+  </div>`;
+}
+
 // ---------- كل شاشة ----------
 const SHEETS = {
+  hleft: { title: 'عادات لسه فاضية', body: habitsLeftBody },
   sleep: { title: 'النوم', body: sleepBody },
   screen: { title: 'الموبايل والشاشة', body: screenBody },
   energy: { title: 'الطاقة والمزاج والتوتر', body: energyBody },
@@ -357,7 +378,7 @@ const GUIDE_BODY = {
   sleep: sleepBody,
   screen: screenBody,
   mood: () => `${rate('mood', { big: true, label: 'المزاج' })}<div class="ends"><span>وحش خالص</span><span>عالي</span></div>`,
-  habits: (s, ui) => `<div class="panel" style="padding:10px;display:flex;flex-direction:column;gap:10px">${habitsGrid(s.day, false, s.settings)}<div data-out="salahbox">${salahRow(s.day, ui?.prayPick)}</div></div>`,
+  habits: (s, ui) => `<div class="panel" style="padding:10px;display:flex;flex-direction:column;gap:10px">${habitsLeftBody(s)}<div data-out="salahbox">${salahRow(s.day, ui?.prayPick)}</div></div>`,
   work: (s, ui) => workBody(s, ui, { guide: true }),
   money: (s, ui) => moneyBody(ui, s),
   post: postBody,

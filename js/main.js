@@ -10,7 +10,7 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, mergeCatHrs, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
@@ -33,7 +33,7 @@ import { ideasShell, updateIdeas, ideasHeader } from './views/ideas.js';
 import { moneyShell, updateMoney } from './views/money.js';
 import { SUGGEST, metricSheet, metricForm, updateMetricForm } from './views/metrics.js';
 import {
-  settingsSheet, updateSettings, periodFormSheet, updatePeriodForm, periodDetailSheet, updatePeriodDetail,
+  settingsSheet, updateSettings, updateCfgWarn, periodFormSheet, updatePeriodForm, periodDetailSheet, updatePeriodDetail,
   habitFormSheet, pillarFormSheet, timeCatFormSheet,
 } from './views/settings.js';
 import { requestReport, aiError, AI_FIELD } from './ai.js';
@@ -437,6 +437,8 @@ function openNamed(id, { keepRows = false } = {}) {
 function startGuide(startKey) {
   const { now, later } = starSplit(state.day, state.cur, state.today, new Date().getHours(), state.settings);
   const miss = [...now, ...later].map((x) => x.k);
+  // القفلة بتسأل على العادات اللي ماتسجلتش (تم ولا «لأ»؟)، حتى لو فيه عادات تانية اتسجلت
+  if (!miss.includes('habits') && habitsUnlogged(state.day, state.settings).length) miss.push('habits');
   if (!miss.length) return;
   const at = Math.max(0, miss.indexOf(startKey));
   ui.guide = { order: [...miss.slice(at), ...miss.slice(0, at)], i: 0 };
@@ -892,7 +894,7 @@ function openTimeCatForm(id) {
   ui.tcf = c
     ? { origId: c.id, name: c.name, icon: c.icon || 'target', color: c.color || c.id, custom: !!c.custom }
     : { origId: '', name: '', icon: 'target', color: 'learn', custom: true };
-  openSheet({ ...timeCatFormSheet(ui.tcf), onClose: () => { ui.tcf = null; } });
+  openSheet({ ...timeCatFormSheet(ui.tcf, state.settings.timeCats), onClose: () => { ui.tcf = null; } });
 }
 function saveTimeCatForm() {
   const f = ui.tcf;
@@ -914,6 +916,37 @@ function saveTimeCatForm() {
   patchSettings({ timeCats: list });
   toast('اتحفظ مجال الوقت');
   openSettings('cats');
+}
+/**
+ * دمج المجال المفتوح في مجال تاني: كل أنصاص ساعاته في كل الأيام تتنقل، وبعدها يتمسح من الإعدادات.
+ * «رجّع» بيرجّع ساعات كل يوم زي ما كانت، والمجال نفسه.
+ */
+async function mergeTimeCatForm() {
+  const f = ui.tcf;
+  if (!f?.origId || !f.custom) return undefined;
+  const target = state.settings.timeCats.find((x) => x.id === f.mergeTo);
+  if (!target) return toastErr('اختار المجال اللي هتدمج فيه');
+  const from = f.origId;
+  const catsBefore = structuredClone(state.settings.timeCats);
+  const days = await allDays();
+  const undo = [];
+  let n = 0;
+  for (const { key, data } of days) {
+    const r = mergeCatHrs(data.hrs, from, target.id);
+    if (!r) continue;
+    undo.push([key, structuredClone(data.hrs)]);
+    n += r.n;
+    await setKOn(key, 'hrs', r.hrs);
+  }
+  patchSettings({ timeCats: catsBefore.filter((x) => x.id !== from) });
+  openSettings('cats');
+  refreshDaysCache();
+  const hrsTxt = n ? `${fmtHours(n / 2)} في ${fmtDays(undo.length)}` : 'مفيش ساعات';
+  return toast(`اتدمج «${f.name}» في «${target.name}»: ${hrsTxt}`, 'رجّع', async () => {
+    for (const [key, hrs] of undo) await setKOn(key, 'hrs', hrs);
+    patchSettings({ timeCats: catsBefore });
+    refreshDaysCache();
+  });
 }
 function deleteTimeCatForm() {
   if (!ui.tcf?.origId) return;
@@ -1974,9 +2007,16 @@ document.addEventListener('click', async (e) => {
     return undefined;
   }
   if (b.dataset.tri) {
-    const next = cycleTri(state.day[b.dataset.tri]);
+    // العادة فيها «لأ» (فاضية ← تم ← جزئي ← لأ)، والباقي (زي الإرهاق) من غيرها
+    const next = (b.classList.contains('hp') ? cycleHabit : cycleTri)(state.day[b.dataset.tri]);
     haptic(next === 2 ? 'done' : 'tap');
     return setK(b.dataset.tri, next);
+  }
+  if (b.dataset.hv) {
+    const k = b.dataset.hv;
+    const v = +b.dataset.v;
+    haptic(v === 2 ? 'done' : 'tap');
+    return setK(k, +state.day[k] === v ? '' : v);
   }
   const sg = b.closest('[data-seg]');
   if (sg && b.dataset.v) {
@@ -2112,6 +2152,15 @@ document.addEventListener('click', async (e) => {
     case 'hsave': return saveHourSheet();
     case 'hclear': return clearHourSheet();
     case 'guide': return startGuide(b.dataset.q);
+    case 'hrestno': {
+      // «الباقي كله لأ»: كل عادة لسه فاضية تبقى «لأ». والزراير اللي في الشاشة بتتحدّث لوحدها
+      const left = habitsUnlogged(state.day, state.settings);
+      if (!left.length) return toast('مفيش عادات فاضية');
+      setMany(Object.fromEntries(left.map((h) => [h.k, HABIT_NO])));
+      haptic('tap');
+      const n = left.length;
+      return toast(`اتسجل «لأ» لـ ${n === 1 ? 'عادة واحدة' : n === 2 ? 'عادتين' : `${fmtNum(n)} ${n <= 10 ? 'عادات' : 'عادة'}`}`);
+    }
     case 'gnext': return nextStep();
     case 'sheet': return openNamed(b.dataset.sheet);
     case 'workmore':
@@ -2466,6 +2515,20 @@ document.addEventListener('click', async (e) => {
       return undefined;
     case 'tcfsave': return saveTimeCatForm();
     case 'tcfdel': return deleteTimeCatForm();
+    case 'tcmergeto':
+      if (ui.tcf) {
+        ui.tcf.mergeTo = b.dataset.v;
+        for (const x of sheetEl().querySelectorAll('[data-act="tcmergeto"]')) x.setAttribute('aria-pressed', x.dataset.v === ui.tcf.mergeTo);
+      }
+      return undefined;
+    case 'tcmerge': return mergeTimeCatForm();
+    case 'cfgfix': {
+      // زرار تصليح تحت تحذير الإعدادات المتناقضة: المواعيد نص (HH:MM)، والباقي رقم
+      const k = b.dataset.k;
+      if (!['sleepBed', 'sleepTarget', 'deepTarget'].includes(k)) return undefined;
+      patchSettings({ [k]: k === 'sleepBed' ? b.dataset.v : +b.dataset.v });
+      return toast('اتعدّل الإعداد');
+    }
     case 'delproj':
       return patchSettings({ projects: state.settings.projects.filter((x) => x !== b.dataset.v) });
     case 'delexpcat': {
@@ -2665,6 +2728,7 @@ document.addEventListener('input', (e) => {
       if (n !== '' && n >= 0) patchSettings({ [ck]: n });
       else if (ck === 'budget' && !el.value.trim()) patchSettings({ budget: 0 });
     }
+    updateCfgWarn(sheetEl(), state.settings);
     return undefined;
   }
 

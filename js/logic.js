@@ -119,7 +119,7 @@ export const DEFAULT_SETTINGS = {
   sleepTarget: 7.5,
   // أقصى نوم في اليوم كله (الليل + النوم التاني). أكتر منه يبقى فيه خلل، زي القليل بالظبط
   sleepMax: 9,
-  sleepBed: '23:30',
+  sleepBed: '23:00', // كان ٢٣:٣٠، ومع ٦:٣٠ يبقى ٧ ساعات بس والمطلوب ٧:٣٠ (settingsConflicts)
   sleepWake: '06:30',
   autoFillSleep: true,
   workTarget: 7,
@@ -199,6 +199,39 @@ export function normalizeSettings(raw) {
     stars,
     notify,
   };
+}
+
+/**
+ * الإعدادات اللي بتناقض بعض: الهدف بيبقى مستحيل، فكل يوم يطلع «أقل من المطلوب» حتى لو مشيت على خطتك بالظبط.
+ * كل واحدة { id, msg, fixes: [{ k, v, label }] }، والـ fixes زراير بتصلّح الإعداد بدوسة. التطبيق مابيصلّحش لوحده: إنت اللي تختار.
+ * - sleep: الوقت من ميعاد النوم لميعاد الصحيان أقل من المطلوب من النوم.
+ * - deep: التركيز العميق المطلوب أكتر من الشغل كله (التركيز جزء من الشغل).
+ */
+export function settingsConflicts(settings) {
+  const cfg = normalizeSettings(settings);
+  const out = [];
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const win = sleepMinutes(cfg.sleepBed, cfg.sleepWake);
+  const goal = Math.round(cfg.sleepTarget * 60);
+  if (win != null && win < goal) {
+    const bed = hhmm((mins(cfg.sleepWake) - goal + 1440) % 1440);
+    out.push({
+      id: 'sleep',
+      msg: `من ${fmt12(cfg.sleepBed)} لـ ${fmt12(cfg.sleepWake)} = ${fmtHM(win)} بس، والمطلوب من النوم ${fmtHM(goal)}. كده مش هتوصل للمطلوب ولا يوم، حتى لو نمت في ميعادك بالظبط.`,
+      fixes: [
+        { k: 'sleepBed', v: bed, label: `نام ${fmt12(bed)}` },
+        { k: 'sleepTarget', v: Math.round((win / 60) * 100) / 100, label: `خلّي المطلوب ${fmtHM(win)}` },
+      ],
+    });
+  }
+  if (cfg.deepTarget > cfg.workTarget) {
+    out.push({
+      id: 'deep',
+      msg: `التركيز العميق المطلوب ${fmtNum(cfg.deepTarget)} س، وده أكتر من الشغل كله (${fmtNum(cfg.workTarget)} س). والتركيز جزء من الشغل، فمش هيتحقق.`,
+      fixes: [{ k: 'deepTarget', v: cfg.workTarget, label: `خلّي التركيز ${fmtNum(cfg.workTarget)} س` }],
+    });
+  }
+  return out;
 }
 
 export const HABITS = DEFAULT_HABIT_LIST.map((h) => [h.k, h.n]);
@@ -380,8 +413,29 @@ export function fmt12(s) {
 }
 
 // ---------- التقييمات والعادات والصلوات ----------
-/** العادة: فاضية ← تم ← جزئي ← فاضية. القيم: 0 لا، 1 جزئي، 2 تم. */
+/** حاجة من ٣ (زي «إرهاق غير معتاد»): فاضية ← تم ← جزئي ← فاضية. القيم: 0 لا، 1 جزئي، 2 تم. */
 export const cycleTri = (v) => [2, 0, 1][v || 0];
+/**
+ * «لأ» في العادة: قلت إنك معملتهاش، وده غير الفاضية اللي ماتسجلتش (نسيت، أو لسه).
+ * القيم: 2 تم، 1 جزئي، -1 لأ، والفاضي (أو 0 القديمة) = ماتسجلتش.
+ */
+export const HABIT_NO = -1;
+/** الدوس على العادة: فاضية ← تم ← جزئي ← لأ ← فاضية. */
+export function cycleHabit(v) {
+  const n = +v || 0;
+  if (n === 2) return 1;
+  if (n === 1) return HABIT_NO;
+  if (n === HABIT_NO) return '';
+  return 2;
+}
+/** العادات المفعّلة اللي لسه ماتسجلتش خالص (لا تم ولا جزئي ولا لأ). */
+export function habitsUnlogged(day, settings) {
+  return activeHabits(settings).filter((h) => !has(day?.[h.k]));
+}
+/** كام عادة اتقال عليها «لأ». */
+export function habitsNo(day, settings) {
+  return activeHabits(settings).filter((h) => +day?.[h.k] === HABIT_NO).length;
+}
 /** العدد من ٥: الدوس على رقم بيختار لحد الرقم ده، وعلى نفس الرقم تاني بيقلّل واحد. */
 export const rateTap = (cur, v) => ((cur || 0) === v ? v - 1 : v);
 /** التقييم ١–٥ (المزاج والطاقة): المختار رقم واحد، ونفس الرقم تاني بيمسحه (''). نفس القيم في البيانات. */
@@ -731,6 +785,29 @@ export function packHour(first, second) {
   return { ...one(a), b: one(b) };
 }
 
+/**
+ * دمج مجال وقت في مجال تاني، في يوم واحد: كل نص ساعة على from يبقى على to، والملاحظات زي ما هي.
+ * الساعة المقسومة اللي نصّيها بقوا نفس المجال بترجع ساعة كاملة (packHour).
+ * بيرجّع { hrs, n } (n = عدد أنصاص الساعات اللي اتنقلت)، أو null لو اليوم مفيهوش from خالص.
+ */
+export function mergeCatHrs(hrs, from, to) {
+  if (!hrs || typeof hrs !== 'object' || !from || !to || from === to) return null;
+  const out = {};
+  let n = 0;
+  for (const [h, e] of Object.entries(hrs)) {
+    const halves = hourHalves(e);
+    if (halves) {
+      const hit = halves.map((x) => x.c === from);
+      n += hit.filter(Boolean).length;
+      out[h] = hit.some(Boolean) ? packHour(...halves.map((x, i) => (hit[i] ? { ...x, c: to } : x))) : e;
+    } else if (e && typeof e === 'object' && e.c === from) {
+      out[h] = { ...e, c: to };
+      n += 2;
+    } else out[h] = e;
+  }
+  return n ? { hrs: out, n } : null;
+}
+
 /** نصّين الساعة دايماً: المقسومة زي ما هي، والكاملة نصّين بنفس المجال وملاحظتها في النص الأول. */
 export function hourSlots(entry) {
   return hourHalves(entry) || [{ c: entry?.c || '', t: entry?.t || '' }, { c: entry?.c || '', t: '' }];
@@ -988,10 +1065,12 @@ export function dayVerdict(day = {}, opt = {}) {
   const hs = activeHabits(cfg);
   const hDone = habitsDone(d, cfg);
   const hLogged = hs.some((h) => has(d[h.k])) || prayerSummary(d).count > 0;
+  // «فاضل» = اللي لسه ممكن تعملها: مش «تم» ومش «لأ» (الجزئي لسه فاضل)
+  const hLeft = hs.length - hDone - habitsNo(d, cfg);
   let habits;
   if (!hLogged) habits = isToday ? { show: '—', state: 'wait', tag: `فاضل ${fmtNum(hs.length)}` } : empty();
   else if (hDone >= hs.length) habits = { state: 'ok', tag: 'كلها اتعملت' };
-  else if (isToday) habits = { state: 'wait', tag: `فاضل ${fmtNum(hs.length - hDone)}` };
+  else if (isToday && hLeft > 0) habits = { state: 'wait', tag: `فاضل ${fmtNum(hLeft)}` };
   else if (hb.habits == null) habits = { state: 'wait', tag: 'لسه بدري نقارن' };
   else if (hDone >= hb.habits - 0.5) habits = { state: 'ok', tag: hDone > hb.habits + 0.5 ? 'أحسن من عادتك' : 'زي عادتك' };
   else {
@@ -2486,7 +2565,8 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
     L.push(`العادات: ${allShown.filter(([k]) => d[k] === 2).length} من ${allShown.length} تم`);
     if (pick(2).length) L.push(`- تم: ${pick(2).join('، ')}`);
     if (pick(1).length) L.push(`- جزئي: ${pick(1).join('، ')}`);
-    if (pick(0).length) L.push(`- ماتعملتش: ${pick(0).join('، ')}`);
+    if (pick(HABIT_NO).length) L.push(`- قال «لأ» (ماعملهاش): ${pick(HABIT_NO).join('، ')}`);
+    if (pick(0).length) L.push(`- ماتسجلتش (مش معروف عملها ولا لأ): ${pick(0).join('، ')}`);
   }
   if (has(d.salah) || has(d.prayers)) {
     const psum = prayerSummary(d);
@@ -2623,6 +2703,9 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
   if (habitDays.length) {
     const cnt = allHabitKeys.map(([k, l]) => [l, habitDays.filter((d) => d[k] === 2).length]).sort((a, b) => b[1] - a[1]);
     L.push(`العادات (عدد أيام التمام من ${habitDays.length}): ${cnt.map(([l, n]) => `${l} ${n}`).join('، ')}`);
+    // «لأ» غير «ماتسجلتش»: الأولى عارف إنه ماعملهاش، والتانية مش معروف
+    const no = allHabitKeys.map(([k, l]) => [l, habitDays.filter((d) => +d[k] === HABIT_NO).length]).filter(([, n]) => n);
+    if (no.length) L.push(`أيام قال فيها «لأ» (ماعملهاش): ${no.map(([l, n]) => `${l} ${n}`).join('، ')}`);
   }
 
   const wk = ds.reduce((a, d) => a + workTotal(d), 0);
@@ -2731,7 +2814,7 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
   for (const h of activeHabits(cfg)) {
     if (!h.rem || !timeWindowMatch(h.rem, nowHHMM, windowMin)) continue;
     const key = `habit:${h.k}`;
-    if (sent.has(key) || +day[h.k] > 0) continue;
+    if (sent.has(key) || has(day[h.k])) continue; // تم أو جزئي أو «لأ»: خلاص اتجاوبت
     out.push({
       key,
       payload: {
@@ -2783,10 +2866,12 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
 
   // ٣. تذكير قفلة اليوم (العادات والمهام المتبقية)
   if (cfg.notify.evening && timeWindowMatch(cfg.notify.evening, nowHHMM, windowMin) && !sent.has('evening')) {
-    const leftHabits = activeHabits(cfg).filter((h) => !(+day[h.k] > 0));
+    const leftHabits = activeHabits(cfg).filter((h) => !(+day[h.k] > 0) && +day[h.k] !== HABIT_NO);
     let body = '';
     if (!leftHabits.length && !openTasks.length) {
-      body = 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
+      body = habitsNo(day, cfg)
+        ? 'كل عاداتك اتسجلت ومفيش مهام مفتوحة — فاضل بس تقفل يومك في ورقة اليوم.'
+        : 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
     } else {
       const parts = [];
       if (leftHabits.length) {

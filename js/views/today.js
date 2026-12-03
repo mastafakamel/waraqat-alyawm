@@ -2,7 +2,7 @@
 
 import {
   PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabits, activeHabitGroups,
-  habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, todayTasks, has,
+  habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has,
   periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
   dayNums, timeByCat, dayVerdict, loggedNum,
 } from '../logic.js';
@@ -17,7 +17,7 @@ export const HINTS = {
   sleep: 'وقت ما نمت ووقت ما صحيت، والمدة بتتحسب لوحدها',
   screen: 'من إعدادات الموبايل: Screen Time أو Digital Wellbeing',
   mood: 'دوسة واحدة',
-  habits: 'دوس على اللي عملته، وقيّم خشوعك في كل صلاة من ١ لـ ٥',
+  habits: 'لكل عادة: تم، ولا جزئي، ولا «لأ». و«لأ» غير إنك تسيبها فاضية. وقيّم خشوعك في كل صلاة من ١ لـ ٥',
   work: 'الساعات واشتغلت على إيه، أو علّم إجازة لو مفيش شغل',
   money: 'المبلغ والوصف في سطر واحد، زي "٧٥ غدا"',
   post: 'اكتب اللي اتأجل وليه، في ١٠ ثواني',
@@ -107,12 +107,6 @@ export function updateStatus(root, s) {
 }
 
 // ---------- قطع مشتركة ----------
-export function habitsGrid(day, withMore, settings) {
-  const hs = activeHabits(settings);
-  return `<div class="habits2">${hs.map((h) => `<button class="hp" type="button" data-tri="${esc(h.k)}" data-label="${esc(h.n)}"><i></i><span>${esc(h.n)}</span></button>`).join('')}
-    ${withMore ? '<button class="hp more" type="button" data-act="sheet" data-sheet="habits">الأرقام والتفاصيل</button>' : ''}</div>`;
-}
-
 /** صف الصلوات الخمس بتقييم الخشوع والاستعداد (١–٥ لكل صلاة) + شريط التقييم التفاعلي تحتها. */
 export function salahRow(day = {}, activePick = null) {
   const ps = prayerSummary(day);
@@ -252,6 +246,9 @@ function habitsSection(s, linkedHabits) {
   const hs = activeHabits(cfg);
   const groups = activeHabitGroups(cfg).filter((g) => g.items.length);
   const n = habitsDone(s.day, cfg);
+  const no = habitsNo(s.day, cfg);
+  // «٣ تم، ٢ لأ، من ٨». والصفر مابيتكتبش (الصفر العربي شكله نقطة)
+  const hStat = [n ? `${fmtNum(n)} تم` : '', no ? `${fmtNum(no)} لأ` : ''].filter(Boolean).join('، ');
 
   const blocks = groups.map((g, gi) => {
     const st = habitGroupStats(s.day, g);
@@ -283,7 +280,7 @@ function habitsSection(s, linkedHabits) {
       </div>`;
   }).join('');
 
-  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="${n ? '' : 'mut'}">${n ? `${fmtNum(n)} من ${fmtNum(hs.length)} تم` : `لسه، من ${fmtNum(hs.length)}`}</span></div>
+  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="${hStat ? '' : 'mut'}">${hStat ? `${hStat}، من ${fmtNum(hs.length)}` : `لسه، من ${fmtNum(hs.length)}`}</span></div>
     <section class="panel hunified" aria-label="العادات اليومية">
       ${blocks}
       <button class="hdet-btn" type="button" data-act="sheet" data-sheet="habits">أرقام وتفاصيل العادات (التمرين، الورد، الكافيين…)${ic(P.chev)}</button>
@@ -313,9 +310,12 @@ function endOfDay(s, closeOpen) {
   const enSub = enBits.length ? esc(enBits.join('، ')) : enHas ? 'الطاقة متسجلة' : 'حالة اليوم، التوتر، الإرهاق';
 
   const loggedWrap = [enHas, has(d.post), has(d.top)].filter(Boolean).length;
+  // العادات اللي ماتسجلتش: تم ولا «لأ»؟ عشان الفاضي مايبقاش «يمكن نسيت»
+  const hLeft = habitsUnlogged(d, s.settings).length;
   const moodVal = +d.mood || 0;
 
   const drawer = closeOpen ? `<div class="eod-drawer">
+      ${hLeft ? row({ sheet: 'hleft', t: 'عادات لسه فاضية', sub: `${fmtNum(hLeft)} من غير إجابة: عملتها ولا «لأ»؟`, st: 'later' }) : ''}
       ${row({ sheet: 'energy', t: 'الطاقة والتوتر', sub: enSub, subCls: enBits.length ? 'txt' : '', st: enHas ? 'done' : 'later' })}
       ${row({ sheet: 'post', t: 'أجّلت إيه؟', sub: ps, subCls: pc, st: pst })}
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
