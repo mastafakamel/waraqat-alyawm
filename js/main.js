@@ -17,6 +17,7 @@ import {
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
+  minTarget, withMinDay, splitTaskTitle,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -136,7 +137,10 @@ function winCtx() {
   const periodEv = curPeriod
     ? evalPeriodGoal(curPeriod, { days: allDaysSync(), metrics: state.metrics, today: state.today, settings: state.settings })
     : null;
-  const prevNextp = (win.days.get(addDays(state.today, -1))?.nextp || '').trim();
+  const prevDay = win.days.get(addDays(state.today, -1)) || {};
+  const prevNextp = (prevDay.nextp || '').trim();
+  // قرار امبارح لبكرة بأجزائه الأربعة: إيه (nextp)، وأد إيه، وإمتى، وفين
+  const prevDec = prevNextp ? { nextp: prevNextp, npAmt: prevDay.npAmt || '', npAt: prevDay.npAt || '', npWhere: prevDay.npWhere || '' } : null;
   const review = periodReviewState(state.periods, state.goals, state.today);
   const sys = sysNow();
   const tasksNow = {
@@ -144,7 +148,7 @@ function winCtx() {
   };
   return {
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
-    tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, review,
+    tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
     prayPick: ui.prayPick, closeOpen: ui.closeOpen,
   };
 }
@@ -208,7 +212,8 @@ function render() {
   // الشريط السريع اتشال (٢٨ نوفمبر، والكود اتمسح ٢٩ نوفمبر): زرار "+ سجّل" بيسأل على الـ ٥ الأساسيين الناقصين بس،
   // والأفكار والمهام والفلوس بتتسجل من تبويباتهم
   const fab = $('#qfab');
-  const fabOn = state.tab === 'day';
+  // في «اليوم باظ؟» مفيش «سجّل الأساسي»: اليوم على الحد الأدنى والصلاة والنوم بس
+  const fabOn = state.tab === 'day' && !(state.day.rescue && state.cur === state.today);
   if (fab) {
     fab.hidden = !fabOn;
     const n = fabOn ? coreMissing(state.day, state.settings).length : 0;
@@ -587,15 +592,18 @@ function addTaskFromForm(form) {
   return toast(ui.tgoal ? 'اتضافت واتربطت بالمشروع' : due === state.today ? 'اتضافت للنهارده' : due ? 'اتجدولت المهمة' : 'اتضافت لبعدين');
 }
 
-function openTaskEdit(id) {
+/** شاشة تعديل المهمة. ومع postpone (زرار «أجّلها» في المهمة المتأخرة) بتفتح على «بكرة»، والعنوان «أجّلها لإمتى؟». */
+function openTaskEdit(id, { postpone = false } = {}) {
   const t = state.tasks.find((x) => String(x.id) === String(id));
   if (!t) return;
+  refreshToday();
   const tom = addDays(state.today, 1);
   let when = 'later';
-  if (t.due && t.due <= state.today) when = 'today';
+  if (postpone) when = 'tomorrow';
+  else if (t.due && t.due <= state.today) when = 'today';
   else if (t.due === tom) when = 'tomorrow';
   else if (t.due) when = 'date';
-  ui.te = { id: t.id, t: t.t, when, date: t.due || tom, pri: !!t.pri, cat: t.cat || '', goalId: t.goalId || '' };
+  ui.te = { id: t.id, t: t.t, when, date: postpone ? tom : t.due || tom, pri: !!t.pri, cat: t.cat || '', goalId: t.goalId || '', postpone };
   openSheet({ ...taskEditSheet(t, ui.te, state), onClose: () => { ui.te = null; } });
 }
 
@@ -1354,6 +1362,8 @@ function openFilterSheet(prefill = {}) {
     target: '',
     from: state.today,
     stepsText: '',
+    min: '',
+    minMode: 'step',
     pri: !!prefill.pri,
     linkActive: !!sys.activeProject,
     swapTaskId: '',
@@ -1397,6 +1407,8 @@ function openFilterEdit(id) {
     target: tracked && g.target != null ? String(g.target) : '',
     from: g.from || state.today,
     stepsText: '',
+    min: g.min || '',
+    minMode: g.min ? 'custom' : 'step',
     pri: !!g.pri,
     linkActive: false,
     swapTaskId: '',
@@ -1518,6 +1530,8 @@ function saveFilterSheet() {
 
   // ٤. مشروع (ليه آخر وخطوات وبيقرّب من هدف — قاعدة ٣ مشاريع شغّالة بالكتير)
   const outcome = (sh?.querySelector('[data-role="fltout"]')?.value ?? f.outcome ?? '').trim();
+  // الحد الأدنى: فاضي = الخطوة الجاية، ومكتوب = «أقل من خطوة»
+  const min = f.minMode === 'custom' ? (sh?.querySelector('[data-role="fltmin"]')?.value ?? f.min ?? '').trim() : '';
   let parentId = f.parentId || '';
   if (f.newGoal) {
     const ngt = (sh?.querySelector('[data-role="fltnewg"]')?.value ?? f.newGoalTitle ?? '').trim();
@@ -1535,7 +1549,7 @@ function saveFilterSheet() {
     const old = findGoal(f.id);
     patchItem('goals', f.id, {
       kind: 'project', p: f.p, parentId: parentId || undefined, t,
-      outcome: outcome || undefined, pri: !!f.pri, st: f.st, f: f.st === 'active',
+      outcome: outcome || undefined, min: min || undefined, pri: !!f.pri, st: f.st, f: f.st === 'active',
       m: old?.m || 'steps', done: false,
     });
     requestClose();
@@ -1551,7 +1565,7 @@ function saveFilterSheet() {
     .split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((stTxt) => ({ id: uid(), t: stTxt, done: false }));
   addItem('goals', {
     id: uid(), kind: 'project', p: f.p, parentId: parentId || undefined, t,
-    outcome: outcome || undefined, pri: !!f.pri, st: f.st, f: f.st === 'active',
+    outcome: outcome || undefined, ...(min ? { min } : {}), pri: !!f.pri, st: f.st, f: f.st === 'active',
     m: 'steps', steps, done: false, at: Date.now(),
   });
   requestClose();
@@ -1804,7 +1818,67 @@ function toggleGoalStep(gid, sid) {
   const g = findGoal(gid);
   if (!g || !Array.isArray(g.steps)) return;
   haptic('tap');
-  patchItem('goals', gid, { steps: g.steps.map((s) => (String(s.id) === String(sid) ? { ...s, done: !s.done } : s)) });
+  refreshToday();
+  // الخطوة بتحفظ يوم ما اتعلّمت (dDay)، عشان «الحد الأدنى» و«متفوّتش مرتين» يعرفوا اتعملت إمتى
+  patchItem('goals', gid, {
+    steps: g.steps.map((s) => (String(s.id) === String(sid) ? { ...s, done: !s.done, dDay: s.done ? undefined : state.today } : s)),
+  });
+}
+
+/**
+ * «خلصت» في «الحد الأدنى»: بيسجّل اليوم المفتوح في المشروع، ولو الحد الأدنى هو الخطوة الجاية بيعلّمها في الخطة
+ * (أو أول مهمة مفتوحة مربوطة بيه)، فمفيش تعليم مرتين. و«رجّع» بيرجّع الاتنين.
+ */
+function doMinimum(gid) {
+  const g = findGoal(gid);
+  if (!g) return;
+  refreshToday();
+  const day = state.cur > state.today ? state.today : state.cur;
+  const sys = sysNow();
+  const ch = [sys.activeChain, ...(sys.extraActiveProjects || [])].find((x) => x && String(x.project.id) === String(gid));
+  const tg = minTarget(g, ch?.openTasks || []);
+  const before = { steps: structuredClone(g.steps), minDays: g.minDays ? [...g.minDays] : undefined };
+  const patch = { minDays: withMinDay(g.minDays, day) };
+  let marked = '';
+  let taskUndo = null;
+  if (!tg.custom && tg.step) {
+    patch.steps = g.steps.map((s) => (String(s.id) === String(tg.step.id) ? { ...s, done: true, dDay: day } : s));
+    marked = tg.step.t;
+  } else if (!tg.custom && tg.task) {
+    patchItem('tasks', tg.task.id, { done: true, dAt: Date.now() });
+    taskUndo = tg.task.id;
+    marked = tg.task.t;
+  }
+  haptic('done');
+  patchItem('goals', gid, patch);
+  toast(marked ? `اتعلّمت «${marked}» في الخطة ✓` : 'الحد الأدنى اتعمل ✓', 'رجّع', () => {
+    patchItem('goals', gid, before);
+    if (taskUndo) patchItem('tasks', taskUndo, { done: false, dAt: undefined });
+  });
+}
+
+/** «اليوم باظ؟»: بيتحفظ في اليوم نفسه، فلو قفلت التطبيق وفتحته يفضل على الحد الأدنى لحد ما ترجّعه. */
+function setRescue(on) {
+  refreshToday();
+  if (state.cur !== state.today) return;
+  setK('rescue', on ? '1' : '');
+  window.scrollTo(0, 0);
+  if (on) toast('اليوم على الحد الأدنى بس. «رجّع اليوم كله» تحت');
+}
+
+/** المهمة المتأخرة «٢٥ دقيقة بس»: مهمة صغيرة للنهارده، والكبيرة تروح «بعدين» من غير ما تتمسح. */
+function splitTask(id) {
+  const t = state.tasks.find((x) => String(x.id) === String(id));
+  if (!t) return;
+  refreshToday();
+  const oldDue = t.due;
+  const nid = addTask(splitTaskTitle(t.t), { due: state.today, pri: !!t.pri, goalId: t.goalId || '', cat: t.cat || '' });
+  patchItem('tasks', id, { due: '' });
+  haptic('tap');
+  toast(`اتعملت «${splitTaskTitle(t.t)}» للنهارده، والكبيرة في «بعدين»`, 'رجّع', () => {
+    patchItem('tasks', id, { due: oldDue });
+    removeItem('tasks', nid);
+  });
 }
 function deleteGoalStep(gid, sid) {
   const g = findGoal(gid);
@@ -2218,6 +2292,17 @@ document.addEventListener('click', async (e) => {
     case 'tswapdo': return doTaskSwap(b.dataset.swap);
     case 'tswapfreeze': return doTaskSwapFreeze();
     case 'gstog': return toggleGoalStep(b.dataset.gid, b.dataset.sid);
+    // ضد «كله أو مفيش»
+    case 'mindo': return doMinimum(b.dataset.gid);
+    case 'rescue': return setRescue(b.dataset.v === '1');
+    case 'tsplit': return splitTask(id);
+    case 'tpost': return openTaskEdit(id, { postpone: true });
+    case 'fltminm':
+      if (ui.flt) {
+        ui.flt.minMode = b.dataset.v;
+        updateFilterSheet(sheetEl(), ui.flt, sysNow(), state, true);
+      }
+      return undefined;
     case 'gsdel': return deleteGoalStep(b.dataset.gid, b.dataset.sid);
     case 'garchopen': return openGoalArchive(id);
     case 'garchsave': return saveGoalArchive(id);
@@ -2604,6 +2689,7 @@ document.addEventListener('input', (e) => {
     if (role === 'fltnewg') { ui.flt.newGoalTitle = el.value; return undefined; }
     if (role === 'fltout') { ui.flt.outcome = el.value; return undefined; }
     if (role === 'fltsteps') { ui.flt.stepsText = el.value; return undefined; }
+    if (role === 'fltmin') { ui.flt.min = el.value; return undefined; }
   }
   if (ui.laf) {
     if (role === 'laname') { ui.laf.name = el.value; return undefined; }

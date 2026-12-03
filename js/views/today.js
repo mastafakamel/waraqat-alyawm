@@ -5,6 +5,7 @@ import {
   habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, todayTasks, has,
   periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
   dayNums, timeByCat, dayVerdict, loggedNum,
+  minState, minTarget, decisionText, decisionPhase, bedtimeLeft, durAr,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { timeStackBar } from './time.js';
@@ -202,16 +203,99 @@ function verdictHero(v, ready) {
     </section>`;
 }
 
-/** خطتك: سطر مهام النهارده، وأولوية النهارده من امبارح، وتحدّي الفترة. */
+// ---------- ضد «كله أو مفيش»: الحد الأدنى لكل مشروع شغّال، و«اليوم باظ؟» ----------
+const missedWord = (n) => (n === 1 ? 'امبارح فات' : n === 2 ? 'فات يومين' : `فات ${fmtNum(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
+
+/** المشاريع الشغّالة (لحد ٣) ومعاها حالة الحد الأدنى في اليوم المفتوح. */
+function minList(s, ctx) {
+  const sys = ctx.sys || {};
+  return [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean).map((ch) => ({
+    ch,
+    st: minState(ch.project, { tasks: s.tasks, day: s.cur, dayStart: s.settings.dayStart }),
+    tg: minTarget(ch.project, ch.openTasks),
+  }));
+}
+
+/** صف مشروع: اسمه وزرار «خلصت» فوق، وتحت الحد الأدنى أو الخطوة الجاية، و«امبارح فات» أو أيام الأسبوع. */
+function minRow({ ch, st, tg }) {
+  const p = ch.project;
+  // الخطوات ممكن تبقى إنجليزي، فـ bdi بيمنعها تلخبط ترتيب السطر العربي
+  const what = tg.custom ? `الحد الأدنى: <bdi>${esc(tg.custom)}</bdi>`
+    : tg.step || tg.task ? `الجاية: <bdi>${esc((tg.step || tg.task).t)}</bdi>`
+      : 'مفيش خطوة جاية، حدّدها من الخطة';
+  // الأسبوع: الجملة الطويلة تحت الصف اللي اتعمل، والقصيرة في التاج عشان الموبايل
+  const week = `الأسبوع ده: ${st.week ? fmtNum(st.week) : 'لسه'} من ${fmtNum(st.weekOf)} ${st.weekOf === 1 ? 'يوم' : 'أيام'}`;
+  const weekTag = st.week ? `الأسبوع: ${fmtNum(st.week)} من ${fmtNum(st.weekOf)}` : 'لسه الأسبوع ده';
+  const act = st.done
+    ? '<span class="v-tag ok">اتعمل</span>'
+    : `<button class="g-act sm" type="button" data-act="mindo" data-gid="${esc(p.id)}" aria-label="خلصت الحد الأدنى في ${esc(p.t)}">${ic(P.check)}خلصت</button>`;
+  const tag = st.done ? '' : st.missed ? `<span class="v-tag warn">${missedWord(st.missed)}</span>` : `<span class="v-tag wait">${weekTag}</span>`;
+  return `<div class="v-row v-min">
+      <button class="v-n v-mn" type="button" data-act="gopen" data-id="${esc(p.id)}">${esc(p.t)}</button>
+      ${act}
+      <span class="v-ref">${st.done ? week : what}</span>
+      ${tag}
+    </div>`;
+}
+
+/** «الحد الأدنى»: أقل حاجة لكل مشروع شغّال. ولو واحد منهم فات امبارح، النهارده أهم يوم. */
+function minSection(s, items, { rescue = false } = {}) {
+  if (!items.length || s.cur > s.today) return '';
+  const isToday = s.cur === s.today;
+  const doneN = items.filter((x) => x.st.done).length;
+  const urgent = isToday && items.some((x) => !x.st.done && x.st.missed === 1);
+  const sub = urgent
+    ? '<span class="ask">النهارده أهم يوم: متفوّتش مرتين</span>'
+    : `<span class="${doneN ? '' : 'mut'}">${doneN ? `${fmtNum(doneN)} من ${fmtNum(items.length)} اتعمل` : 'أقل حاجة لكل مشروع، حتى في يوم وحش'}</span>`;
+  const foot = isToday && !rescue
+    ? `<div class="v-foot v-rescue"><span>اليوم باظ؟ مش لازم تسيبه كله</span>
+        <button class="v-go" type="button" data-act="rescue" data-v="1">خلّيه على الحد الأدنى${ic(P.chev)}</button></div>`
+    : '';
+  return `<div class="sec" id="min-sec"><b>الحد الأدنى</b>${sub}</div>
+    <section class="v-list" aria-label="الحد الأدنى">${items.map(minRow).join('')}${foot}</section>`;
+}
+
+/** اليوم الوحش: الحد الأدنى، والصلوات، وميعاد النوم بس. والباقي بيرجع بزرار. */
+function rescueView(s, ctx, items) {
+  const cfg = s.settings;
+  const left = bedtimeLeft(cfg.sleepBed, ctx.hour ?? new Date().getHours(), ctx.minute ?? 0, cfg.dayStart);
+  const leftTxt = left == null ? '' : left > 0 ? `فاضل ${durAr(left)}` : 'عدّى ميعاده';
+  const near = left != null && left <= 30;
+  return `<section class="panel v-hero" aria-label="اليوم الوحش">
+      <p class="v-big"><small class="v-lbl">اليوم باظ؟ عادي، بس مش هتسيبه كله</small>النهارده الحد الأدنى، والصلاة، والنوم في ميعاده. بس كده.</p>
+    </section>
+    ${minSection(s, items, { rescue: true })}
+    ${prayersSection(s, ctx.prayPick)}
+    <div class="sec"><b>النوم</b><span class="mut">من الإعدادات</span></div>
+    <section class="v-list" aria-label="ميعاد النوم">
+      <div class="v-row">
+        <span class="v-n">نام الساعة ${fmtRemTime(cfg.sleepBed)}</span>
+        <span class="v-v">${esc(leftTxt)}</span>
+        <span class="v-ref">الموبايل برا الأوضة قبلها بنص ساعة</span>
+        ${near ? `<span class="v-tag warn">${left > 0 ? 'قرّب' : 'نام دلوقتي'}</span>` : ''}
+      </div>
+    </section>
+    <button class="lnk v-back" type="button" data-act="rescue" data-v="0">رجّع اليوم كله</button>`;
+}
+
+/** خطتك: سطر مهام النهارده، وقرار امبارح لبكرة (إيه، وأد إيه، وإمتى، وفين)، وتحدّي الفترة. */
 function planSection(v, s, ctx, ready) {
   const isToday = s.cur === s.today;
-  const nextp = isToday && ctx.prevNextp
-    ? `<div class="v-row v-np">
+  const dec = ctx.prevDec || {};
+  const decTxt = isToday ? decisionText({ ...dec, npAt: '' }) : '';
+  let nextp = '';
+  if (decTxt) {
+    const ph = decisionPhase(dec.npAt, ctx.hour ?? new Date().getHours(), ctx.minute ?? 0, s.settings.dayStart);
+    const at = fmtRemTime(dec.npAt);
+    const [cls, word] = ph === 'now' ? ['warn', 'ميعادها دلوقتي'] : ph === 'before' ? ['wait', `الساعة ${at}`] : ph === 'after' ? ['wait', `كانت ${at}`] : ['wait', 'من امبارح'];
+    const taskT = `${String(dec.nextp).trim()}${String(dec.npAmt ?? '').trim() ? ` (${String(dec.npAmt).trim()})` : ''}`;
+    nextp = `<div class="v-row v-np">
         <span class="v-n">أولوية النهارده</span>
-        <button class="v-add" type="button" data-act="nextptask" data-v="${esc(ctx.prevNextp)}">${ic(P.plus)}لمهامي</button>
-        <span class="v-ref">${esc(ctx.prevNextp)}</span>
-        <span class="v-tag wait">من امبارح</span>
-      </div>` : '';
+        <button class="v-add" type="button" data-act="nextptask" data-v="${esc(taskT)}">${ic(P.plus)}لمهامي</button>
+        <span class="v-ref">${esc(decTxt)}</span>
+        <span class="v-tag ${cls}">${word}</span>
+      </div>`;
+  }
   const period = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
   if (!v.tasks && !nextp && !period) return '';
   return `<div class="sec"><b>خطتك</b><span class="mut">من الخطة</span></div>
@@ -346,6 +430,8 @@ function endOfDay(s, closeOpen) {
  */
 export function renderToday(s, ctx = {}) {
   const isToday = s.cur === s.today;
+  const minItems = minList(s, ctx);
+  if (isToday && s.day.rescue) return rescueView(s, ctx, minItems);
   const ready = ctx.vReady !== false;
   const v = dayVerdict(s.day, {
     settings: s.settings, isToday, hour: ctx.hour, base: ctx.base, tbase: ctx.tbase, hb: ctx.hb,
@@ -359,6 +445,7 @@ export function renderToday(s, ctx = {}) {
     </div>`;
   return `${verdictHero(v, ready)}
     ${isToday ? reviewBannerHtml(ctx.review) : ''}
+    ${minSection(s, minItems)}
     ${vSection('الأساسي', 'الـ ٥ اللي بيخلّوا اليوم "مسجّل"', v.core, ready)}
     ${vSection('وقتك', 'من تاب الوقت', v.time, ready, hoursFoot)}
     ${planSection(v, s, ctx, ready)}

@@ -1303,6 +1303,113 @@ export function groupTasks(tasks, today) {
   };
 }
 
+// ---------- ضد «كله أو مفيش»: الحد الأدنى، وأولوية بكرة، واليوم الوحش، والمهمة المتأخرة ----------
+/**
+ * الأيام اللي الحد الأدنى بتاع المشروع اتعمل فيها:
+ * - الأيام اللي دست فيها «خلصت» في «اليوم» (p.minDays).
+ * - أيام الخطوات اللي اتعلّمت (step.dDay). الخطوات اللي اتعلّمت قبل الميزة دي مالهاش يوم، فمابتتحسبش.
+ * - أيام المهام المربوطة بالمشروع اللي خلصت.
+ */
+export function projectMinDays(p, tasks = [], dayStart = DAY_START) {
+  const out = new Set(Array.isArray(p?.minDays) ? p.minDays : []);
+  for (const s of Array.isArray(p?.steps) ? p.steps : []) if (s?.done && s.dDay) out.add(s.dDay);
+  const id = String(p?.id ?? '');
+  for (const t of tasks || []) {
+    if (id && t?.done && t.dAt && String(t.goalId ?? '') === id) out.add(dayKeyAt(t.dAt, dayStart));
+  }
+  return out;
+}
+
+/** يضيف يوم لأيام الحد الأدنى: من غير تكرار، ومترتبة، وآخر ١٢٠ يوم بس عشان القايمة ماتكبرش. */
+export function withMinDay(list, day) {
+  const set = new Set(Array.isArray(list) ? list : []);
+  set.add(day);
+  return [...set].sort().slice(-120);
+}
+
+/**
+ * حالة الحد الأدنى لمشروع في يوم day:
+ * - done: اتعمل في اليوم ده.
+ * - missed: كام يوم ورا بعض قبله ماتعملش. بيتعد بس بعد أول يوم متسجل،
+ *   لأن الأيام اللي قبل الميزة مالهاش سجل، ومش هنقول «فوّت» على حاجة مانعرفهاش.
+ * - week من weekOf: كام يوم اتعمل من أول الأسبوع (السبت) لحد day.
+ */
+export function minState(p, { tasks = [], day, dayStart = DAY_START } = {}) {
+  const days = projectMinDays(p, tasks, dayStart);
+  const before = [...days].filter((k) => k < day).sort();
+  const first = before[0] || '';
+  let missed = 0;
+  if (first) {
+    for (let d = addDays(day, -1); d > first && !days.has(d) && missed < 60; d = addDays(d, -1)) missed += 1;
+  }
+  const wk = satWeekKeys(day).filter((k) => k <= day);
+  return { done: days.has(day), missed, last: before[before.length - 1] || '', week: wk.filter((k) => days.has(k)).length, weekOf: wk.length };
+}
+
+/**
+ * الحد الأدنى بتاع المشروع:
+ * - custom: لو مكتوب (p.min) يبقى «أقل من خطوة»، والزرار بيسجّل اليوم بس.
+ * - غير كده الخطوة الجاية (step)، أو أول مهمة مفتوحة مربوطة بيه (task)، والزرار بيعلّمها في الخطة.
+ */
+export function minTarget(p, openTasks = []) {
+  const custom = String(p?.min ?? '').trim();
+  const step = (Array.isArray(p?.steps) ? p.steps : []).find((x) => !x.done) || null;
+  const task = step ? null : (openTasks || [])[0] || null;
+  return { custom, step, task };
+}
+
+const ALL_WORDS = ['كامل', 'كاملة', 'كاملين', 'بالكامل', 'كله', 'كلها', 'كلهم', 'كل'];
+/** أول كلمة بتخلّي الخطة «يا كله يا مفيش» (كامل، كله، كل…) زي ما هي مكتوبة، أو '' لو مفيش. */
+export function allOrNothingWord(...texts) {
+  for (const t of texts) {
+    for (const raw of String(t ?? '').split(/[\s،,.؛;:!؟?()«»"'\-]+/)) {
+      const w = raw.replace(/[ً-ْـ]/g, '');
+      const forms = [w, w.replace(/^و/, '')].flatMap((x) => [x, x.replace(/^ال/, '')]);
+      if (raw && forms.some((x) => ALL_WORDS.includes(x))) return raw;
+    }
+  }
+  return '';
+}
+
+/** أولوية بكرة في سطر: «أحفظ صفحة ٤٨٠ (صفحة واحدة)، الساعة ٨:٠٠ ص، في المكتب». ومن غير «إيه» يبقى فاضي. */
+export function decisionText(d = {}) {
+  const what = String(d.nextp ?? '').trim();
+  if (!what) return '';
+  const amt = String(d.npAmt ?? '').trim();
+  const at = fmtRemTime(d.npAt);
+  const where = String(d.npWhere ?? '').trim();
+  return [`${what}${amt ? ` (${amt})` : ''}`, at ? `الساعة ${at}` : '', where ? `في ${where}` : ''].filter(Boolean).join('، ');
+}
+
+/** الدقايق من بداية اليوم المنطقي: الساعة قبل dayStart تبع آخر الليلة، مش أول النهار. */
+function dayMin(m, dayStart) {
+  return m < dayStart * 60 ? m + 1440 : m;
+}
+
+/** ميعاد قرار امبارح بالنسبة للساعة دلوقتي: 'none' مالوش ميعاد، 'before' لسه، 'now' جه (لحد ساعة بعده)، 'after' عدّى. */
+export function decisionPhase(at, hour, minute = 0, dayStart = DAY_START) {
+  const m = mins(at);
+  if (m == null) return 'none';
+  const now = dayMin(hour * 60 + minute, dayStart);
+  const t = dayMin(m, dayStart);
+  if (now < t) return 'before';
+  return now < t + 60 ? 'now' : 'after';
+}
+
+/** فاضل كام دقيقة على ميعاد النوم (بالسالب لو عدّى). نوم ١٢:٣٠ بالليل تبع نفس اليوم مش اليوم اللي بعده. */
+export function bedtimeLeft(bed, hour, minute = 0, dayStart = DAY_START) {
+  const m = mins(bed);
+  if (m == null) return null;
+  return dayMin(m, dayStart) - dayMin(hour * 60 + minute, dayStart);
+}
+
+/** المهمة المتأخرة «قسّمها»: «مذاكرة التلخيص» ← «٢٥ دقيقة: مذاكرة التلخيص». ولو اتقسمت قبل كده البداية مابتتكررش. */
+export const SPLIT_MIN = 25;
+export function splitTaskTitle(t) {
+  const base = String(t ?? '').trim().replace(/^(٢٥|25) دقيقة: /, '');
+  return `${fmtNum(SPLIT_MIN)} دقيقة: ${base}`;
+}
+
 // ---------- الأفكار ----------
 /** المثبتة الأول، وبعدين الأحدث. */
 export function sortIdeas(ideas) {
@@ -2516,7 +2623,15 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   else if (how.length) L.push(`أخد قرار ${how.join('، ')}`);
   if (has(d.post)) L.push(`أجّل: ${clip(d.post)}${has(d.postw) ? `، وليه: ${clip(d.postw)}` : ''}`);
   if (has(d.top)) L.push(`أهم حاجة حصلت: ${clip(d.top, 400)}`);
-  if (has(d.nextp)) L.push(`أولوية بكرة: ${clip(d.nextp, 160)}`);
+  if (has(d.nextp)) L.push(`أولوية بكرة: ${clip(toEn(decisionText(d)), 220)}`);
+  if (d.rescue) L.push('داس «اليوم باظ؟»: اليوم اتقفل على الحد الأدنى والصلاة وميعاد النوم بس');
+  const actP = (goals || []).filter((g) => itemKind(g) === 'project' && itemStatus(g) === 'active');
+  if (actP.length) {
+    L.push(`الحد الأدنى للمشاريع: ${actP.map((p) => {
+      const st = minState(p, { tasks, day: key, dayStart: cfg.dayStart });
+      return `${clip(p.t, 60)} ${st.done ? 'اتعمل' : 'ماتعملش'}${st.missed ? ` (وماتعملش ${st.missed} يوم قبله)` : ''}`;
+    }).join('، ')}`);
+  }
 
   const ms = (metrics || []).filter((m) => d.m && has(d.m[m.id])).map((m) => `${m.n}: ${metricText(m, d.m[m.id])}`);
   if (ms.length) L.push(`مقاييسي: ${ms.join('، ')}`);
