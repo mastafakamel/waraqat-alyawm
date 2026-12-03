@@ -12,7 +12,7 @@ import {
   weekKeys, satWeekKeys, weekNumber, HABITS, HABIT_GROUPS, habitGroupStats,
   dayStatus, dayProgress, starSplit, dayNums, avgOf, baselineFor, compareTo, fmtDiff,
   suggestTimes, lastWith, readDuration, recentValues,
-  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit, sleepFromTime, sleepSlotsKey,
+  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit, sleepFromTime, sleepSlotsKey, sleepTotal,
   firstCatHour, lastCatBefore, timeBaseline, periodFold, timeCatUsage, sortTimeCats, durAr, dayBaselines, dayVerdict,
   hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour, loggedNum, hourSlots, halfSpan,
   CORE_KEYS, coreMissing,
@@ -759,8 +759,8 @@ test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات
     sleep: '23:30', wake: '07:00', sleepq: 'fresh', nap: '20',
     ext: 'مقاومة صدر', exm: '45', exn: '٤×١٢', stress: 'mild', moodTag: 'مركّز', nextp: 'تقفيل الميزة',
   }, { periods: [pBuild], days: pDays, settings: cfg });
-  assert.match(dig, /المطلوب منه كل يوم: نوم 8 ساعة/);
-  assert.match(dig, /الجودة فايق، قيلولة 20 دقيقة/);
+  assert.match(dig, /المطلوب منه كل يوم: نوم 8 ساعة \(أقصى 9\)/);
+  assert.match(dig, /الجودة فايق، قيلولة أو نوم تاني في اليوم 20 دقيقة، المجموع 7:50/);
   assert.match(dig, /تفاصيل التمرين: النوع: مقاومة صدر، 45 دقيقة، أرقام: 4×12/);
   assert.match(dig, /أولوية بكرة: تقفيل الميزة/);
   assert.match(dig, /تحدّي الفترة الحالية/);
@@ -1242,25 +1242,81 @@ test("قاعدة ٣ مشاريع شغّالة: الرابع بيجمّد الأ�
 test('النوم من تاب الوقت بالتاريخ العادي من ١٢ بالليل', () => {
   const S = (...hs) => Object.fromEntries(hs.map((h) => [String(h), { c: 'sleep' }]));
   // نمت ٢ بالليل وصحيت ٩: ساعة ٢ و٣ في صفحة امبارح (اليوم بيبدأ ٤)، والباقي في صفحة النهارده
-  assert.deepEqual(sleepFromTime(S(2, 3), S(4, 5, 6, 7, 8), 4), { sleep: '02:00', wake: '09:00' });
+  assert.deepEqual(sleepFromTime(S(2, 3), S(4, 5, 6, 7, 8), 4), { sleep: '02:00', wake: '09:00', nap: 0 });
   // نمت ١١ بالليل قبل ١٢: النومة كلها لليوم اللي صحيت فيه
-  assert.deepEqual(sleepFromTime(S(23, 0, 1, 2, 3), S(4, 5, 6), 4), { sleep: '23:00', wake: '07:00' });
-  // صحيت نص ساعة للفجر: نفس النومة
+  assert.deepEqual(sleepFromTime(S(23, 0, 1, 2, 3), S(4, 5, 6), 4), { sleep: '23:00', wake: '07:00', nap: 0 });
+  // صحيت نص ساعة للفجر ورجعت نمت: الصحيان هو ٤:٣٠، واللي بعده نوم تاني (٤ ساعات)، والمجموع = كل الأنصاص (٨ ونص)
   const fajr = { ...S(5, 6, 7, 8), 4: { c: 'sleep', b: { c: 'deen' } } };
-  assert.deepEqual(sleepFromTime(S(0, 1, 2, 3), fajr, 4), { sleep: '00:00', wake: '09:00' });
-  // قيلولة الضهر مابتغلبش نومة الليل
-  assert.deepEqual(sleepFromTime(S(1, 2, 3), S(4, 5, 6, 15), 4), { sleep: '01:00', wake: '07:00' });
+  assert.deepEqual(sleepFromTime(S(0, 1, 2, 3), fajr, 4), { sleep: '00:00', wake: '04:30', nap: 240 });
+  // قيلولة الضهر مابتغلبش نومة الليل، وبتروح للقيلولة
+  assert.deepEqual(sleepFromTime(S(1, 2, 3), S(4, 5, 6, 15), 4), { sleep: '01:00', wake: '07:00', nap: 60 });
   // أنصاص الساعات: نمت ١:٣٠ وصحيت ٧:٣٠
   const half = { ...S(2, 3), 1: { c: '', b: { c: 'sleep' } } };
-  assert.deepEqual(sleepFromTime(half, { ...S(4, 5, 6), 7: { c: 'sleep', b: { c: 'work' } } }, 4), { sleep: '01:30', wake: '07:30' });
+  assert.deepEqual(sleepFromTime(half, { ...S(4, 5, 6), 7: { c: 'sleep', b: { c: 'work' } } }, 4), { sleep: '01:30', wake: '07:30', nap: 0 });
   // النوم اللي بدأ ١١ بالليل وكمّل بعد ١٢ تبع بكرة، مش النهارده
   assert.equal(sleepFromTime({}, S(23, 0, 1, 2, 3), 4), null);
   assert.equal(sleepFromTime({}, {}, 4), null);
   // اليوم بيبدأ ٣: ساعة ٢ لسه في صفحة امبارح
-  assert.deepEqual(sleepFromTime(S(2), S(3, 4, 5, 6, 7, 8), 3), { sleep: '02:00', wake: '09:00' });
+  assert.deepEqual(sleepFromTime(S(2), S(3, 4, 5, 6, 7, 8), 3), { sleep: '02:00', wake: '09:00', nap: 0 });
   // تلوين ساعة شغل مابيغيّرش النوم، وتلوين ساعة نوم بيغيّره
   const day = S(4, 5);
   assert.equal(sleepSlotsKey({ ...day, 10: { c: 'work' } }), sleepSlotsKey(day));
   assert.notEqual(sleepSlotsKey({ ...day, 6: { c: 'sleep' } }), sleepSlotsKey(day));
   assert.equal(sleepSlotsKey(''), '');
+});
+
+test('نومة الليل قبل القيلولة، والمجموع = كل أنصاص النوم (أيام حقيقية، اليوم بيبدأ ٥)', () => {
+  const S = (...hs) => Object.fromEntries(hs.map((h) => [String(h), { c: 'sleep' }]));
+  // ١ ديسمبر: نوم ١٢ لـ ٥، الفجر والحفظ ٥ لـ ٦، ورجع نام ٦ لـ ١٢:٣٠ ← الليل ٥ ساعات + نوم تاني ٦ ونص = ١١ ونص (مش ١٢ ونص)
+  const dec1 = sleepFromTime(S(0, 1, 2, 3, 4), { 5: { c: 'deen' }, ...S(6, 7, 8, 9, 10, 11), 12: { c: 'sleep', b: { c: 'rest' } } }, 5);
+  assert.deepEqual(dec1, { sleep: '00:00', wake: '05:00', nap: 390 });
+  assert.equal(sleepTotal(dec1), 690);
+  // ٢ ديسمبر: نوم ٢:٣٠ لـ ٥، وبالليل ٧:٣٠ لـ ١٠:٣٠ ← نومة الليل هي اللي فازت (مش الأطول)، والمجموع ٥ ونص (مش ٣)
+  const prev2 = { 1: { c: 'distract' }, 2: { c: 'distract', b: { c: 'sleep' } }, ...S(3, 4) };
+  const cur2 = { 5: { c: 'deen' }, 19: { c: 'rest', b: { c: 'sleep' } }, ...S(20, 21), 22: { c: 'sleep', b: { c: 'work' } }, 0: { c: 'distract', b: { c: 'sleep' } }, ...S(1, 2, 3, 4) };
+  const dec2 = sleepFromTime(prev2, cur2, 5);
+  assert.deepEqual(dec2, { sleep: '02:30', wake: '05:00', nap: 180 });
+  assert.equal(sleepTotal(dec2), 330);
+  // سهرت للصبح ونمت ٦ لـ ١ الضهر: مفيش نوم بالليل، فأطول نومة هي «نمت/صحيت»
+  assert.deepEqual(sleepFromTime({}, S(6, 7, 8, 9, 10, 11, 12), 5), { sleep: '06:00', wake: '13:00', nap: 0 });
+  // المجموع: القيلولة بأرقام عربي أو فاضية، ومن غير نمت/صحيت مفيش مجموع
+  assert.equal(sleepTotal({ sleep: '23:30', wake: '06:30', nap: '٢٠' }), 440);
+  assert.equal(sleepTotal({ sleep: '23:30', wake: '06:30' }), 420);
+  assert.equal(sleepTotal({ nap: '60' }), null);
+  // الرقم اللي «اليوم» بيقارنه بالمطلوب هو المجموع
+  assert.equal(dayNums({ sleep: '00:00', wake: '05:00', nap: '390' }).sleep, 690);
+});
+
+test('النوم ليه حد أقصى: أكتر من ٩ ساعات في اليوم كله (بالنوم التاني) يبقى خلل', () => {
+  // الإعداد: ٩ لو مش متكتب، ولو اتكتب تحت المطلوب يرجع لحاجة فوقه
+  assert.equal(normalizeSettings().sleepMax, 9);
+  assert.equal(normalizeSettings({ sleepMax: 10 }).sleepMax, 10);
+  assert.equal(normalizeSettings({ sleepTarget: 7.5, sleepMax: 6 }).sleepMax, 9);
+  assert.equal(normalizeSettings({ sleepTarget: 9.5 }).sleepMax, 10.5);
+
+  const st = (d) => dayVerdict(d, { isToday: false }).core.find((r) => r.id === 'sleep');
+  assert.equal(st({ sleep: '23:00', wake: '07:00' }).state, 'ok'); // ٨ ساعات
+  assert.equal(st({ sleep: '22:00', wake: '07:00' }).state, 'ok'); // ٩ بالظبط لسه تمام
+  const s1 = st({ sleep: '22:00', wake: '07:30' }); // ٩ ونص
+  assert.equal(s1.state, 'warn');
+  assert.equal(s1.tag, 'أكتر من الحد ب٣٠ دقيقة');
+  // ١ ديسمبر: الليل ٥ ساعات بس، بس مع النوم التاني المجموع ١١:٣٠ ← فوق الحد
+  const s2 = st({ sleep: '00:00', wake: '05:00', nap: '390' });
+  assert.equal(s2.state, 'warn');
+  assert.equal(s2.tag, 'أكتر من الحد بساعتين ونص');
+  assert.equal(s2.big, 'نمت ١١:٣٠، والحد ٩:٠٠.');
+  assert.match(s2.ref, /منهم ٦:٣٠ نوم تاني، المطلوب من ٧:٣٠ لـ ٩:٠٠/);
+  // أكبر فرق في اليوم بيطلع هو النوم الزيادة لو مفيش حاجة تانية
+  assert.equal(dayVerdict({ sleep: '00:00', wake: '05:00', nap: '390' }, { isToday: false }).big, 'نمت ١١:٣٠، والحد ٩:٠٠.');
+
+  // تحدّي النوم: اليوم بيتحسب بس لو بين المطلوب والحد
+  const days = [
+    { key: '2026-12-01', data: { sleep: '00:00', wake: '05:00', nap: '390' } }, // ١١:٣٠ فوق الحد
+    { key: '2026-12-02', data: { sleep: '23:00', wake: '07:00' } }, // ٨ تمام
+    { key: '2026-12-03', data: { sleep: '01:00', wake: '06:00' } }, // ٥ أقل
+  ];
+  const p = { id: 's', from: '2026-12-01', to: '2026-12-10', goal: { title: 'نوم مظبوط', kind: 'build', source: 'sleep', target: 10 } };
+  const ev = evalPeriodGoal(p, { days, today: '2026-12-03' });
+  assert.equal(ev.cur, 1);
+  assert.equal(ev.streak, 1);
 });

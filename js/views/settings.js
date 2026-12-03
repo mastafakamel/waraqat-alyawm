@@ -227,7 +227,7 @@ export function updatePeriodForm(sh, pf, s) {
   if (pf.gKind === 'build') {
     const opts = [
       ['manual', 'يدوي بدوسة يومية'],
-      ['sleep', `المطلوب من النوم (${fmtNum(s.settings.sleepTarget)} س)`],
+      ['sleep', `النوم في المطلوب (${fmtNum(s.settings.sleepTarget)}–${fmtNum(s.settings.sleepMax)} س)`],
       ['salah', 'الصلوات ٥/٥'],
       ...hs.map((h) => [`habit:${h.k}`, `عادة: ${h.n}`]),
       ...(s.metrics || []).map((m) => [`metric:${m.id}`, `مقياس: ${m.n}`]),
@@ -443,7 +443,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       </div>
       <div class="g2">
         <label class="f"><span class="lbl">المطلوب من النوم (ساعات)</span><input class="fld" data-setcfg="sleepTarget" inputmode="decimal" value="${esc(cfg.sleepTarget)}"></label>
-        <label class="f"><span class="lbl">سقف الشاشة (ساعات)</span><input class="fld" data-setcfg="screenLimit" inputmode="decimal" value="${esc(cfg.screenLimit)}"></label>
+        <label class="f"><span class="lbl">أقصى نوم في اليوم (ساعات)</span><input class="fld" data-setcfg="sleepMax" inputmode="decimal" value="${esc(cfg.sleepMax)}"></label>
       </div>
       <div class="g2">
         <label class="f"><span class="lbl">ميعاد النوم</span><input class="fld" type="time" data-setcfg="sleepBed" value="${esc(cfg.sleepBed)}"></label>
@@ -457,6 +457,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         <label class="f"><span class="lbl">المطلوب من الشغل (ساعات/يوم)</span><input class="fld" data-setcfg="workTarget" inputmode="decimal" value="${esc(cfg.workTarget)}"></label>
         <label class="f"><span class="lbl">المطلوب من التركيز العميق (س)</span><input class="fld" data-setcfg="deepTarget" inputmode="decimal" value="${esc(cfg.deepTarget)}"></label>
       </div>
+      <label class="f"><span class="lbl">سقف الشاشة (ساعات)</span><input class="fld" data-setcfg="screenLimit" inputmode="decimal" value="${esc(cfg.screenLimit)}"></label>
       <label class="f"><span class="lbl">سقف الفلوس للفترة أو الشهر (بالجنيه، وصفر يعني من غير سقف)</span>
         <input class="fld" data-setcfg="budget" inputmode="decimal" value="${esc(cfg.budget || '')}" placeholder="مثلاً ٥٠٠٠">
       </label>
@@ -631,7 +632,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
   const html = [
-    accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)} س، شغل ${fmtNum(cfg.workTarget)} س`, targetsHtml, openSet),
+    accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)}–${fmtNum(cfg.sleepMax)} س، شغل ${fmtNum(cfg.workTarget)} س`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('period', 'الفترة وتحدّيها', curP ? (curEv ? `${curEv.title} (${fmtNum(curEv.pct)}٪)` : periodLabel(curP)) : 'مفيش فترة حالية', periodHtml, openSet),
     accSection('areas', 'مجالات الحياة (الفلتر والخريطة)', `${fmtNum(areasList.length)} مجالات قابلة للتخصيص`, areasHtml, openSet),

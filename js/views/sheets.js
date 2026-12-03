@@ -3,7 +3,7 @@
 import {
   SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
-  fmtNum, sleepMinutes, fmtHM, fmt12, expTotal, fmtHours, addDays,
+  fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has,
 } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
@@ -39,19 +39,21 @@ const head = (title) => `<h2>${title}</h2>`;
 const done = '<button class="b-pri" type="button" data-close>تمام</button>';
 
 // ---------- الشاشات ----------
-/** النوم: زي امبارح + chips نمت/صحيت (من الإعدادات) + جودة النوم + القيلولة. */
+/**
+ * النوم: chips نمت/صحيت (من الإعدادات) + جودة النوم + القيلولة.
+ * مفيش «زي امبارح» هنا: النوم بيختلف كل يوم، والنسخ كان بيدخّل نوم محصلش في «الوقت» وفي تقرير الذكاء الاصطناعي.
+ */
 function sleepBody(s, ui) {
   const cfg = s.settings;
-  const y = lastWith(ui.hist, s.cur, ['sleep', 'wake']);
-  const same = y ? `<button class="ch wide" type="button" data-act="likey" data-keys="sleep,wake" data-vals="${y.sleep},${y.wake}">
-      <span>زي امبارح: <b>${fmt12(y.sleep)} ← ${fmt12(y.wake)}</b></span><small>دوسة تملا الاتنين</small></button>` : '';
-  return `${same}
-    ${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:30')}
+  // النوم التاني اللي جاي من «الوقت» (بعد الفجر مثلاً) ممكن يبقى أي رقم، فبيظهر chip بقيمته عشان يبان متختار
+  const nap = String(s.day.nap ?? '');
+  const naps = +nap > 0 && !NAP_OPTS.some(([v]) => v === nap) ? [...NAP_OPTS, [nap, `${fmtHM(+nap)} من الوقت`]] : NAP_OPTS;
+  return `${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:30')}
     ${timeChips('wake', 'صحيت', ui, s, cfg.sleepWake || '06:30')}
     <p class="note" data-out="sleepdur"></p>
     <div><span class="lbl">صحيت إزاي؟ (جودة النوم)</span>${seg('sleepq', SLEEP_QUAL, 3)}</div>
-    <div><span class="lbl">قيلولة (اختياري)</span>
-      <div class="chs">${NAP_OPTS.map(([v, l]) => chip('nap', v, l)).join('')}</div>
+    <div><span class="lbl">قيلولة أو نوم تاني في اليوم (اختياري)</span>
+      <div class="chs">${naps.map(([v, l]) => chip('nap', v, l)).join('')}</div>
     </div>`;
 }
 
@@ -383,10 +385,17 @@ export function updateOutputs(root, s, ui) {
   const dur = root.querySelector('[data-out="sleepdur"]');
   if (dur) {
     const m = sleepMinutes(s.day.sleep, s.day.wake);
-    const goal = cfg.sleepTarget || 7.5;
+    const all = sleepTotal(s.day);
+    const goal = `المطلوب من ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)} س`;
+    // المجموع (الليل + النوم التاني) هو اللي بيتقارن بالحد، زي «اليوم» بالظبط
+    const over = m == null ? 0 : all - Math.round(cfg.sleepMax * 60);
+    dur.classList.toggle('err', over > 0);
     dur.innerHTML = m == null
-      ? `اكتب الوقتين والمدة هتتحسب لوحدها (المطلوب ${fmtNum(goal)} س).`
-      : `مدة النوم: <b>${fmtHM(m)}</b> (المطلوب ${fmtNum(goal)} س${+s.day.nap > 0 ? ` + قيلولة ${fmtNum(+s.day.nap)}د` : ''})`;
+      ? `اكتب الوقتين والمدة هتتحسب لوحدها (${goal}).`
+      : (all > m
+        ? `نوم الليل <b>${fmtHM(m)}</b> + نوم تاني في اليوم <b>${fmtHM(all - m)}</b> = <b>${fmtHM(all)}</b> (${goal})`
+        : `مدة النوم: <b>${fmtHM(m)}</b> (${goal})`)
+        + (over > 0 ? `. ده أكتر من الحد ب${durAr(over)}.` : '');
   }
   const caf = root.querySelector('[data-out="cafval"]');
   if (caf) caf.textContent = +s.day.caf ? fmtNum(+s.day.caf) : '—';

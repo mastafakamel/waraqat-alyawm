@@ -38,6 +38,8 @@ import {
 } from './views/settings.js';
 import { requestReport, aiError, AI_FIELD } from './ai.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
+import { renderReview, reviewHeader, reviewEntry, syncReview } from './views/review.js';
+import { weekStart, patchReview, cycleRule, patchRuleTick } from './week.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest,
@@ -63,6 +65,7 @@ const ui = {
   closeOpen: false,
   month: null, monthStatus: {},
   tbrush: 'work', topen: null, hf: null,
+  rvSat: null, rvCell: null, // مراجعة الأسبوع: السبت المفتوح (null = الأسبوع ده)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»
 };
 
 // كاش لكل الأيام عشان حساب الأهداف والمشروع الشغّال يشتغل فوراً
@@ -89,6 +92,43 @@ function tcatUse() {
   }
   return use;
 }
+/** بيانات يوم من الكاش (أو اليوم المفتوح نفسه). */
+function dayDataNow(key) {
+  if (key === state.cur) return state.day;
+  return daysCache.find((x) => x.key === key)?.data || {};
+}
+/** يكتب مفتاح في أي يوم: الكاش بيتحدّث على طول عشان الصفحة تبان صح، والحفظ نفسه بـ setKOn. */
+function writeDayKey(key, k, v) {
+  if (key === state.cur) return setK(k, v);
+  let d = daysCache.find((x) => x.key === key);
+  if (!d) { d = { key, data: {} }; daysCache.push(d); }
+  const data = { ...d.data };
+  if (v === '' || v == null) delete data[k];
+  else data[k] = v;
+  d.data = data;
+  render();
+  return setKOn(key, k, v);
+}
+// «كان المفروض» والـ ٣ حاجات: بتتحفظ بعد ٤٠٠ms من آخر حرف، أو أول ما تسيب الخانة
+const rvQueue = new Map(); // el → timer
+function saveReviewField(el) {
+  clearTimeout(rvQueue.get(el));
+  rvQueue.delete(el);
+  const sat = el.dataset.sat;
+  if (!sat) return;
+  const patch = el.dataset.rvn ? { sec: el.dataset.rvn, value: el.value } : { rule: +el.dataset.rvr, value: el.value };
+  writeDayKey(sat, 'rvw', patchReview(dayDataNow(sat).rvw, patch));
+}
+function queueReview(el) {
+  // السبت بيتحدد أول ما تبدأ تكتب، عشان لو غيّرت الأسبوع قبل الحفظ الكلام مايروحش للأسبوع التاني
+  if (!el.dataset.sat) el.dataset.sat = ui.rvSat || weekStart(state.today);
+  clearTimeout(rvQueue.get(el));
+  rvQueue.set(el, setTimeout(() => saveReviewField(el), 400));
+}
+function flushReview() {
+  for (const el of [...rvQueue.keys()]) saveReviewField(el);
+}
+
 function allDaysSync() {
   const out = daysCache.filter((d) => d.key !== state.cur);
   out.push({ key: state.cur, data: state.day });
@@ -172,11 +212,22 @@ function restoreScroll(view, keep) {
 
 function render() {
   const ctx = winCtx();
-  setHtml($('#top'), state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx));
+  const onReview = state.tab === 'tasks' && ui.planView === 'review';
+  const rvSat = ui.rvSat || weekStart(state.today);
+  setHtml($('#top'), onReview ? reviewHeader(rvSat) : state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx));
   updateStatus($('#top'), state);
   const view = $('#view');
   view.dataset.tab = state.tab; // الـ CSS بيشيل صناديق «اليوم» من غير ما يلمس باقي التبويبات
-  if (state.tab === 'tasks') {
+  if (onReview) {
+    const days = allDaysSync();
+    setHtml(view, renderReview(state, {
+      sat: rvSat, cur: weekStart(state.today), today: state.today, days, loaded: daysLoaded, cell: ui.rvCell,
+      goals: state.goals, tasks: state.tasks, metrics: state.metrics,
+    }));
+    syncReview(view, days, rvSat);
+    shown = 'review';
+  } else if (state.tab === 'tasks') {
+    ctx.rvEntry = daysLoaded ? reviewEntry(allDaysSync(), state.today) : null;
     setHtml(view, renderPlan(state, ui, ctx.sys, ctx.review, ctx));
     shown = 'plan';
   } else if (TABS[state.tab]) {
@@ -289,16 +340,17 @@ const updateView = () => {
 function mergeAutoSleep(hrsObj, targetHours) {
   const next = { ...(hrsObj || {}) };
   // شيل أي خانات نوم قديمة كانت auto عشان لو عدّل الوقت تتحدث نضيف
+  const wasAuto = new Set();
   for (const [h, slot] of Object.entries(next)) {
     if (slot?.c === 'sleep' && slot?.auto) {
-      if (slot.t) next[h] = { c: '', t: slot.t };
-      else delete next[h];
+      if (slot.t) { next[h] = { c: '', t: slot.t }; wasAuto.add(h); } else delete next[h];
     }
   }
   for (const h of targetHours) {
     const k = String(h);
     const cur = next[k];
-    if (!cur || (!cur.c && !hourHalves(cur))) { // الساعة المقسومة إنت اللي قسمتها، فمابنلمسهاش
+    // مابنلمسش: الساعة المقسومة (إنت اللي قسمتها)، ولا الساعة اللي كاتب فيها ملاحظة وهي مش نوم (يعني كنت صاحي فيها)
+    if (!cur || (!cur.c && !hourHalves(cur) && (!cur.t || wasAuto.has(k)))) {
       next[k] = cur?.t ? { c: 'sleep', t: cur.t, auto: 1 } : { c: 'sleep', auto: 1 };
     }
   }
@@ -330,7 +382,7 @@ async function fillSleepHours() {
   const nextCur = { ...beforeCur };
   for (const h of todayHrs) {
     const old = nextCur[String(h)];
-    if (hourHalves(old)) continue; // الساعة المقسومة فيها تفاصيل إنت كاتبها، فمابتتغطاش بالنوم
+    if (hourHalves(old) || (old?.t && old.c !== 'sleep')) continue; // الساعة المقسومة، أو اللي كاتب فيها ملاحظة وهي مش نوم: إنت كنت صاحي، فمابتتغطاش بالنوم
     nextCur[String(h)] = old?.t ? { c: 'sleep', t: old.t, auto: 1 } : { c: 'sleep', auto: 1 };
   }
   // الساعات دي جاية من «نمت/صحيت»، فمابترجعش تغيّرهم (١١:٤٠ ماتتقلبش ١٢:٠٠)
@@ -343,7 +395,7 @@ async function fillSleepHours() {
     const nextPrev = { ...beforePrev };
     for (const h of prevHrs) {
       const old = nextPrev[String(h)];
-      if (hourHalves(old)) continue;
+      if (hourHalves(old) || (old?.t && old.c !== 'sleep')) continue;
       nextPrev[String(h)] = old?.t ? { c: 'sleep', t: old.t, auto: 1 } : { c: 'sleep', auto: 1 };
     }
     await setKOn(prevKey, 'hrs', Object.keys(nextPrev).length ? nextPrev : '');
@@ -1191,18 +1243,30 @@ async function syncSleepFromTime(pageKey, beforeHrs, afterHrs) {
     [nextKey, sleepFromTime(beforeHrs, nextDoc.hrs, ds), sleepFromTime(afterHrs, nextDoc.hrs, ds)],
   ];
   let other = false;
+  const napOf = (x) => (x?.nap > 0 ? String(x.nap) : '');
   for (const [key, was, now] of checks) {
-    if (was?.sleep === now?.sleep && was?.wake === now?.wake) continue;
+    const sameTimes = was?.sleep === now?.sleep && was?.wake === now?.wake;
+    const sameNap = napOf(was) === napOf(now);
+    if (sameTimes && sameNap) continue;
     const doc = await getDayData(key);
+    const vals = {};
     // النوم اتمسح من الوقت: بيتمسح من اليوم بس لو كان جاي من الوقت، مش لو إنت كاتبه بإيدك
-    if (!now && !(doc.sleep === was.sleep && doc.wake === was.wake)) continue;
-    const vals = { sleep: now?.sleep || '', wake: now?.wake || '' };
-    if ((doc.sleep || '') === vals.sleep && (doc.wake || '') === vals.wake) continue;
+    const writeTimes = !sameTimes && (now || (doc.sleep === was.sleep && doc.wake === was.wake));
+    // والقيلولة نفس الكلام: بتتمسح بس لو كانت جاية من الوقت، مش ٢٠د إنت مختارها
+    const writeNap = !sameNap && (napOf(now) || String(doc.nap ?? '') === napOf(was));
+    // القيلولة محسوبة جنب نومة الليل اللي في الوقت، فلما تتكتب، نمت/صحيت بيتكتبوا معاها
+    // (الأيام القديمة كان فيها ١٢ ← ١٢:٣٠ بالطريقة القديمة، فالمجموع كان هيتحسب مرتين)
+    if (writeTimes || (writeNap && now)) {
+      vals.sleep = now?.sleep || '';
+      vals.wake = now?.wake || '';
+    }
+    if (writeNap) vals.nap = napOf(now);
+    for (const k of Object.keys(vals)) if (String(doc[k] ?? '') === vals[k]) delete vals[k];
+    if (!Object.keys(vals).length) continue;
     if (key === state.cur) {
       setMany(vals);
     } else {
-      await setKOn(key, 'sleep', vals.sleep);
-      await setKOn(key, 'wake', vals.wake);
+      for (const [k, v] of Object.entries(vals)) await setKOn(key, k, v);
       other = true;
     }
   }
@@ -1804,7 +1868,14 @@ function toggleGoalStep(gid, sid) {
   const g = findGoal(gid);
   if (!g || !Array.isArray(g.steps)) return;
   haptic('tap');
-  patchItem('goals', gid, { steps: g.steps.map((s) => (String(s.id) === String(sid) ? { ...s, done: !s.done } : s)) });
+  // doneOn: يوم ما الخطوة خلصت، عشان «مراجعة الأسبوع» تعرف اتعمل كام في الأسبوع. ولو اترجعت بيتشال
+  patchItem('goals', gid, {
+    steps: g.steps.map((s) => {
+      if (String(s.id) !== String(sid)) return s;
+      const { doneOn, ...rest } = s;
+      return s.done ? { ...rest, done: false } : { ...rest, done: true, doneOn: state.today };
+    }),
+  });
 }
 function deleteGoalStep(gid, sid) {
   const g = findGoal(gid);
@@ -2043,17 +2114,6 @@ document.addEventListener('click', async (e) => {
     case 'guide': return startGuide(b.dataset.q);
     case 'gnext': return nextStep();
     case 'sheet': return openNamed(b.dataset.sheet);
-    case 'likey': {
-      const keys = b.dataset.keys.split(',');
-      const vals = b.dataset.vals.split(',');
-      const before = Object.fromEntries(keys.map((k) => [k, state.day[k] ?? '']));
-      setMany(Object.fromEntries(keys.map((k, i) => [k, vals[i]])));
-      if (keys.includes('sleep') || keys.includes('wake')) autoFillSleepIfOn();
-      if (keys.some((k) => before[k] && before[k] !== state.day[k])) {
-        toast('اتملت زي امبارح', 'رجّع', () => setMany(before));
-      }
-      return undefined;
-    }
     case 'workmore':
       ui.workRows = (ui.workRows || 1) + 1;
       return 'guide' in b.dataset ? showStep() : openNamed('work', { keepRows: true });
@@ -2103,7 +2163,37 @@ document.addEventListener('click', async (e) => {
     case 'idel': return deleteItem('ideas', id);
     case 'igoal': return ideaToGoal(id);
     // نظام الفلتر والربط الموحّد (دلوقتي · المجمّد · المجالات + حراس القواعد + المراجعة)
-    case 'planview': ui.planView = b.dataset.v; return render();
+    case 'planview':
+      ui.planView = b.dataset.v;
+      if (b.dataset.v === 'review') { ui.rvSat = null; ui.rvCell = null; }
+      render();
+      if (b.dataset.to) document.getElementById(b.dataset.to)?.scrollIntoView({ block: 'center' });
+      else if (b.dataset.v === 'review' || b.closest('.rv-top')) window.scrollTo(0, 0);
+      return undefined;
+    case 'rvweek': {
+      flushReview();
+      const cur = weekStart(state.today);
+      const next = addDays(ui.rvSat || cur, +b.dataset.d || 0);
+      ui.rvSat = next >= cur ? null : next;
+      ui.rvCell = null;
+      render();
+      return window.scrollTo(0, 0);
+    }
+    case 'rvcell': {
+      const t = e.target.closest('[data-i]');
+      if (!t) return undefined;
+      const same = ui.rvCell?.k === t.dataset.k && ui.rvCell?.i === +t.dataset.i;
+      ui.rvCell = same ? null : { k: t.dataset.k, i: +t.dataset.i };
+      return render();
+    }
+    case 'rvtick': {
+      const key = b.dataset.k;
+      const i = +b.dataset.i;
+      const rvt = dayDataNow(key).rvt;
+      const next = cycleRule(rvt?.[i]);
+      haptic(next === 2 ? 'done' : 'tap');
+      return writeDayKey(key, 'rvt', patchRuleTick(rvt, i, next));
+    }
     case 'planfrozen': state.tab = 'tasks'; ui.planView = 'frozen'; render(); return window.scrollTo(0, 0);
     case 'gplan': state.tab = 'tasks'; ui.planView = 'now'; render(); return window.scrollTo(0, 0);
     case 'gtasks': state.tab = 'tasks'; ui.planView = 'now'; render(); return window.scrollTo(0, 0);
@@ -2530,6 +2620,7 @@ document.addEventListener('focusin', (e) => {
   }
 });
 document.addEventListener('focusout', (e) => {
+  if (e.target.dataset?.rvn || e.target.dataset?.rvr != null) flushReview();
   const c = typingClass(e.target);
   if (c) document.documentElement.classList.remove(c);
   if (e.target.dataset?.hrem || e.target.dataset?.ncfg) {
@@ -2537,6 +2628,11 @@ document.addEventListener('focusout', (e) => {
       const sh = sheetEl();
       if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx(), allDaysSync());
     }, 0);
+  }
+  // أقصى نوم بيتصلّح لوحده لو اتكتب تحت المطلوب، فخانته تعرض اللي اتحفظ فعلاً بعد ما تسيبها
+  if (e.target.dataset?.setcfg === 'sleepMax' || e.target.dataset?.setcfg === 'sleepTarget') {
+    const box = document.querySelector('[data-setcfg="sleepMax"]');
+    if (box && readNumber(box.value) !== state.settings.sleepMax) box.value = String(state.settings.sleepMax);
   }
 });
 
@@ -2587,6 +2683,7 @@ document.addEventListener('input', (e) => {
     if (role === 'pgsteps') { ui.pf.gStepsText = el.value; return undefined; }
   }
 
+  if (el.dataset.rvn || el.dataset.rvr != null) return queueReview(el);
   if (role === 'expin') return updateParse();
   if (ui.mf && (role === 'mname' || role === 'munit' || role === 'marea')) {
     ui.mf[{ mname: 'n', munit: 'u', marea: 'a' }[role]] = el.value;

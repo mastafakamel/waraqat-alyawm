@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '0fca74a43f';
+const VERSION = '3d63e7a153';
 const FILES = [
   './',
   'index.html',
@@ -33,11 +33,13 @@ const FILES = [
   'js/views/metrics.js',
   'js/views/money.js',
   'js/views/month.js',
+  'js/views/review.js',
   'js/views/settings.js',
   'js/views/sheets.js',
   'js/views/tasks.js',
   'js/views/time.js',
   'js/views/today.js',
+  'js/week.js',
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
   'icons/icon-192.png',

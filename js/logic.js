@@ -117,6 +117,8 @@ export const DEFAULT_NOTIFY = {
 export const DEFAULT_SETTINGS = {
   dayStart: 4,
   sleepTarget: 7.5,
+  // أقصى نوم في اليوم كله (الليل + النوم التاني). أكتر منه يبقى فيه خلل، زي القليل بالظبط
+  sleepMax: 9,
   sleepBed: '23:30',
   sleepWake: '06:30',
   autoFillSleep: true,
@@ -174,9 +176,12 @@ export function normalizeSettings(raw) {
     haptic: rn.haptic !== undefined ? !!rn.haptic : DEFAULT_NOTIFY.haptic,
     tz: typeof rn.tz === 'string' && rn.tz.trim() ? rn.tz.trim() : DEFAULT_NOTIFY.tz,
   };
+  const sleepTarget = +s.sleepTarget > 0 ? +s.sleepTarget : DEFAULT_SETTINGS.sleepTarget;
   return {
     dayStart,
-    sleepTarget: +s.sleepTarget > 0 ? +s.sleepTarget : DEFAULT_SETTINGS.sleepTarget,
+    sleepTarget,
+    // الحد لازم يبقى فوق المطلوب، وإلا يرجع ٩ (أو ساعة فوق المطلوب لو المطلوب نفسه ٩ أو أكتر)
+    sleepMax: +s.sleepMax > sleepTarget ? +s.sleepMax : Math.max(DEFAULT_SETTINGS.sleepMax, sleepTarget + 1),
     sleepBed: typeof s.sleepBed === 'string' && HHMM_RE.test(s.sleepBed) ? s.sleepBed : DEFAULT_SETTINGS.sleepBed,
     sleepWake: typeof s.sleepWake === 'string' && HHMM_RE.test(s.sleepWake) ? s.sleepWake : DEFAULT_SETTINGS.sleepWake,
     autoFillSleep: s.autoFillSleep !== undefined ? !!s.autoFillSleep : DEFAULT_SETTINGS.autoFillSleep,
@@ -930,21 +935,28 @@ export function dayVerdict(day = {}, opt = {}) {
   const awake = tb.total - (tb.by.sleep || 0);
   const empty = (show = '—') => (isToday ? { show, state: 'wait', tag: 'لسه' } : { show, state: 'none', tag: 'مش متسجل' });
 
-  // ١. النوم: الهدف من الإعدادات
+  // ١. النوم: لازم يبقى بين المطلوب والحد الأقصى (الاتنين من الإعدادات)، والمجموع هو اللي بيتقاس
   const sleepMin = nums.sleep ?? (tb.by.sleep ? tb.by.sleep * 60 : null);
   const sGoal = Math.round(cfg.sleepTarget * 60);
+  const sMax = Math.round(cfg.sleepMax * 60);
   let sleep;
   if (sleepMin == null) sleep = isToday ? { show: '—', state: 'none', tag: 'سجّل' } : empty();
-  else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت المطلوب' };
+  else if (sleepMin > sMax) {
+    sleep = {
+      state: 'warn', tag: `أكتر من الحد ب${durAr(sleepMin - sMax)}`,
+      dev: (sleepMin - sMax) / sMax, big: `نمت ${fmtHM(Math.round(sleepMin))}، والحد ${fmtHM(sMax)}.`,
+    };
+  } else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت المطلوب' };
   else {
     sleep = {
       state: 'warn', tag: `أقل من المطلوب ب${durAr(sGoal - sleepMin)}`,
       dev: (sGoal - sleepMin) / sGoal, big: `نمت ${fmtHM(Math.round(sleepMin))}، والمطلوب ${fmtHM(sGoal)}.`,
     };
   }
+  const napMin = nums.sleep != null ? nums.sleep - sleepMinutes(d.sleep, d.wake) : 0;
   sleep = {
     id: 'sleep', name: 'النوم', show: sleepMin != null ? fmtHM(Math.round(sleepMin)) : '—',
-    ref: [`المطلوب ${fmtHM(sGoal)}`, base.sleep != null ? `عادتك ${fmtHM(Math.round(base.sleep))}` : ''].filter(Boolean).join('، '),
+    ref: [napMin > 0 ? `منهم ${fmtHM(napMin)} نوم تاني` : '', `المطلوب من ${fmtHM(sGoal)} لـ ${fmtHM(sMax)}`, base.sleep != null ? `عادتك ${fmtHM(Math.round(base.sleep))}` : ''].filter(Boolean).join('، '),
     ...sleep,
   };
 
@@ -1145,9 +1157,11 @@ export function sleepSlotsKey(hrs) {
  * نوم يوم بالتاريخ العادي (بيبدأ ١٢ بالليل) من ساعات تاب الوقت. صفحة الوقت نفسها بتفضل بادئة من dayStart،
  * فساعات ١٢ بالليل لحد dayStart بتبقى في صفحة امبارح: prevHrs صفحة امبارح، و curHrs صفحة اليوم ده.
  * - النومة اللي صحيت منها في اليوم ده بتتحسب له كلها، حتى لو نمت قبل ١٢ (١١ بالليل لـ ٧ = ٨ ساعات).
- * - صحيان ساعة أو أقل في النص (للفجر مثلاً) مابيقسمش النومة.
- * - لو فيه أكتر من نومة (زي القيلولة) بتاخد الأطول.
- * بترجع { sleep: 'HH:MM', wake: 'HH:MM' }، أو null لو مفيش نوم صحيت منه في اليوم ده.
+ * - نومة الليل هي اللي بتبقى «نمت/صحيت»: النومة اللي كانت شغالة قبل dayStart (الأطول لو أكتر من واحدة).
+ *   لو مفيش نوم بالليل خالص (سهرت للصبح)، بتاخد أطول نومة في اليوم.
+ * - أي نوم تاني في اليوم (بعد الفجر، أو العصر، أو بدري بالليل) بيروح للقيلولة كله، حتى لو الصحيان في النص نص ساعة،
+ *   فالمجموع (المدة + القيلولة) = كل أنصاص النوم بالظبط، والرجوع للنوم بعد الفجر بيبان لوحده.
+ * بترجع { sleep: 'HH:MM', wake: 'HH:MM', nap: دقايق }، أو null لو مفيش نوم صحيت منه في اليوم ده.
  */
 export function sleepFromTime(prevHrs, curHrs, dayStart = DAY_START) {
   const ds = [3, 4, 5].includes(+dayStart) ? +dayStart : DAY_START;
@@ -1163,25 +1177,35 @@ export function sleepFromTime(prevHrs, curHrs, dayStart = DAY_START) {
     if (!on[i]) { i += 1; continue; }
     let j = i;
     while (j < on.length && on[j]) j += 1;
-    const last = blocks[blocks.length - 1];
-    if (last && i - last.b <= 2) last.b = j; // صحيت نصين (ساعة) أو أقل: نفس النومة
-    else blocks.push({ a: i, b: j });
+    blocks.push({ a: i, b: j });
     i = j;
   }
   const inDay = blocks.filter((x) => t0 + x.b * 30 > 0 && t0 + x.b * 30 <= 1440);
   if (!inDay.length) return null;
-  const best = inDay.reduce((m, x) => (x.b - x.a > m.b - m.a ? x : m));
+  const longest = (xs) => xs.reduce((m, x) => (x.b - x.a > m.b - m.a ? x : m));
+  // نومة الليل: بدأت قبل dayStart بتاع اليوم ده (ولو بدأت امبارح بالليل)
+  const night = inDay.filter((x) => t0 + x.a * 30 < ds * 60);
+  const best = longest(night.length ? night : inDay);
+  const nap = inDay.filter((x) => x !== best).reduce((s, x) => s + (x.b - x.a) * 30, 0);
   const hm = (m) => {
     const n = ((m % 1440) + 1440) % 1440;
     return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   };
-  return { sleep: hm(t0 + best.a * 30), wake: hm(t0 + best.b * 30) };
+  return { sleep: hm(t0 + best.a * 30), wake: hm(t0 + best.b * 30), nap };
+}
+
+/** النوم كله في اليوم بالدقايق: نمت ← صحيت + القيلولة. null لو «نمت/صحيت» مش متسجلين. */
+export function sleepTotal(d = {}) {
+  const m = sleepMinutes(d.sleep, d.wake);
+  if (m == null) return null;
+  const nap = +toEn(d.nap ?? '');
+  return m + (Number.isFinite(nap) && nap > 0 ? nap : 0);
 }
 
 /** الأرقام الأربعة بتاعة الملخص بالدقايق والساعات والجنيه، و null للي ماتسجلش (مش صفر). */
 export function dayNums(d = {}) {
   return {
-    sleep: sleepMinutes(d.sleep, d.wake),
+    sleep: sleepTotal(d),
     screen: has(d.screen) ? screenMin(d.screen) : null,
     work: [1, 2, 3, 4].some((i) => has(d[`w${i}h`]) || d[`w${i}h`] === '0') ? workTotal(d) : null,
     spend: has(d.exp) ? expTotal(d) : null,
@@ -1420,10 +1444,11 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
       for (let i = 0; i < tp.daysTotal; i += 1) if (pass(addDays(period.from, i))) cur += 1;
       streak = calcStreak(pass);
     } else if (src === 'sleep') {
-      sourceLabel = `تلقائي: نوم ≥ ${fmtNum(cfg.sleepTarget)} س`;
+      sourceLabel = `تلقائي: نوم من ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)} س`;
+      // اليوم بيتحسب بس لو النوم بين المطلوب والحد: النوم الكتير مش نجاح
       const pass = (_k, d) => {
-        const sm = sleepMinutes(d.sleep, d.wake);
-        return sm != null && sm >= cfg.sleepTarget * 60;
+        const sm = sleepTotal(d);
+        return sm != null && sm >= cfg.sleepTarget * 60 && sm <= cfg.sleepMax * 60;
       };
       cur = inRange.filter(({ key, data }) => pass(key, data)).length;
       streak = calcStreak(pass);
@@ -1770,7 +1795,9 @@ const numOf = (v) => {
 };
 const weekday = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' });
 const AI_KEYS = ['ai', 'aiw'];
-const logged = (d) => Object.keys(d || {}).some((k) => !AI_KEYS.includes(k));
+// مفاتيح «مراجعة الأسبوع» (week.js) مش تسجيل لليوم نفسه: السبت اللي فيه ملاحظات المراجعة بس يفضل فاضي
+const NOT_LOG_KEYS = [...AI_KEYS, 'rvw', 'rvt'];
+const logged = (d) => Object.keys(d || {}).some((k) => !NOT_LOG_KEYS.includes(k));
 const screenMin = (v) => mins(v) ?? (numOf(v) != null ? numOf(v) * 60 : null);
 
 export const HABIT_NUMS = [
@@ -2369,7 +2396,7 @@ export function dayLine(key, d = {}, settings) {
   const cfg = normalizeSettings(settings);
   const hs = activeHabits(cfg);
   const p = [];
-  const sm = sleepMinutes(d.sleep, d.wake);
+  const sm = sleepTotal(d);
   if (sm != null) p.push(`نوم ${hmEn(sm)}`);
   if (has(d.screen)) p.push(`شاشة ${toEn(d.screen)}`);
   if (has(d.mood)) p.push(`مزاج ${d.mood}/5`);
@@ -2398,7 +2425,7 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   const L = [`اليوم: ${weekday(key)} ${key}`];
 
   // أهداف المستخدم الشخصية عشان التحليل يقارن بيها
-  const targets = [`نوم ${cfg.sleepTarget} ساعة`, `شغل ${cfg.workTarget} ساعة`, `تركيز ${cfg.deepTarget} ساعة`, `سقف الشاشة ${cfg.screenLimit} ساعة`];
+  const targets = [`نوم ${cfg.sleepTarget} ساعة (أقصى ${cfg.sleepMax})`, `شغل ${cfg.workTarget} ساعة`, `تركيز ${cfg.deepTarget} ساعة`, `سقف الشاشة ${cfg.screenLimit} ساعة`];
   if (cfg.budget > 0) targets.push(`ميزانية ${cfg.budget} جنيه`);
   L.push(`المطلوب منه كل يوم: ${targets.join('، ')}`);
 
@@ -2409,7 +2436,10 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   if (sm != null) sleep.push(`المدة ${hmEn(sm)}`);
   const sq = SLEEP_QUAL.find(([k]) => k === d.sleepq)?.[1];
   if (sq) sleep.push(`الجودة ${sq}`);
-  if (has(d.nap) && +toEn(d.nap) > 0) sleep.push(`قيلولة ${toEn(d.nap)} دقيقة`);
+  if (has(d.nap) && +toEn(d.nap) > 0) {
+    sleep.push(`قيلولة أو نوم تاني في اليوم ${toEn(d.nap)} دقيقة`);
+    if (sm != null) sleep.push(`المجموع ${hmEn(sleepTotal(d))}`);
+  }
   if (sleep.length) L.push(`النوم: ${sleep.join('، ')}`);
 
   const phone = [];
@@ -2553,14 +2583,14 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
   const on = week.filter(([, d]) => logged(d));
   const avg = (xs) => (xs.length ? r1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
   const L = [`الأسبوع: من ${from} لـ ${endKey}، اتسجل فيه ${on.length} من 7 أيام`];
-  L.push(`المطلوب منه كل يوم: نوم ${cfg.sleepTarget} ساعة، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `، ميزانية ${cfg.budget} جنيه` : ''}`);
+  L.push(`المطلوب منه كل يوم: نوم ${cfg.sleepTarget} ساعة (أقصى ${cfg.sleepMax})، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `، ميزانية ${cfg.budget} جنيه` : ''}`);
   L.push('كل يوم:');
   for (const [k, d] of week) L.push(`- ${dayLine(k, d, cfg)}`);
 
   const ds = on.map(([, d]) => d);
   const pick = (f) => ds.map(f).filter((v) => v != null);
   const av = [];
-  const sl = avg(pick((d) => sleepMinutes(d.sleep, d.wake)));
+  const sl = avg(pick((d) => sleepTotal(d)));
   if (sl != null) av.push(`نوم ${hmEn(sl)}`);
   const sc = avg(pick((d) => screenMin(d.screen)));
   if (sc != null) av.push(`شاشة ${hmEn(sc)}`);

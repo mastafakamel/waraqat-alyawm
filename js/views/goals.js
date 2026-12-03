@@ -675,7 +675,9 @@ export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
   }
   if (view === 'frozen') return `${head}${ban}${renderFrozenView(s, ui, sys, rev)}`;
   if (view === 'areas') return `${head}${ban}${renderAreasMap(sys)}`;
-  return `${head}${ban}${renderNowView(s, sys, ctx)}`;
+  // «مراجعة الأسبوع» (views/review.js): فوق لو النهارده الجمعة أو فاضل حاجات تتعلّم عليها، وإلا في الآخر
+  const rv = ctx.rvEntry;
+  return `${head}${ban}${rv?.top ? rv.html : ''}${renderNowView(s, sys, ctx)}${rv && !rv.top ? rv.html : ''}`;
 }
 
 // ---------- شاشة الفلتر السريع (٣ أسئلة بس: المجال؟ · النوع؟ · الحالة؟) ----------
