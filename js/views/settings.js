@@ -3,7 +3,7 @@
 import {
   STAR_ITEMS, CORE_KEYS, PERIOD_GOAL_KINDS, TIME_CAT_COLORS, periodsFor, activeHabits, activeLifeAreas, isBacklogGoal,
   periodOf, periodDay, periodLabel, evalPeriodGoal, groupMetrics, metricDesc,
-  fmtNum, fmt12, fmtDays,
+  fmtNum, fmt12, fmtDays, settingsConflicts,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 
@@ -330,8 +330,10 @@ export function pillarFormSheet(grf) {
 }
 
 // ---------- فورم مجال وقت جديد / تعديل ----------
-export function timeCatFormSheet(tcf) {
+export function timeCatFormSheet(tcf, cats = []) {
   const editing = !!tcf.origId;
+  // الدمج للمجالات اللي إنت عاملها بس: الأساسية (نوم، شغل، تشتيت…) الأحكام مبنية عليها
+  const others = editing && tcf.custom ? cats.filter((c) => c.id !== tcf.origId && c.on !== false) : [];
   return {
     label: editing ? 'تعديل مجال وقت' : 'مجال وقت جديد',
     head: `<h2>${editing ? 'تعديل مجال وقت' : 'مجال وقت جديد'}</h2>`,
@@ -343,7 +345,12 @@ export function timeCatFormSheet(tcf) {
       </div>
       <div><span class="lbl">اللون</span>
         <div class="picks">${TIME_CAT_COLORS.map((c) => `<button class="bchip tc-${c}" type="button" data-act="tcfcol" data-v="${c}" data-keep aria-pressed="${tcf.color === c}"><i class="cdot"></i><span>${c}</span></button>`).join('')}</div>
-      </div>`,
+      </div>${others.length ? `
+      <div class="tc-merge"><span class="lbl">ادمجه في مجال تاني</span>
+        <p class="hint">لو هو نفس حاجة مجال تاني: ساعاته في كل الأيام هتتنقل للمجال اللي تختاره، وبعدها «${esc(tcf.name)}» يتمسح.</p>
+        <div class="picks">${others.map((c) => `<button class="pk" type="button" data-act="tcmergeto" data-v="${esc(c.id)}" data-keep aria-pressed="${tcf.mergeTo === c.id}">${esc(c.name)}</button>`).join('')}</div>
+        <button class="b-sec" type="button" data-act="tcmerge">ادمج وانقل الساعات</button>
+      </div>` : ''}`,
     foot: editing && tcf.custom
       ? `<div class="foot2"><button class="b-sec" type="button" data-act="tcfdel">امسح</button>
           <button class="b-pri" type="button" data-act="tcfsave">احفظ</button></div>`
@@ -427,6 +434,19 @@ function accSection(id, title, sub, body, openSet) {
     </section>`;
 }
 
+// ---------- تحذير الإعدادات المتناقضة ----------
+/** التحذير تحت الخانات اللي بتناقض بعض، وجنبه زراير تصلّح بدوسة. فاضي لو مفيش تناقض. */
+function conflictHtml(cfg, id) {
+  const c = settingsConflicts(cfg).find((x) => x.id === id);
+  if (!c) return '';
+  return `<div class="cfg-warn" role="status"><p>${esc(c.msg)}</p>
+    <div class="picks">${c.fixes.map((f) => `<button class="pk dash" type="button" data-act="cfgfix" data-k="${f.k}" data-v="${esc(String(f.v))}">${esc(f.label)}</button>`).join('')}</div></div>`;
+}
+/** وإنت بتكتب في الخانة، الإعدادات مابتترسمش من الأول (عشان الخانة متقفلش)، فالتحذير بيتحدّث لوحده من هنا. */
+export function updateCfgWarn(root, cfg) {
+  for (const el of root?.querySelectorAll('[data-out^="cfgwarn-"]') || []) setHtml(el, conflictHtml(cfg, el.dataset.out.slice(8)));
+}
+
 export function updateSettings(root, s, ui, sx = { configured: false }, days = []) {
   const host = root?.querySelector('[data-out="sroot"]');
   if (!host) return;
@@ -449,6 +469,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         <label class="f"><span class="lbl">ميعاد النوم</span><input class="fld" type="time" data-setcfg="sleepBed" value="${esc(cfg.sleepBed)}"></label>
         <label class="f"><span class="lbl">ميعاد الصحيان</span><input class="fld" type="time" data-setcfg="sleepWake" value="${esc(cfg.sleepWake)}"></label>
       </div>
+      <div data-out="cfgwarn-sleep">${conflictHtml(cfg, 'sleep')}</div>
       <div class="card"><div class="srow">
         <span class="m"><b>ملء النوم تلقائياً في «الوقت»</b><span>يملى الساعات الفاضية أول ما تسجّل نمت وصحيت</span></span>
         <button class="sw" type="button" role="switch" data-act="settoggle" data-k="autoFillSleep" aria-checked="${!!cfg.autoFillSleep}" aria-label="ملء النوم تلقائياً"><i></i></button>
@@ -457,6 +478,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         <label class="f"><span class="lbl">المطلوب من الشغل (ساعات/يوم)</span><input class="fld" data-setcfg="workTarget" inputmode="decimal" value="${esc(cfg.workTarget)}"></label>
         <label class="f"><span class="lbl">المطلوب من التركيز العميق (س)</span><input class="fld" data-setcfg="deepTarget" inputmode="decimal" value="${esc(cfg.deepTarget)}"></label>
       </div>
+      <div data-out="cfgwarn-deep">${conflictHtml(cfg, 'deep')}</div>
       <label class="f"><span class="lbl">سقف الفلوس للفترة أو الشهر (بالجنيه، وصفر يعني من غير سقف)</span>
         <input class="fld" data-setcfg="budget" inputmode="decimal" value="${esc(cfg.budget || '')}" placeholder="مثلاً ٥٠٠٠">
       </label>
@@ -631,7 +653,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
   const html = [
-    accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)} س، شغل ${fmtNum(cfg.workTarget)} س`, targetsHtml, openSet),
+    accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)} س، شغل ${fmtNum(cfg.workTarget)} س${settingsConflicts(cfg).length ? '، وفيه أهداف بتناقض بعض' : ''}`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('period', 'الفترة وتحدّيها', curP ? (curEv ? `${curEv.title} (${fmtNum(curEv.pct)}٪)` : periodLabel(curP)) : 'مفيش فترة حالية', periodHtml, openSet),
     accSection('areas', 'مجالات الحياة (الفلتر والخريطة)', `${fmtNum(areasList.length)} مجالات قابلة للتخصيص`, areasHtml, openSet),

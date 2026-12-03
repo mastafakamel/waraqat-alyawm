@@ -21,6 +21,7 @@ import {
   itemKind, itemStatus, hasGoalTarget, fmtRemTime, todayOpenTasks, canAddTodayTask, systemState, activeHabitGroups, dueReminders,
   DEFAULT_SETTINGS, normalizeSettings, periodsFor, periodHoursFor,
   prayersState, togglePrayer, prayerSummary, setPrayerScore, guessExpCat, incomeTotal, evalPeriodGoal, periodGoalDigestLines,
+  HABIT_NO, cycleHabit, habitsUnlogged, habitsNo, mergeCatHrs, settingsConflicts,
 } from '../js/logic.js';
 
 test('الأرقام العربي والإنجليزي بتتحول قبل الحفظ', () => {
@@ -1263,4 +1264,92 @@ test('النوم من تاب الوقت بالتاريخ العادي من ١٢ 
   assert.equal(sleepSlotsKey({ ...day, 10: { c: 'work' } }), sleepSlotsKey(day));
   assert.notEqual(sleepSlotsKey({ ...day, 6: { c: 'sleep' } }), sleepSlotsKey(day));
   assert.equal(sleepSlotsKey(''), '');
+});
+
+// ---------- «لأ» في العادات، ودمج مجالات الوقت، والإعدادات المتناقضة (٣ ديسمبر ٢٠٢٦) ----------
+const HCFG = {
+  habits: [
+    { k: 'ex', n: 'تمارين', g: 'health', on: true },
+    { k: 'wird', n: 'ورد', g: 'deen', on: true, rem: '06:00' },
+    { k: 'read', n: 'قراءة', g: 'growth', on: true },
+    { k: 'tech', n: 'تعلم تقني', g: 'growth', on: true },
+  ],
+};
+
+test('العادات: الدوس بيلف فاضية ← تم ← جزئي ← لأ ← فاضية، و«لأ» غير الفاضية', () => {
+  assert.equal(HABIT_NO, -1);
+  assert.equal(cycleHabit(undefined), 2);
+  assert.equal(cycleHabit(''), 2);
+  assert.equal(cycleHabit(0), 2); // الـ 0 القديمة = فاضية
+  assert.equal(cycleHabit(2), 1);
+  assert.equal(cycleHabit(1), HABIT_NO);
+  assert.equal(cycleHabit(HABIT_NO), '');
+  // الحاجات التانية (زي الإرهاق) من غير «لأ» زي ما هي
+  assert.equal(cycleTri(1), 0);
+
+  const d = { ex: 2, wird: HABIT_NO, read: 0 }; // read: 0 قديمة = ماتسجلتش
+  assert.deepEqual(habitsUnlogged(d, HCFG).map((h) => h.k), ['read', 'tech']);
+  assert.equal(habitsNo(d, HCFG), 1);
+  assert.equal(habitsDone(d, HCFG), 1);
+});
+
+test('العادات: «لأ» مش «فاضل» في حكم النهارده، والـ AI بيفرّق بين «لأ» و«ماتسجلتش»', () => {
+  const d = { ex: 2, wird: HABIT_NO, read: 1 };
+  const v = dayVerdict(d, { settings: HCFG, isToday: true, hour: 22 });
+  const h = v.core.find((x) => x.id === 'habits');
+  assert.equal(h.tag, 'فاضل ٢'); // الجزئي والفاضية، من غير «لأ»
+
+  // كلها اتجاوبت (تم أو «لأ»): مفيش «فاضل»
+  const all = dayVerdict({ ex: 2, wird: HABIT_NO, read: HABIT_NO, tech: 2 }, { settings: HCFG, isToday: true, hour: 22 });
+  assert.equal(all.core.find((x) => x.id === 'habits').tag.startsWith('فاضل'), false);
+
+  const t = dayDigest('2026-12-03', { ...d, read: 0 }, { settings: HCFG });
+  assert.match(t, /- تم: تمارين/);
+  assert.match(t, /- قال «لأ» \(ماعملهاش\): ورد/);
+  assert.match(t, /- ماتسجلتش \(مش معروف عملها ولا لأ\): قراءة، تعلم تقني/);
+});
+
+test('العادات: التذكير مايتبعتش لعادة اتقال عليها «لأ»، وتذكير القفلة مابيعدّهاش', () => {
+  const r = (day, now) => dueReminders({ settings: HCFG, day, tasks: [], today: '2026-12-03', nowHHMM: now });
+  assert.equal(r({}, '06:05').some((x) => x.key === 'habit:wird'), true);
+  assert.equal(r({ wird: HABIT_NO }, '06:05').some((x) => x.key === 'habit:wird'), false);
+  const ev = r({ ex: 2, wird: HABIT_NO, read: HABIT_NO, tech: 2 }, '22:05').find((x) => x.key === 'evening');
+  assert.match(ev.payload.body, /^كل عاداتك اتسجلت/);
+});
+
+test('دمج مجال وقت في مجال تاني: الأنصاص بتتنقل، والملاحظات بتفضل، والنصين لو بقوا زي بعض ترجع ساعة كاملة', () => {
+  const hrs = {
+    9: { c: 'tc_x' },
+    10: { c: 'tc_x', t: 'فيسبوك' },
+    11: { c: 'distract', b: { c: 'tc_x' } },
+    12: { c: 'work', b: { c: 'tc_x', t: 'يوتيوب' } },
+    13: { c: 'work' },
+  };
+  const r = mergeCatHrs(hrs, 'tc_x', 'distract');
+  assert.equal(r.n, 2 + 2 + 1 + 1);
+  assert.deepEqual(r.hrs[9], { c: 'distract' });
+  assert.deepEqual(r.hrs[10], { c: 'distract', t: 'فيسبوك' });
+  assert.deepEqual(r.hrs[11], { c: 'distract' }); // النصين بقوا تلفون: ساعة كاملة
+  assert.deepEqual(r.hrs[12], { c: 'work', b: { c: 'distract', t: 'يوتيوب' } });
+  assert.equal(r.hrs[13], hrs[13]);
+  assert.deepEqual(hrs[9], { c: 'tc_x' }); // الأصل ماتغيّرش
+  assert.equal(timeByCat({ hrs: r.hrs }).by.distract, 3.5); // ٩ و١٠ و١١ كاملين + نص ١٢
+  assert.equal(mergeCatHrs({ 9: { c: 'work' } }, 'tc_x', 'distract'), null);
+  assert.equal(mergeCatHrs(undefined, 'tc_x', 'distract'), null);
+  assert.equal(mergeCatHrs(hrs, 'tc_x', 'tc_x'), null);
+});
+
+test('الإعدادات المتناقضة: نوم ١٠:٣٠ وصحيان ٥ = ٦:٣٠، والمطلوب ٧:٣٠ مستحيل', () => {
+  const c = settingsConflicts({ sleepBed: '22:30', sleepWake: '05:00', sleepTarget: 7.5 });
+  const sl = c.find((x) => x.id === 'sleep');
+  assert.match(sl.msg, /= ٦:٣٠ بس، والمطلوب من النوم ٧:٣٠/);
+  assert.deepEqual(sl.fixes.map((f) => [f.k, f.v]), [['sleepBed', '21:30'], ['sleepTarget', 6.5]]);
+  assert.deepEqual(sl.fixes.map((f) => f.label), ['نام ٩:٣٠', 'خلّي المطلوب ٦:٣٠']);
+  // ميعاد يعدّي نص الليل: ٢٣:٠٠ لـ ٦:٣٠ = ٧:٣٠، يبقى مفيش تناقض
+  assert.equal(settingsConflicts({ sleepBed: '23:00', sleepWake: '06:30', sleepTarget: 7.5 }).length, 0);
+  // الافتراضي نفسه كان متناقض (١١:٣٠ لـ ٦:٣٠ = ٧ والمطلوب ٧:٣٠)، فبقى ١١ بالليل
+  assert.equal(settingsConflicts(DEFAULT_SETTINGS).length, 0);
+  // التركيز أكتر من الشغل كله
+  const dp = settingsConflicts({ workTarget: 4, deepTarget: 5 }).find((x) => x.id === 'deep');
+  assert.deepEqual(dp.fixes.map((f) => [f.k, f.v]), [['deepTarget', 4]]);
 });
