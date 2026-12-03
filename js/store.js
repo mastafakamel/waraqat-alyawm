@@ -132,14 +132,17 @@ export function addIdea(t, c = 'تاني') {
   state.ideas.push({ id: uid(), t, c, pin: false, at: Date.now() });
   saveList('ideas');
 }
+/** بيضيف مهمة ويرجّع الـ id بتاعها (عشان «رجّع» يقدر يمسحها). */
 export function addTask(t, { pri = false, due = state.today, goalId = '', cat = '' } = {}) {
+  const id = uid();
   state.tasks.push({
-    id: uid(), t, pri, due,
+    id, t, pri, due,
     ...(goalId ? { goalId } : {}),
     ...(cat ? { cat } : {}),
     done: false, at: Date.now(),
   });
   saveList('tasks');
+  return id;
 }
 
 /** قيمة مقياس في اليوم المفتوح: day.m = { <id>: قيمة }. القيمة الفاضية بتتشال. */

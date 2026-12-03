@@ -4,7 +4,7 @@ import {
   SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
-  suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged,
+  suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord,
 } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 import { HINTS, salahRow } from './today.js';
@@ -228,13 +228,29 @@ function postBody(s, ui) {
     </div>`;
 }
 
-/** أهم حاجة حصلت + أهم أولوية لبكرة. */
-const topBody = () => `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
+/**
+ * أهم حاجة حصلت + أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
+ * القرار اللي فيه «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
+ */
+function topBody(s, ui) {
+  const where = s && ui ? recentValues(ui.hist, 'npWhere', s.cur, 3) : [];
+  return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
     <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="next" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
   </label>
-  <label class="f"><span class="lbl">أهم أولوية لبكرة (اختياري — هتظهرلك الصبح)</span>
-    <input class="fld" data-k="nextp" autocomplete="off" enterkeyhint="done" placeholder="حاجة واحدة تبدأ بيها بكرة…">
-  </label>`;
+  <div class="per np-dec">
+    <span class="lbl">أولوية بكرة (اختياري، هتظهرلك الصبح في «خطتك»)</span>
+    ${input('nextp', { label: 'هتعمل إيه بالظبط؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
+    <div class="g2">
+      ${input('npAmt', { label: 'أد إيه؟', ph: 'صفحة واحدة، ٢٥ دقيقة' })}
+      <label class="f"><span class="lbl">إمتى؟</span><input class="fld" data-k="npAt" data-type="time" type="time" aria-label="أولوية بكرة: الساعة كام"></label>
+    </div>
+    <div><span class="lbl">فين؟</span>
+      ${where.length ? `<div class="chs">${where.map((w) => chip('npWhere', w, esc(w))).join('')}</div>` : ''}
+      ${input('npWhere', { ph: 'المكتب، البيت، المسجد…', label: '', ekh: 'done' })}
+    </div>
+    <p class="note warn" data-out="npwarn" aria-live="polite" hidden></p>
+  </div>`;
+}
 
 // ---------- الفلوس ----------
 export function expListHtml(day, { total = true } = {}) {
@@ -285,11 +301,12 @@ export function expEditSheet(item, idx, s) {
 export function taskEditSheet(t, tf, s) {
   // المشاريع اللي ممكن المهمة تتربط بيها، ومعاهم اللي هي مربوطة بيه دلوقتي (حتى لو هدف قديم) عشان الربط مايختفيش
   const activeGoals = (s.goals || []).filter((g) => (!g.done && g.kind !== 'goal') || (tf.goalId && String(g.id) === String(tf.goalId)));
+  const title = tf.postpone ? 'أجّلها لإمتى؟' : 'تعديل المهمة';
   return {
-    label: 'تعديل المهمة',
-    head: '<h2>تعديل المهمة</h2>',
+    label: title,
+    head: `<h2>${title}</h2>`,
     body: `<label class="f"><span class="lbl">المهمة</span>
-        <input class="fld" data-role="tetxt" autocomplete="off" data-focus value="${esc(tf.t)}">
+        <input class="fld" data-role="tetxt" autocomplete="off"${tf.postpone ? '' : ' data-focus'} value="${esc(tf.t)}">
       </label>
       <div><span class="lbl">الميعاد</span>
         <div class="picks">
@@ -382,7 +399,7 @@ const GUIDE_BODY = {
   work: (s, ui) => workBody(s, ui, { guide: true }),
   money: (s, ui) => moneyBody(ui, s),
   post: postBody,
-  top: () => topBody(),
+  top: topBody,
 };
 
 export function guideStep(key, i, n, s, ui) {
@@ -417,6 +434,12 @@ export function updateOutputs(root, s, ui) {
         ? `نوم الليل <b>${fmtHM(m)}</b> + نوم تاني في اليوم <b>${fmtHM(all - m)}</b> = <b>${fmtHM(all)}</b> (${goal})`
         : `مدة النوم: <b>${fmtHM(m)}</b> (${goal})`)
         + (over > 0 ? `. ده أكتر من الحد ب${durAr(over)}.` : '');
+  }
+  const npw = root.querySelector('[data-out="npwarn"]');
+  if (npw) {
+    const w = allOrNothingWord(s.day.nextp, s.day.npAmt);
+    npw.hidden = !w;
+    npw.textContent = w ? `«${w}» بتخلّي بكرة يا كله يا مفيش. اكتب أقل حاجة تتعمل حتى في يوم وحش: صفحة، أو ٢٥ دقيقة.` : '';
   }
   const caf = root.querySelector('[data-out="cafval"]');
   if (caf) caf.textContent = +s.day.caf ? fmtNum(+s.day.caf) : '—';

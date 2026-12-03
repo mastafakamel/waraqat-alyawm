@@ -5,7 +5,7 @@
 import {
   TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
-  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle,
+  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, SPLIT_MIN,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { periodCardToday } from './settings.js';
@@ -201,7 +201,15 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
   const actionBtn = !t.done && inFrozen
     ? `<button class="g-act sm" type="button" data-act="tactivate" data-id="${esc(t.id)}" aria-label="انقلها للنهاردة">للنهاردة${ic(P.up)}</button>`
     : '';
-  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
+  // المهمة المتأخرة ليها ٣ مخارج بدل ما تفضل متعلّقة: أصغرها، أو أجّلها بميعاد، أو امسحها
+  const lateActs = late && !inFrozen
+    ? `<div class="tk-late" role="group" aria-label="المهمة متأخرة: تعمل فيها إيه؟">
+        <button class="g-act sm" type="button" data-act="tsplit" data-id="${esc(t.id)}">${fmtNum(SPLIT_MIN)} دقيقة بس</button>
+        <button class="g-act sm" type="button" data-act="tpost" data-id="${esc(t.id)}">أجّلها</button>
+        <button class="g-act sm" type="button" data-act="tdel" data-id="${esc(t.id)}">امسحها</button>
+      </div>`
+    : '';
+  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}${lateActs ? ' late' : ''}">
       <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
       <button class="tk-m tk-editb" type="button" data-act="tedit" data-id="${esc(t.id)}" aria-label="عدّل المهمة: ${esc(t.t)}">
         <span class="tk-t">${t.pri && !t.done ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}<bdi>${esc(t.t)}</bdi></span>
@@ -212,6 +220,7 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
         </span>
       </button>
       ${actionBtn}
+      ${lateActs}
     </div>`;
 }
 
@@ -743,6 +752,22 @@ function habitTrackOptions(settings) {
   });
 }
 
+/** «الحد الأدنى كل يوم» في شاشة المشروع: الخطوة الجاية (الافتراضي)، أو حاجة أقل من خطوة تكتبها. */
+function minFieldHtml(f) {
+  const mode = f.minMode || (f.min ? 'custom' : 'step');
+  return `<div>
+      <span class="lbl">الحد الأدنى كل يوم (أقل حاجة حتى في يوم وحش)</span>
+      <div class="picks" role="group" aria-label="الحد الأدنى كل يوم">
+        <button class="pk" type="button" data-act="fltminm" data-v="step" data-keep aria-pressed="${mode === 'step'}">الخطوة الجاية</button>
+        <button class="pk" type="button" data-act="fltminm" data-v="custom" data-keep aria-pressed="${mode === 'custom'}">أقل من خطوة</button>
+      </div>
+      ${mode === 'custom' ? `<input class="fld" data-role="fltmin" autocomplete="off" style="margin-top:8px" placeholder="مثلاً: ١٥ دقيقة، أو نص صفحة" aria-label="الحد الأدنى كل يوم" value="${esc(f.min || '')}">` : ''}
+      <p class="hint" style="margin:6px 0 0">${mode === 'custom'
+        ? '«خلصت» في «اليوم» بيسجّل اليوم بس، والخطوة تعلّمها في الخطة لما تخلص.'
+        : '«خلصت» في «اليوم» بيعلّم الخطوة الجاية هنا في الخطة على طول.'}</p>
+    </div>`;
+}
+
 export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   if (!sh || !f) return;
   for (const b of sh.querySelectorAll('[data-act="fltp"]')) b.setAttribute('aria-pressed', b.dataset.v === f.p);
@@ -860,6 +885,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
         <label class="f"><span class="lbl">النتيجة النهائية (إمتى أقول خلص؟)</span>
           <input class="fld" data-role="fltout" autocomplete="off" placeholder="مثلاً: أول ١٠ مبيعات، أو الموقع شغال أونلاين…" value="${esc(f.outcome || '')}">
         </label>
+        ${minFieldHtml(f)}
         ${!f.id ? `<label class="f"><span class="lbl">أول خطوات المشروع (كل خطوة في سطر — اختياري)</span>
           <textarea class="fld" rows="2" data-role="fltsteps" placeholder="الخطوة الأولى&#10;الخطوة التانية">${esc(f.stepsText || '')}</textarea>
         </label>` : ''}

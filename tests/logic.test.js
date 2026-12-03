@@ -22,6 +22,7 @@ import {
   DEFAULT_SETTINGS, normalizeSettings, periodsFor, periodHoursFor,
   prayersState, togglePrayer, prayerSummary, setPrayerScore, guessExpCat, incomeTotal, evalPeriodGoal, periodGoalDigestLines,
   HABIT_NO, cycleHabit, habitsUnlogged, habitsNo, mergeCatHrs, settingsConflicts,
+  projectMinDays, withMinDay, minState, minTarget, allOrNothingWord, decisionText, decisionPhase, bedtimeLeft, splitTaskTitle,
 } from '../js/logic.js';
 
 test('الأرقام العربي والإنجليزي بتتحول قبل الحفظ', () => {
@@ -1408,4 +1409,102 @@ test('الإعدادات المتناقضة: نوم ١٠:٣٠ وصحيان ٥ = 
   // التركيز أكتر من الشغل كله
   const dp = settingsConflicts({ workTarget: 4, deepTarget: 5 }).find((x) => x.id === 'deep');
   assert.deepEqual(dp.fixes.map((f) => [f.k, f.v]), [['deepTarget', 4]]);
+});
+
+// ---------- المرحلة ٢: ضد «كله أو مفيش» ----------
+test('الحد الأدنى: الأيام من «خلصت» والخطوات والمهام، و«فات امبارح» بعد أول سجل بس', () => {
+  const p = {
+    id: 'p1',
+    minDays: ['2026-11-30'],
+    steps: [
+      { id: 's1', t: 'صفحة ٤٧٩', done: true, doneOn: '2026-12-01' },
+      { id: 's2', t: 'صفحة ٤٨٠', done: true }, // اتعلّمت قبل الميزة: مالهاش يوم
+      { id: 's3', t: 'صفحة ٤٨١', done: false },
+    ],
+  };
+  const tasks = [
+    { id: 't1', goalId: 'p1', done: true, dAt: new Date('2026-12-03T10:00:00').getTime() },
+    { id: 't2', goalId: 'غيره', done: true, dAt: new Date('2026-12-02T10:00:00').getTime() },
+    { id: 't3', goalId: 'p1', done: false },
+  ];
+  assert.deepEqual([...projectMinDays(p, tasks, 4)].sort(), ['2026-11-30', '2026-12-01', '2026-12-03']);
+  // ٣ ديسمبر (خميس): اتعمل، و٢ ديسمبر فات، والأسبوع من السبت ٢٨ نوفمبر فيه ٣ من ٦
+  assert.deepEqual(minState(p, { tasks, day: '2026-12-03', dayStart: 4 }), { done: true, missed: 1, last: '2026-12-01', week: 3, weekOf: 6 });
+  // ٤ ديسمبر: امبارح اتعمل، فمفيش «فات»
+  assert.equal(minState(p, { tasks, day: '2026-12-04', dayStart: 4 }).missed, 0);
+  // ٦ ديسمبر: فات ٤ و٥
+  assert.deepEqual(minState(p, { tasks, day: '2026-12-06', dayStart: 4 }).missed, 2);
+  // مشروع مالوش أي سجل (قبل الميزة): مانقولش «فات» على حاجة مانعرفهاش
+  assert.equal(minState({ id: 'p2', steps: [{ id: 'x', done: true }] }, { day: '2026-12-03' }).missed, 0);
+  // أول سجل هو النهارده: لسه مفيش قبله
+  assert.deepEqual(minState({ id: 'p3', minDays: ['2026-12-03'] }, { day: '2026-12-03' }), { done: true, missed: 0, last: '', week: 1, weekOf: 6 });
+});
+
+test('أيام الحد الأدنى: من غير تكرار، ومترتبة، وآخر ١٢٠ يوم', () => {
+  assert.deepEqual(withMinDay(['2026-12-02', '2026-11-30'], '2026-12-01'), ['2026-11-30', '2026-12-01', '2026-12-02']);
+  assert.deepEqual(withMinDay(['2026-12-01'], '2026-12-01'), ['2026-12-01']);
+  assert.deepEqual(withMinDay(undefined, '2026-12-01'), ['2026-12-01']);
+  const many = Array.from({ length: 130 }, (_, i) => addDays('2026-01-01', i));
+  const out = withMinDay(many, '2026-12-01');
+  assert.equal(out.length, 120);
+  assert.equal(out[out.length - 1], '2026-12-01');
+});
+
+test('الحد الأدنى: المكتوب «أقل من خطوة»، وغير كده الخطوة الجاية أو أول مهمة مربوطة', () => {
+  const p = { min: ' ١٥ دقيقة ', steps: [{ id: 'a', t: 'فيديو ١', done: true }, { id: 'b', t: 'فيديو ٢', done: false }] };
+  assert.equal(minTarget(p).custom, '١٥ دقيقة');
+  assert.equal(minTarget(p).step.id, 'b');
+  assert.equal(minTarget({ steps: [] }, [{ id: 't', t: 'مهمة' }]).task.id, 't');
+  assert.equal(minTarget({ steps: [{ id: 'x', done: false }] }, [{ id: 't' }]).task, null);
+  assert.deepEqual(minTarget(undefined), { custom: '', step: null, task: null });
+});
+
+test('القرار: تنبيه «كامل/كله/كل»، والسطر بأجزائه، وميعاده', () => {
+  assert.equal(allOrNothingWord('هخلص الجزء كامل'), 'كامل');
+  assert.equal(allOrNothingWord('أذاكر', 'الفصل كله'), 'كله');
+  assert.equal(allOrNothingWord('أراجع كلّ الصفحات'), 'كلّ');
+  assert.equal(allOrNothingWord('وكلها النهارده'), 'وكلها');
+  assert.equal(allOrNothingWord('أخلصه بالكامل'), 'بالكامل');
+  assert.equal(allOrNothingWord('أحفظ صفحة ٤٨٠', 'صفحة واحدة'), '');
+  assert.equal(allOrNothingWord('آكل بدري', 'كلية'), '');
+  assert.equal(allOrNothingWord(undefined, null), '');
+
+  assert.equal(
+    decisionText({ nextp: 'أحفظ صفحة ٤٨٠', npAmt: 'صفحة واحدة', npAt: '08:00', npWhere: 'المكتب' }),
+    'أحفظ صفحة ٤٨٠ (صفحة واحدة)، الساعة ٨:٠٠ ص، في المكتب',
+  );
+  assert.equal(decisionText({ nextp: ' أذاكر ' }), 'أذاكر');
+  assert.equal(decisionText({ npAmt: 'ساعة' }), '');
+
+  assert.equal(decisionPhase('08:00', 7, 30, 4), 'before');
+  assert.equal(decisionPhase('08:00', 8, 30, 4), 'now');
+  assert.equal(decisionPhase('08:00', 9, 0, 4), 'after');
+  assert.equal(decisionPhase('', 9, 0, 4), 'none');
+  // ميعاد بعد نص الليل تبع نفس اليوم: ١٢:٣٠ لسه مجاش وإحنا الساعة ١١ بالليل
+  assert.equal(decisionPhase('00:30', 23, 0, 4), 'before');
+});
+
+test('اليوم الوحش: فاضل كام على ميعاد النوم، والنوم بعد نص الليل تبع نفس الليلة', () => {
+  assert.equal(bedtimeLeft('23:30', 19, 30, 4), 240);
+  assert.equal(bedtimeLeft('00:30', 23, 0, 4), 90);
+  assert.equal(bedtimeLeft('23:30', 0, 15, 4), -45);
+  assert.equal(bedtimeLeft('', 20, 0, 4), null);
+});
+
+test('المهمة المتأخرة «٢٥ دقيقة بس»: الاسم مابيتكررش أوله', () => {
+  assert.equal(splitTaskTitle('مذاكرة التلخيص'), '٢٥ دقيقة: مذاكرة التلخيص');
+  assert.equal(splitTaskTitle('٢٥ دقيقة: مذاكرة التلخيص'), '٢٥ دقيقة: مذاكرة التلخيص');
+});
+
+test('تقرير اليوم للـ AI فيه القرار بأجزائه، و«اليوم باظ؟»، والحد الأدنى للمشاريع الشغّالة بس', () => {
+  const goals = [
+    { id: 'p1', kind: 'project', t: 'حفظ جزء', st: 'active', steps: [{ id: 's', t: 'صفحة', done: true, doneOn: '2026-12-03' }] },
+    { id: 'p2', kind: 'project', t: 'eCIR', st: 'active', minDays: ['2026-12-01'] },
+    { id: 'p3', kind: 'project', t: 'مشروع مجمّد', st: 'frozen' },
+  ];
+  const txt = dayDigest('2026-12-03', { nextp: 'أحفظ صفحة ٤٨١', npAmt: 'صفحة', npAt: '08:00', rescue: '1' }, { goals });
+  assert.match(txt, /أولوية بكرة: أحفظ صفحة 481 \(صفحة\)، الساعة 8:00 ص/);
+  assert.match(txt, /داس «اليوم باظ؟»/);
+  assert.match(txt, /الحد الأدنى للمشاريع: حفظ جزء اتعمل، eCIR ماتعملش \(وماتعملش 1 يوم قبله\)/);
+  assert.doesNotMatch(txt, /مشروع مجمّد/);
 });
