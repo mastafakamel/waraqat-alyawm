@@ -865,6 +865,101 @@ export function timeByCat(day = {}, settings) {
   return { total, by, rows };
 }
 
+// ---------- أجزاء المجال (شغل على حاجة، وبعدها شغل على حاجة تانية) ----------
+// الملاحظة بتتحفظ في أول نص ساعة من اللي اتسجلوا مرة واحدة، والباقي من غير ملاحظة (applySpan).
+// فالملاحظة الجديدة = جزء جديد، والسطر اللي من غير ملاحظة بيكمّل الجزء اللي قبله. مفيش مفتاح جديد في البيانات.
+
+/** مفتاح مقارنة الاسم: من غير مسافات زيادة، والإنجليزي حروف صغيرة («eCIR» و«ecir » نفس الجزء). */
+export function partKey(t) {
+  return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** سطور اليوم كله بالترتيب: كل ساعة نصّين { h, half, c, t }. */
+export function daySlots(day = {}, dayStart = DAY_START) {
+  const hrs = day?.hrs && typeof day.hrs === 'object' ? day.hrs : {};
+  return dayHoursFor(dayStart).flatMap((h) => hourSlots(hrs[String(h)])
+    .map((p, half) => ({ h, half, c: p.c, t: (p.t || '').trim() })));
+}
+
+/**
+ * يقسم سطور النص ساعة (بالترتيب) لبلوكات. البلوك بيتقطع لما المجال يتغيّر، أو سطر فاضي ييجي في النص،
+ * أو ملاحظة تيجي غير ملاحظة البلوك. بيرجّع لكل سطر { id, name }: رقم بلوكه (-1 لو السطر من غير مجال)،
+ * واسم البلوك (ملاحظة أول سطر فيه، أو '' لو أوله من غير ملاحظة).
+ */
+export function slotBlocks(slots) {
+  const out = [];
+  let id = -1;
+  let c = '';
+  let key = '';
+  let name = '';
+  for (const s of slots || []) {
+    const t = String(s?.t || '').trim();
+    if (!s?.c) {
+      out.push({ id: -1, name: '' });
+      c = '';
+      continue;
+    }
+    if (s.c !== c || (t && partKey(t) !== key)) {
+      id += 1;
+      c = s.c;
+      key = partKey(t);
+      name = t;
+    }
+    out.push({ id, name });
+  }
+  return out;
+}
+
+/**
+ * أجزاء مجال واحد في اليوم: [{ name, hours }] من الأكبر للأصغر (ولو اتساووا الأقدم الأول).
+ * نفس الاسم في أكتر من مكان في اليوم بيتجمع، والوقت اللي ملوش اسم بيبقى name = ''.
+ */
+export function catParts(day = {}, cat = 'work', dayStart = DAY_START) {
+  const slots = daySlots(day, dayStart);
+  const blocks = slotBlocks(slots);
+  const by = new Map();
+  slots.forEach((s, i) => {
+    if (s.c !== cat) return;
+    const k = partKey(blocks[i].name);
+    const cur = by.get(k) || { name: blocks[i].name, hours: 0, i: by.size };
+    cur.hours += 0.5;
+    by.set(k, cur);
+  });
+  return [...by.values()].sort((a, b) => b.hours - a.hours || a.i - b.i).map(({ name, hours }) => ({ name, hours }));
+}
+
+/**
+ * أسماء تختار منها في شاشة النص ساعة: أجزاء المجال ده في الأيام (أولها اليوم المفتوح، وبعدين الأحدث فالأقدم)،
+ * وبعدها extra (زي تصنيفات الشغل). من غير تكرار، لحد n.
+ */
+export function recentPartNames(days, cat, extra = [], n = 6, dayStart = DAY_START) {
+  const out = [];
+  const seen = new Set();
+  const add = (v) => {
+    const t = String(v ?? '').trim();
+    const k = partKey(t);
+    if (t && !seen.has(k) && out.length < n) {
+      seen.add(k);
+      out.push(t);
+    }
+  };
+  for (const d of days || []) for (const p of catParts(d, cat, dayStart)) add(p.name);
+  for (const v of extra || []) add(v);
+  return out;
+}
+
+/**
+ * أجزاء الشغل في تصنيفات شاشة «الشغل» (٤ بالكتير): [{ p, h }]. لو الأجزاء أكتر من ٤،
+ * الرابع بيبقى «باقي الشغل» ومجموع الباقي.
+ */
+export function partsToWorkRows(parts, max = 4) {
+  const list = (parts || []).filter((x) => x.hours > 0);
+  if (list.length <= max) return list.map((x) => ({ p: x.name, h: x.hours }));
+  const head = list.slice(0, max - 1).map((x) => ({ p: x.name, h: x.hours }));
+  const rest = list.slice(max - 1).reduce((a, x) => a + x.hours, 0);
+  return [...head, { p: 'باقي الشغل', h: rest }];
+}
+
 /** أول ساعة في اليوم المنطقي متسجلة بمجال معيّن (افتراضياً الشغل)، أو null. */
 export function firstCatHour(day = {}, cat = 'work', dayStart = DAY_START) {
   const hrs = day?.hrs;

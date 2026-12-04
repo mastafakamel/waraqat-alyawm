@@ -1065,6 +1065,9 @@ h3.blk-h { display: block; }
 .hnum-blk { display: flex; flex-direction: column; gap: 7px; }
 .wk-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 6px; background: var(--surf); border: 1px solid var(--line); font-size: 14px; }
 .wk-link b { font-family: var(--disp); color: var(--attn); }
+.wk-parts { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.hnames { display: flex; flex-direction: column; gap: 6px; }
+.hnames:empty { display: none; }
 .en-row { display: flex; flex-direction: column; gap: 5px; }
 .en-row > span { font-size: 14px; font-weight: 600; color: var(--muted); }
 
