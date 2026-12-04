@@ -534,7 +534,7 @@ export function habitsDone(day, settings) {
 export function habitHasDetail(h) {
   return !!(h && (h.workout || h.numK || h.numU));
 }
-/** مفتاح رقم العادة في اليوم، نفس اللي شاشة «أرقام وتفاصيل العادات» بتكتب فيه: التمرين دايماً exm. */
+/** مفتاح رقم العادة في اليوم، اللي شاشة العادة بتكتب فيه: التمرين دايماً exm. */
 export function habitNumKey(h) {
   if (h?.workout) return 'exm';
   return h?.numK || `hn_${h?.k}`;
@@ -2198,7 +2198,7 @@ export const GOAL_HORIZONS = [
 
 const HABIT_NUM_MAP = new Map(HABIT_NUMS.map(([k, l, u]) => [k, { l, u }]));
 
-/** جوانب الحياة القابلة للتخصيص من الإعدادات. */
+/** جوانب الحياة القابلة للتخصيص (بيتها «الخطة ← المجالات»). */
 export function activeLifeAreas(settings) {
   return normalizeSettings(settings).lifeAreas;
 }

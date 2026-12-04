@@ -1013,8 +1013,6 @@ h3.blk-h { display: block; }
 
 /* العادات اليومية في كارت واحد منظّم بدون فراغات */
 .hunified { padding: 11px; display: flex; flex-direction: column; gap: 10px; }
-.hdet-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 42px; padding: 6px 10px; border-radius: 6px; border: 1px dashed var(--line2); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
-.hdet-btn .ic { width: 15px; height: 15px; flex: none; }
 
 /* المزاج وآخر اليوم (مضغوط واختياري) */
 .eod-card { padding: 11px; display: flex; flex-direction: column; gap: 10px; }
@@ -1035,11 +1033,6 @@ h3.blk-h { display: block; }
 .nextp-m small { font-size: 12px; color: var(--ink); opacity: .78; }
 .nextp-m b { font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nextp-b { flex: none; min-height: 44px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surf); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
-
-.wk-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; margin-top: 10px; padding: 8px 12px; border-radius: 6px; border: 1px dashed var(--line2); background: var(--bg); color: var(--muted); font-size: 12px; text-align: right; }
-.wk-strip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wk-strip b { color: var(--ink); font-weight: 600; }
-.wk-strip .ic { flex: none; width: 15px; height: 15px; }
 
 /* الشاشات الجديدة: seg3 + تفاصيل التمرين + ربط الشغل + الطاقة */
 .seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
@@ -1271,13 +1264,9 @@ h3.blk-h { display: block; }
 .ht.vno .ht-n { text-decoration: line-through; text-decoration-color: var(--line2); }
 .ht.vno .ht-st { border-color: var(--muted); }
 .ht.vno .ht-st::after { content: ""; position: absolute; top: 50%; left: 3px; right: 3px; height: 1.5px; margin-top: -.75px; background: var(--muted); }
-/* عادات لسه فاضية: اسم العادة وجنبه تم / جزئي / لأ */
-.hleft { display: flex; flex-direction: column; }
-.hl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-top: 1px solid var(--line); }
-.hl-row:first-child { border-top: 0; }
-.hl-n { flex: 1; min-width: 0; font-size: 14px; }
-.hl-seg { display: flex; flex: none; gap: 2px; }
-.hl-seg .pk { min-width: 44px; padding: 0 12px; }
+/* عادات لسه فاضية: نفس بلاطات «اليوم» للي لسه مااتسجلتش */
+.hleft { display: flex; flex-direction: column; gap: 10px; }
+.hleft .gsub { margin: 0; }
 /* تحذير الإعدادات المتناقضة: كلام بلون التنبيه تحت الخانات، من غير صندوق */
 [data-out^="cfgwarn-"]:empty { display: none; }
 .cfg-warn { display: flex; flex-direction: column; gap: 6px; }
@@ -1286,14 +1275,17 @@ h3.blk-h { display: block; }
 .tc-merge { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tc-merge .b-sec { align-self: flex-start; }
 .hl-rest { min-height: 44px; margin-top: 8px; border: 1px dashed var(--line2); border-radius: 22px; background: none; color: var(--ink); font-size: 14px; }
-.hdet-btn, .wk-strip { min-height: 44px; margin-top: 8px; padding: 0 2px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 400; }
-.hdet-btn .ic, .wk-strip .ic { width: 16px; height: 16px; }
+/* تفاصيل العادات (التمرين، والصفحات…): سطر تحت البلاطات، كل chip بيفتح شاشة عادتها */
+.hdet-row { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.hdet-l { font-size: 14px; color: var(--muted); }
 
 /* المزاج: نفس دواير «طاقتك» في تاب الوقت */
 .eod-card { padding: 0; gap: 8px; }
 .eod-mood { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .eod-ml { font-size: 14px; font-weight: 400; }
 .eod-pseg { width: auto; grid-template-columns: repeat(5, 40px); gap: 6px; }
+/* «حالتك» جنب المزاج: نفس السطر، تحت الدواير */
+.eod-tags { gap: 6px; }
 .eod-pseg .ps { height: 40px; border-radius: 50%; border: 0; background: none; box-shadow: inset 0 0 0 1px var(--line2); font: 400 14px var(--sans); color: var(--muted); }
 .eod-pseg .ps.on { border: 0; background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); font-weight: 600; }
 .eod-acts { display: flex; gap: 24px; padding-top: 4px; }
@@ -1586,20 +1578,6 @@ h3.blk-h { display: block; }
 .en-pl b { color: var(--ink); font-weight: 600; }
 .en-pick .pseg { grid-template-columns: repeat(5, 48px); gap: 8px; }
 .en-pick .ends { align-self: stretch; margin-top: 0; }
-.en-st { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.en-sl { flex: none; font-size: 14px; color: var(--muted); }
-.en-st .seg3 { flex: 1; gap: 6px; }
-.en-st .so { height: 44px; }
-/* شاشة «طاقتك وتوترك»: الفترة في صف واحد مع أرقامها، والتوضيح (١ واطية، ٥ عالية) مرة واحدة فوق */
-.en-sheet { display: flex; flex-direction: column; gap: 8px; }
-.en-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.en-ends { font-size: 12px; color: var(--muted); }
-.en-line { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 10px; }
-.en-line > span { display: flex; flex-direction: column; gap: 1px; font-size: 14px; color: var(--muted); }
-.en-line > span small { font-size: 12px; font-weight: 600; color: var(--attn); }
-.en-line.now > span { color: var(--ink); font-weight: 600; }
-.en-line .rate { gap: 5px; }
-.en-line .rate button { height: 44px; }
 /* سبب التوتر بيظهر بس لو التوتر خفيف أو عالي (أو لو كان مكتوب قبل كده) */
 .st-blk .st-why { display: none; }
 .st-blk:has(.so[data-v="mild"].on) .st-why,

@@ -224,12 +224,6 @@ export function syncFields(root, day) {
     const word = v === 2 ? 'تم' : v === 1 ? 'جزئي' : v === -1 ? 'لأ' : b.classList.contains('ht') ? 'لسه ماتسجلتش' : 'لا';
     b.setAttribute('aria-label', `${b.dataset.label}: ${word}`);
   }
-  // إجابة عادة بزرار صريح (تم / جزئي / لأ) في «عادات لسه فاضية»
-  for (const b of $$('[data-hv]', root)) {
-    const on = +day[b.dataset.hv] === +b.dataset.v;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', on);
-  }
   for (const g of $$('[data-seg]', root)) {
     for (const b of $$('button', g)) {
       const on = day[g.dataset.seg] === b.dataset.v;

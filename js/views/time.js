@@ -5,7 +5,7 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey, STRESS_OPTS,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey,
 } from '../logic.js';
 import { esc, ic, ico, P } from '../ui.js';
 
@@ -65,7 +65,8 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '') {
 
 /**
  * «طاقتك على مدار اليوم»: عمود لكل فترة طوله على قد طاقتك فيها (١–٥)، والفترة اللي إنت فيها متعلّمة.
- * دوس على عمود تقيّمه في مكانه، وتحتهم التوتر بدوسة. والباقي (اللي رفع ووطّى، والإرهاق) في «تفاصيل».
+ * دوس على عمود تقيّمه في مكانه. ودي مع دواير «الساعة دي» المكان الوحيد للطاقة.
+ * التوتر والإرهاق واللي رفع ووطّى في «التوتر والأسباب».
  * nowIdx: رقم الفترة اللي إنت فيها (النهارده بس)، و-١ لأي يوم تاني.
  */
 function energyCard(s, ui, pers, nowIdx) {
@@ -87,16 +88,12 @@ function energyCard(s, ui, pers, nowIdx) {
       </div>
       <div class="ends"><span>واطية</span><span>عالية</span></div>
     </div>` : '';
-  return `<section class="panel en-day" aria-label="طاقتك وتوترك على مدار اليوم">
+  return `<section class="panel en-day" aria-label="طاقتك على مدار اليوم">
       <div class="en-h"><b>طاقتك على مدار اليوم</b>
-        <button class="v-go" type="button" data-act="sheet" data-sheet="energy">تفاصيل${ic(P.chev)}</button>
+        <button class="v-go" type="button" data-act="sheet" data-sheet="energy">التوتر والأسباب${ic(P.chev)}</button>
       </div>
       <div class="en-cols" role="group" aria-label="طاقة الفترات الأربعة">${cols}</div>
       ${picker}
-      <div class="en-st">
-        <span class="en-sl">التوتر</span>
-        <div class="seg3" data-seg="stress" role="group" aria-label="التوتر النهارده">${STRESS_OPTS.map(([v, l]) => `<button class="so" type="button" data-v="${v}">${l}</button>`).join('')}</div>
-      </div>
     </section>`;
 }
 
