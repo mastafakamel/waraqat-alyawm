@@ -5,7 +5,7 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey,
 } from '../logic.js';
 import { esc, ic, ico, P } from '../ui.js';
 
@@ -16,15 +16,16 @@ function tnWhat(cat, note) {
   return `<div class="tn-what filled ${catCls(cat)}"><span class="hr-ic">${ico(cat.icon)}</span><b>${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}</div>`;
 }
 
-/** كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة، وطاقتك في الفترة دي. */
-function nowCard(s, hour, brush, catMap, ds, minute = 0) {
+/** كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة، وطاقتك في الفترة دي. partName: اسم الجزء اللي النص ساعة دي فيه. */
+function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '') {
   const entry = (s.day.hrs || {})[String(hour)];
   const half = minute >= 30 ? 1 : 0;
   const slots = hourSlots(entry);
   const part = slots[half];
   const cat = part.c ? catMap.get(part.c) : null;
-  // الساعة الكاملة ملاحظتها في النص الأول، بس هي ملاحظة الساعة كلها فبتبان في النصين هنا
-  const note = (hourHalves(entry) ? part.t : entry?.t || '').trim();
+  // الساعة الكاملة ملاحظتها في النص الأول، بس هي ملاحظة الساعة كلها فبتبان في النصين هنا.
+  // ولو النص ساعة دي من غير ملاحظة بس بتكمّل جزء (زي «eCIR» من ساعة فاتت)، بيبان اسمه
+  const note = (hourHalves(entry) ? part.t : entry?.t || '').trim() || (cat ? partName : '');
   const [pk, plabel] = periodsFor(ds)[periodIndex(hour, ds)];
   // «كمّل»: آخر حاجة اتسجلت قبل النص ده (في النص التاني بيبص على النص الأول قبل اللي قبله)
   let prevCat = null;
@@ -75,12 +76,6 @@ function periodStrip(list, hrs, catMap) {
   }).join('')}</span>`;
 }
 
-/** خانات الفترة: كل ساعة سطرين، نص ساعة لكل سطر (w = 0.5). ٤٨ سطر في اليوم كله. */
-function periodSlots(list, hrs) {
-  return list.flatMap((h) => hourSlots(hrs[String(h)])
-    .map((p, half) => ({ h, half, c: p.c, t: (p.t || '').trim(), w: 0.5 })));
-}
-
 /** شريط توزيع الـ ٢٤ ساعة (مشترك بين تاب اليوم وتاب الوقت). */
 export function timeStackBar(tb) {
   if (!tb.total) return '<div class="tstack" aria-hidden="true"></div>';
@@ -126,6 +121,13 @@ export function renderTime(s, ui, ctx = {}) {
       </div>
     </section>`;
 
+  // البلوكات على اليوم كله مرة واحدة، عشان الجزء اللي بيكمّل من فترة للي بعدها يفضل باسمه
+  const allSlots = daySlots(s.day, ds);
+  const blocks = slotBlocks(allSlots);
+  const curHalf = minute >= 30 ? 1 : 0;
+  const nowIdx = allSlots.findIndex((x) => x.h === hour && x.half === curHalf);
+  const nowPart = nowIdx >= 0 ? blocks[nowIdx].name : '';
+
   const opened = ui.topen?.[s.cur] || {};
   const periodsHtml = pers.map(([k, label, range], i) => {
     const ph = periodPhase(i, s.cur, s.today, hour, ds);
@@ -160,41 +162,44 @@ export function renderTime(s, ui, ctx = {}) {
     const cls = `panel tper ${fold.kind}${open ? ' open' : ''}`;
     if (!open) return `<section class="${cls}" aria-label="${label}">${head}</section>`;
 
-    // ورقة مسطّرة: كل نص ساعة سطر، والفاضي سطر من غير كلام. والسطور المتسجلة ورا بعض بنفس المجال
-    // بتبان بلوك واحد (الاسم والمدة في أوله بس). وكل سطر لسه زرار لوحده عشان تقدر تلوّنه بلمسة.
-    const slots = periodSlots(list, hrs);
-    const catOf = (j) => (j >= 0 && j < slots.length ? slots[j].c : '');
-    const nowMin = minute;
-    const curHalf = nowMin >= 30 ? 1 : 0;
+    // ورقة مسطّرة: كل نص ساعة سطر، والفاضي سطر من غير كلام. السطور المتسجلة ورا بعض بنفس المجال
+    // بتبان بلوك واحد (المجال واسمه ومدته في أوله بس)، والملاحظة الجديدة بتبدأ بلوك جديد:
+    // شغل «ورقة اليوم» وبعده شغل «eCIR» بلوكين. وكل سطر لسه زرار لوحده عشان تقدر تلوّنه بلمسة.
+    const off = perHours.slice(0, i).reduce((a, l) => a + l.length * 2, 0);
+    const slots = allSlots.slice(off, off + list.length * 2);
+    const blk = (j) => (j >= 0 && j < slots.length ? blocks[off + j].id : -1);
     const rows = slots.map((sl, j) => {
       const { h, half } = sl;
       const cat = sl.c ? catMap.get(sl.c) : null;
       const note = sl.t;
+      // اسم الجزء: ملاحظة أول سطر في البلوك، حتى لو البلوك بدأ في الفترة اللي قبلها
+      const name = cat ? blocks[off + j].name : '';
       const isNow = isToday && h === hour && half === curHalf;
       const later = isToday && (order.indexOf(h) > order.indexOf(hour) || (h === hour && half > curHalf));
-      const first = cat && catOf(j - 1) !== sl.c;
-      const last = cat && catOf(j + 1) !== sl.c;
+      const first = cat && blk(j - 1) !== blk(j);
+      const last = cat && blk(j + 1) !== blk(j);
       let run = 0;
-      if (first) for (let k = j; catOf(k) === sl.c; k += 1) run += slots[k].w;
+      if (first) for (let k = j; blk(k) === blk(j); k += 1) run += 0.5;
       let slotInner = '';
       if (cat && first) {
-        slotInner = `<span class="hr-ic">${ico(cat.icon)}</span><b class="hr-cat">${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}${run !== 1 ? `<span class="hr-dur">${fmtHours(run)}</span>` : ''}`;
+        slotInner = `<span class="hr-ic">${ico(cat.icon)}</span><b class="hr-cat">${esc(cat.name)}</b>${name ? `<span class="hr-txt">${esc(name)}</span>` : ''}${run !== 1 ? `<span class="hr-dur">${fmtHours(run)}</span>` : ''}`;
       } else if (cat) {
-        slotInner = note ? `<span class="hr-txt">${esc(note)}</span>` : '';
+        // الملاحظة هنا يا فاضية يا نفس اسم البلوك (ملاحظة تانية كانت هتبدأ بلوك جديد)، فمش بنكررها
+        slotInner = note && partKey(note) !== partKey(name) ? `<span class="hr-txt">${esc(note)}</span>` : '';
       } else if (note) {
         slotInner = `<span class="hr-txt only">${esc(note)}</span><span class="hr-tag">اختار مجال</span>`;
       }
       const cls = cat
         ? `hr-slot filled tc-${cat.color || cat.id}${first ? ' first' : ''}${last ? ' last' : ''}`
         : note ? 'hr-slot untagged' : 'hr-slot';
-      const labelWord = cat ? `${cat.name}${note ? `، ${note}` : ''}` : note || 'فاضية';
+      const labelWord = cat ? `${cat.name}${name ? `، ${name}` : ''}` : note || 'فاضية';
       const tapHint = activeCat ? `، دوس تسجّلها ${activeCat.name}` : '';
       // السطر التاني: رقمه "٧:٣٠" من غير ص/م عشان يبان علامة جوه الساعة، والكلام المقري كامل
       const at = `من ${fmtHalfHour(h, half)}`;
       const tLabel = half ? fmt12(`${h}:30`) : fmtHour(h);
       const hAttr = `data-h="${h}" data-half="${half}"`;
       // خط «دلوقتي»: مكانه جوه النص ساعة (من ٣٠ دقيقة)
-      const m = (nowMin - half * 30) / 30;
+      const m = (minute - half * 30) / 30;
       return `<div class="hr-row h${half + 1}${isNow ? ' now' : ''}${later && !cat && !note ? ' later' : ''}">
           <button class="hr-t" type="button" data-act="hedit" ${hAttr} aria-label="تفاصيل ${at}"><span>${tLabel}</span></button>
           <button class="${cls}" type="button" data-act="hset" ${hAttr} aria-label="${at}: ${esc(labelWord)}${cat ? '' : esc(tapHint)}">${slotInner}</button>
@@ -209,7 +214,7 @@ export function renderTime(s, ui, ctx = {}) {
       </section>`;
   }).join('');
 
-  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute) : ''}
+  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart) : ''}
     ${brushBar}${periodsHtml}
     <button class="lnk2 tmore" type="button" data-act="sheet" data-sheet="energy">طاقتك وتوترك على مدار اليوم${ic(P.chev)}</button>`;
 }
@@ -235,7 +240,9 @@ export function hourSheet(h, hf, s, usage = {}) {
         <label class="f"><span class="lbl">عملت إيه في الوقت ده؟ (اختياري)</span>
           <input class="fld" data-role="hnote" data-focus autocomplete="off" enterkeyhint="done" placeholder="مثلاً: شغل على ورقة اليوم، طريق الشغل…" value="${esc(hf.t || '')}">
         </label>
+        <p class="note">الاسم الجديد بيبان جزء لوحده في الوقت ومتحسب لوحده، واللي بعده من غير اسم بيكمّله.</p>
       </form>
+      <div class="hnames" data-out="hnames"></div>
       <div>
         <span class="lbl">المدة من ${fmtHalfHour(h, hf.half)}</span>
         <div class="chs" role="group" aria-label="المدة">
@@ -250,10 +257,23 @@ export function hourSheet(h, hf, s, usage = {}) {
   };
 }
 
-export function updateHourSheet(sh, hf, s) {
+/** names: أسماء اتسجلت قبل كده في المجال المختار (الأحدث الأول)، تدوس عليها بدل ما تكتب، فالجزء يتجمع صح. */
+export function updateHourSheet(sh, hf, s, names = []) {
   if (!sh || !hf) return;
   for (const b of sh.querySelectorAll('[data-act="hcat"]')) {
     b.setAttribute('aria-pressed', b.dataset.c === hf.c);
+  }
+  const box = sh.querySelector('[data-out="hnames"]');
+  if (box) {
+    const cat = allTimeCatMap(s?.settings).get(hf.c);
+    const cur = partKey(sh.querySelector('[data-role="hnote"]')?.value ?? hf.t);
+    box.innerHTML = names.length
+      ? `<span class="lbl">سجّلت قبل كده${cat ? ` في «${esc(cat.name)}»` : ''}</span>
+        <div class="chs" role="group" aria-label="أسماء سجّلتها قبل كده">${names.map((n) => {
+          const on = partKey(n) === cur;
+          return `<button class="ch${on ? ' on' : ''}" type="button" data-act="hname" data-v="${esc(n)}" data-keep aria-pressed="${on}">${esc(n)}</button>`;
+        }).join('')}</div>`
+      : '';
   }
   for (const b of sh.querySelectorAll('[data-act="hspan"]')) {
     const on = +b.dataset.n === hf.span;

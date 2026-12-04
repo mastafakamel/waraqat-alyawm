@@ -10,7 +10,7 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, mergeCatHrs, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, mergeCatHrs, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
@@ -296,7 +296,7 @@ function render() {
     }
     updateAiSheet(sh, state);
     if (ui.month) updateMonth(sh, ui.month, state, ui.monthStatus);
-    if (ui.hf) updateHourSheet(sh, ui.hf, state);
+    if (ui.hf) updateHourSheet(sh, ui.hf, state, hourNames(ui.hf.c));
     if (ui.gdet) {
       const g = state.goals.find((x) => String(x.id) === String(ui.gdet));
       if (g) updateGoalDetail(sh, g, ctx.sys, state);
@@ -1358,12 +1358,22 @@ function paintNow(hStr, c, halfStr) {
   const at = half != null ? fmtHalfHour(+hStr, half) : `الساعة ${fmtHour(+hStr)}`;
   toast(`${at}: ${cat.name}`, 'رجّع', () => saveHrs(before));
 }
+/**
+ * أسماء الأجزاء اللي تختار منها في شاشة النص ساعة، للمجال c: من اليوم المفتوح، وبعدين الأيام اللي حواليه
+ * (الأحدث الأول)، وفي الشغل كمان تصنيفات شاشة «الشغل» والمشاريع اللي في الإعدادات.
+ */
+function hourNames(c) {
+  const past = [...win.days].filter(([k]) => k !== state.cur).sort((a, b) => b[0].localeCompare(a[0])).map(([, d]) => d);
+  const wp = (d) => [1, 2, 3, 4].map((i) => d?.[`w${i}p`]);
+  const extra = c === 'work' ? [...wp(state.day), ...past.flatMap(wp), ...(state.settings.projects || [])] : [];
+  return recentPartNames([state.day, ...past], c, extra, 6, state.settings.dayStart);
+}
 function openHourEdit(h, halfStr) {
   const half = readHalf(halfStr) ?? 0;
   const part = hourPartAt(state.day.hrs?.[String(h)], half);
   ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || '', span: 1 };
   openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), onClose: () => { ui.hf = null; } });
-  updateHourSheet(sheetEl(), ui.hf, state);
+  updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
   afterOpen();
 }
 /** نفس المجال على كل نص في المدة، والملاحظة في أول نص بس عشان ماتتكررش في كل سطر. */
@@ -2143,6 +2153,26 @@ document.addEventListener('click', async (e) => {
       setK('workOff', state.day.workOff ? '' : true);
       return undefined;
     case 'workfromtime': {
+      // لو ملاحظات تاب الوقت قسمت الشغل لأجزاء بأسامي، كل جزء بيروح لتصنيف لوحده (اسمه وساعاته)
+      const rows = partsToWorkRows(catParts(state.day, 'work', state.settings.dayStart));
+      if (rows.length > 1 || rows[0]?.p) {
+        const keys = [1, 2, 3, 4].flatMap((i) => [`w${i}p`, `w${i}h`]);
+        const before = Object.fromEntries(keys.map((k) => [k, state.day[k] ?? '']));
+        const patch = {};
+        [1, 2, 3, 4].forEach((i) => {
+          const r = rows[i - 1];
+          patch[`w${i}p`] = r ? r.p : '';
+          patch[`w${i}h`] = r ? String(r.h) : '';
+        });
+        setMany(patch);
+        // عدد خانات التصنيفات بيتحسب وقت ما الشاشة بتتفتح، فبنفتحها تاني عشان التصنيفات الجديدة تبان (زي «+ تصنيف تاني»)
+        ui.workRows = rows.length;
+        if (ui.guide) showStep();
+        else openNamed('work', { keepRows: true });
+        const total = rows.reduce((a, r) => a + r.h, 0);
+        const where = rows.length === 1 ? 'لتصنيف ١' : rows.length === 2 ? 'لتصنيفين' : `لـ ${fmtNum(rows.length)} تصنيفات`;
+        return toast(`اتنقلت ${fmtHours(total)} ${where}`, 'رجّع', () => setMany(before));
+      }
       const h = b.dataset.h;
       const before = state.day.w1h ?? '';
       setK('w1h', h);
@@ -2223,11 +2253,21 @@ document.addEventListener('click', async (e) => {
     case 'hset': return paintHour(b.dataset.h, b.dataset.half);
     case 'hedit': return openHourEdit(+b.dataset.h, b.dataset.half);
     case 'hcat':
-      if (ui.hf) { ui.hf.c = b.dataset.c; updateHourSheet(sheetEl(), ui.hf, state); }
+      if (ui.hf) { ui.hf.c = b.dataset.c; updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c)); }
       return undefined;
     case 'hspan':
-      if (ui.hf) { ui.hf.span = +b.dataset.n; updateHourSheet(sheetEl(), ui.hf, state); }
+      if (ui.hf) { ui.hf.span = +b.dataset.n; updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c)); }
       return undefined;
+    case 'hname': {
+      // اسم من اللي سجّلتهم قبل كده: بيتكتب في الملاحظة بنفس الشكل، والدوسة التانية عليه بتمسحه
+      const inp = sheetEl()?.querySelector('[data-role="hnote"]');
+      if (!ui.hf || !inp) return undefined;
+      const v = partKey(inp.value) === partKey(b.dataset.v) ? '' : b.dataset.v;
+      inp.value = v;
+      ui.hf.t = v;
+      updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
+      return undefined;
+    }
     case 'hsave': return saveHourSheet();
     case 'hclear': return clearHourSheet();
     case 'guide': return startGuide(b.dataset.q);

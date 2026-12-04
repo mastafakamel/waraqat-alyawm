@@ -4,7 +4,7 @@ import {
   SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
-  suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord,
+  suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
 } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 import { HINTS, salahRow } from './today.js';
@@ -187,9 +187,18 @@ function workBody(s, ui, { guide = false } = {}) {
   const rows = Math.min(4, Math.max(1, used.length ? Math.max(...used) : 0, ui.workRows || 1));
 
   const timeWorkH = timeByCat(s.day, cfg).by.work || 0;
+  // أجزاء الشغل من ملاحظات تاب الوقت: لو فيه أسماء، كل جزء بيتنقل لتصنيف لوحده
+  const parts = catParts(s.day, 'work', cfg.dayStart);
+  const named = parts.some((x) => x.name);
+  const partsTxt = named
+    ? `<span class="wk-parts">${parts.map((x) => `${esc(x.name || 'من غير اسم')} ${fmtHours(x.hours)}`).join('، ')}</span>`
+    : '';
+  const moveTxt = named && parts.length > 1
+    ? `انقلهم ${parts.length > 4 ? 'لـ ٤ تصنيفات' : parts.length === 2 ? 'لتصنيفين' : `لـ ${fmtNum(parts.length)} تصنيفات`}`
+    : 'انقلها لتصنيف ١';
   const timeBanner = timeWorkH > 0 ? `<div class="wk-link">
-      <span>سجّلت في تاب «الوقت»: <b>${fmtHours(timeWorkH)}</b> شغل</span>
-      <button type="button" class="tfill" data-act="workfromtime" data-h="${timeWorkH}">انقلها لتصنيف ١</button>
+      <span>سجّلت في تاب «الوقت»: <b>${fmtHours(timeWorkH)}</b> شغل${partsTxt}</span>
+      <button type="button" class="tfill" data-act="workfromtime" data-h="${timeWorkH}">${moveTxt}</button>
     </div>` : '';
 
   const offBtn = `<button class="ch wide${s.day.workOff ? ' on' : ''}" type="button" data-act="workoff" aria-pressed="${!!s.day.workOff}">
