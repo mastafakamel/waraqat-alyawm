@@ -35,7 +35,7 @@ import { moneyShell, updateMoney } from './views/money.js';
 import { SUGGEST, metricSheet, metricForm, updateMetricForm } from './views/metrics.js';
 import {
   settingsSheet, updateSettings, updateCfgWarn, periodFormSheet, updatePeriodForm, periodDetailSheet, updatePeriodDetail,
-  habitFormSheet, pillarFormSheet, timeCatFormSheet,
+  habitFormSheet, timeCatFormSheet, pastPeriodsSheet,
 } from './views/settings.js';
 import { requestReport, aiError, AI_FIELD } from './ai.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
@@ -55,12 +55,12 @@ const ui = {
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
-  flt: null, tswap: null, gdet: null, laf: null, lafFrom: null, rev: null,
+  flt: null, tswap: null, gdet: null, laf: null, rev: null,
   mf: null, mfFrom: null,
-  accOpen: new Set(['period']),
+  accOpen: new Set(['targets']),
   enPick: null, // الفترة اللي بتقيّم طاقتها في كارت «طاقتك على مدار اليوم»
-  pf: null, pfFrom: null, pdet: null,
-  hbf: null, hbfFrom: null, grf: null, tcf: null,
+  pf: null, pdet: null,
+  hbf: null, tcf: null,
   ee: null, te: null, ie: null,
   sf: { email: '' },
   push: null,
@@ -285,7 +285,7 @@ function render() {
   if (sh) {
     syncFields(sh, state.day);
     updateOutputs(sh, state, ui);
-    updateSettings(sh, state, ui, sx(), allDaysSync());
+    updateSettings(sh, state, ui, sx());
     if (ui.mf) updateMetricForm(sh, ui.mf, state);
     if (ui.pf) updatePeriodForm(sh, ui.pf, state);
     if (ui.pdet) {
@@ -317,7 +317,7 @@ function scheduleNotifSync() {
 async function refreshPushUi() {
   ui.push = await getPushState();
   const sh = sheetEl();
-  if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx(), allDaysSync());
+  if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
 }
 function handleOpenTarget(rawUrl) {
   let open = '';
@@ -443,7 +443,9 @@ function afterOpen() {
 function openNamed(id, { keepRows = false } = {}) {
   if (!keepRows) ui.workRows = 1;
   withHistory();
-  openSheet(sheetFor(id, state, ui));
+  const sh = sheetFor(id, state, ui);
+  if (!sh) return;
+  openSheet(sh);
   afterOpen();
 }
 
@@ -775,11 +777,10 @@ function openSettings(focusAcc = null) {
   ui.pf = null;
   ui.pdet = null;
   ui.hbf = null;
-  ui.grf = null;
   ui.tcf = null;
   if (focusAcc) ui.accOpen = new Set([focusAcc]);
   openSheet(settingsSheet());
-  updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
+  updateSettings(sheetEl(), state, ui, sx());
   refreshPushUi();
   if (focusAcc) showAcc(focusAcc);
 }
@@ -829,9 +830,8 @@ function deleteMetric() {
   if (r) toast(`اتمسح "${r.item.n}"`, 'رجّع', () => restoreItem('metrics', r));
 }
 
-// ---------- إدارة العادات والأركان ومجالات الوقت في الإعدادات ----------
+// ---------- إدارة العادات (بيتها «الخطة») ومجالات الوقت (في الإعدادات) ----------
 function openHabitForm(k) {
-  ui.hbfFrom = sheetEl()?.querySelector('[data-out="sroot"]') ? 'settings' : null;
   const h = k ? state.settings.habits.find((x) => x.k === k) : null;
   ui.hbf = h
     ? { origK: h.k, n: h.n, g: h.g, numU: h.numU || '', rem: h.rem || '' }
@@ -874,8 +874,7 @@ function saveHabitForm() {
     patchSettings({ habits: list });
     toast(`اتضافت عادة «${n}»`);
   }
-  if (ui.hbfFrom === 'settings') openSettings('habits');
-  else requestClose();
+  requestClose();
 }
 function deleteHabitForm() {
   if (!ui.hbf?.origK) return;
@@ -883,36 +882,15 @@ function deleteHabitForm() {
   const next = before.filter((x) => x.k !== ui.hbf.origK);
   if (!next.length) return toastErr('لازم تفضل عادة واحدة على الأقل');
   patchSettings({ habits: next });
-  if (ui.hbfFrom === 'settings') openSettings('habits');
-  else requestClose();
+  requestClose();
   return toast('اتمسحت العادة', 'رجّع', () => patchSettings({ habits: before }));
 }
 // «جمّد» من جوه شاشة تعديل العادة (اتشال من الـ chip نفسها في الخطة)
 function freezeHabitForm() {
   const k = ui.hbf?.origK;
   if (!k) return;
-  const from = ui.hbfFrom;
   setHabitActive(k, false);
-  if (from === 'settings') openSettings('habits');
-  else requestClose();
-}
-
-function openPillarForm() {
-  ui.grf = { name: '', icon: 'target' };
-  openSheet({ ...pillarFormSheet(ui.grf), draft: 'pillar:new', onClose: () => { ui.grf = null; } });
-}
-function savePillarForm() {
-  const sh = sheetEl();
-  const name = (sh?.querySelector('[data-role="grfname"]')?.value || '').trim();
-  if (!name) {
-    toastErr('اكتب اسم الركن');
-    sh?.querySelector('[data-role="grfname"]')?.focus();
-    return;
-  }
-  const next = [...state.settings.habitGroups, { id: `g_${uid().slice(-5)}`, name, icon: ui.grf?.icon || 'target' }];
-  patchSettings({ habitGroups: next });
-  toast(`اتضاف ركن «${name}»`);
-  openSettings('habits');
+  requestClose();
 }
 
 function openTimeCatForm(id) {
@@ -1010,7 +988,6 @@ function defaultPeriodUnit(kind, src) {
 
 function openPeriodForm(id, prefill = null) {
   refreshToday();
-  ui.pfFrom = sheetEl()?.querySelector('[data-out="sroot"]') ? 'settings' : null;
   const p = id ? findPeriod(id) : null;
   const g = p?.goal || null;
   const len = p ? 0 : 11;
@@ -1109,8 +1086,7 @@ function savePeriodForm() {
     toast(`بدأت فترة جديدة بالهدف «${gTitle || name || periodLabel(p)}»`);
     return;
   }
-  if (ui.pfFrom === 'settings') openSettings('period');
-  else requestClose();
+  requestClose();
   toast(`بدأت فترة جديدة: ${name || periodLabel(p)}`, 'رجّع', () => {
     state.periods = before;
     saveList('periods');
@@ -1120,8 +1096,7 @@ function savePeriodForm() {
 function deletePeriod(id) {
   const r = removeItem('periods', id);
   if (!r) return;
-  if (ui.pfFrom === 'settings') openSettings('period');
-  else requestClose();
+  requestClose();
   toast('اتمسحت الفترة', 'رجّع', () => restoreItem('periods', r));
 }
 
@@ -1219,7 +1194,7 @@ async function login(form, isNew) {
     toast(isNew ? 'بيعمل الحساب…' : 'بيدخل…');
     await (isNew ? signUp : signIn)(email, pass);
     ui.sf = { email: '' };
-    updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
+    updateSettings(sheetEl(), state, ui, sx());
     return toast(isNew ? 'الحساب اتعمل، والمزامنة شغالة' : 'دخلت، والمزامنة شغالة');
   } catch (e) {
     return toastErr(loginError(e));
@@ -1803,7 +1778,6 @@ function doTaskSwapFreeze() {
 
 // ---------- خريطة مجالات الحياة القابلة للتخصيص ----------
 function openLifeAreaForm(id) {
-  ui.lafFrom = sheetEl()?.querySelector('[data-out="sroot"]') ? 'settings' : null;
   const areas = activeLifeAreas(state.settings);
   const a = id ? areas.find((x) => x.id === id) : null;
   ui.laf = a
@@ -1839,8 +1813,7 @@ function saveLifeAreaForm() {
     patchSettings({ lifeAreas: list });
     toast(`اتضاف مجال «${name}»`);
   }
-  if (ui.lafFrom === 'settings') openSettings('areas');
-  else requestClose();
+  requestClose();
 }
 function deleteLifeAreaForm() {
   if (!ui.laf?.origId) return;
@@ -1849,8 +1822,7 @@ function deleteLifeAreaForm() {
   if (!next.length) return toastErr('لازم يفضل مجال حياة واحد على الأقل');
   if (ui.planView === `area:${ui.laf.origId}`) ui.planView = 'areas';
   patchSettings({ lifeAreas: next });
-  if (ui.lafFrom === 'settings') openSettings('areas');
-  else requestClose();
+  requestClose();
   return toast('اتمسح المجال', 'رجّع', () => patchSettings({ lifeAreas: before }));
 }
 
@@ -2106,16 +2078,11 @@ document.addEventListener('click', async (e) => {
     const next = (habit ? cycleHabit : cycleTri)(before);
     haptic(next === 2 ? 'done' : 'tap');
     setK(k, next);
-    // أول «تم» على عادة ليها تفاصيل (زي دقايق التمرين) وتفاصيلها فاضية: شاشتها بتفتح عشان تسجّلها بالمرة
-    const h = habit ? activeHabits(state.settings).find((x) => x.k === k) : null;
+    // أول «تم» على عادة ليها تفاصيل (زي دقايق التمرين) وتفاصيلها فاضية: شاشتها بتفتح عشان تسجّلها بالمرة.
+    // جوه شاشة (زي «عادات لسه فاضية») لأ: الشاشة اللي إنت فيها ماتتقفلش، والتفاصيل ليها سطر في «اليوم»
+    const h = habit && !b.closest('#ov') ? activeHabits(state.settings).find((x) => x.k === k) : null;
     if (h && habitAsksDetail(state.day, h, before, next)) openNamed(`hd:${k}`);
     return undefined;
-  }
-  if (b.dataset.hv) {
-    const k = b.dataset.hv;
-    const v = +b.dataset.v;
-    haptic(v === 2 ? 'done' : 'tap');
-    return setK(k, +state.day[k] === v ? '' : v);
   }
   const sg = b.closest('[data-seg]');
   if (sg && b.dataset.v) {
@@ -2533,6 +2500,7 @@ document.addEventListener('click', async (e) => {
       return undefined;
     // الفترات وتحدّي الفترة
     case 'pdetail': return openPeriodDetail(id);
+    case 'ppast': return openSheet(pastPeriodsSheet(state, allDaysSync()));
     case 'pform': return openPeriodForm(id);
     case 'pflen':
       if (ui.pf) {
@@ -2616,7 +2584,7 @@ document.addEventListener('click', async (e) => {
       const v = b.dataset.v;
       const opening = !ui.accOpen.has(v);
       ui.accOpen = new Set(opening ? [v] : []);
-      updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
+      updateSettings(sheetEl(), state, ui, sx());
       if (opening) showAcc(v);
       return;
     }
@@ -2625,10 +2593,6 @@ document.addEventListener('click', async (e) => {
       return toast(`بداية اليوم بقت ${fmtNum(+b.dataset.v)} الفجر`);
     case 'settoggle':
       return patchSettings({ [b.dataset.k]: !state.settings[b.dataset.k] });
-    case 'htoggle': {
-      const list = state.settings.habits.map((h) => (h.k === b.dataset.k ? { ...h, on: h.on === false } : h));
-      return patchSettings({ habits: list });
-    }
     case 'hform': return openHabitForm(b.dataset.k);
     case 'hfgrp':
       if (ui.hbf) {
@@ -2639,14 +2603,6 @@ document.addEventListener('click', async (e) => {
     case 'hfsave': return saveHabitForm();
     case 'hfdel': return deleteHabitForm();
     case 'hffreeze': return freezeHabitForm();
-    case 'grfform': return openPillarForm();
-    case 'grfico':
-      if (ui.grf) {
-        ui.grf.icon = b.dataset.v;
-        for (const x of sheetEl().querySelectorAll('[data-act="grfico"]')) x.setAttribute('aria-pressed', x.dataset.v === ui.grf.icon);
-      }
-      return undefined;
-    case 'grfsave': return savePillarForm();
     case 'tctoggle': {
       const list = state.settings.timeCats.map((c) => (c.id === id ? { ...c, on: c.on === false } : c));
       return patchSettings({ timeCats: list });
@@ -2840,7 +2796,7 @@ document.addEventListener('focusout', (e) => {
   if (e.target.dataset?.hrem || e.target.dataset?.ncfg) {
     setTimeout(() => {
       const sh = sheetEl();
-      if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx(), allDaysSync());
+      if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
     }, 0);
   }
   // أقصى نوم بيتصلّح لوحده لو اتكتب تحت المطلوب، فخانته تعرض اللي اتحفظ فعلاً بعد ما تسيبها

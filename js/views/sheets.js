@@ -1,14 +1,14 @@
 // views/sheets.js — الشاشات اللي بتطلع من تحت، وأسئلة "سؤال بسؤال"، وشاشات التعديل (مصروف، مهمة، فكرة).
 
 import {
-  SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
-  STAR_ITEMS, periodsFor, periodIndex, activeHabitGroups, timeByCat, incomeTotal,
+  SLEEP_QUAL, NAP_OPTS, STRESS_OPTS, POST_REASONS, TASK_CATS,
+  STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
   habitHasDetail, habitNumKey,
 } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
-import { HINTS, salahRow } from './today.js';
+import { HINTS, salahRow, habitTile } from './today.js';
 
 // ---------- قطع صغيرة ----------
 function input(k, { label, type = 'text', dt = 'txt', im = '', ph = '', cls = '', ekh = 'next', focus = false } = {}) {
@@ -74,27 +74,18 @@ function screenBody(s, ui) {
 }
 
 /**
- * «طاقتك وتوترك»: طاقة الفترات الأربعة (والفترة اللي إنت فيها متعلّمة)، والتوتر وسببه، والإرهاق، واللي رفع ووطّى طاقتك.
- * المزاج من ٥ مش هنا: مكانه في «اليوم». و«مهام من غير تخطيط» راحت «أجّلت إيه؟».
+ * «التوتر والأسباب»: التوتر وسببه، والإرهاق، واللي رفع ووطّى طاقتك، والقهوة. كل حاجة هنا ليها بيت واحد:
+ * الطاقة نفسها (١–٥) بتتسجل بالدواير في «الوقت» بس، والمزاج و«حالتك» في «اليوم».
  */
 function energyBody(s, ui) {
-  const pers = periodsFor(s.settings.dayStart);
-  const nowIdx = s.cur === s.today ? periodIndex(new Date().getHours(), s.settings.dayStart) : -1;
   const recUp = recentValues(ui.hist, 'up', s.cur, 4);
   const recDown = recentValues(ui.hist, 'down', s.cur, 4);
-  return `<div class="en-sheet">
-      <div class="en-sh"><span class="lbl">طاقتك في كل فترة</span><span class="en-ends">١ واطية، ٥ عالية</span></div>
-      ${pers.map(([k, l], i) => `<div class="en-line${i === nowIdx ? ' now' : ''}"><span>${l}${i === nowIdx ? '<small>دلوقتي</small>' : ''}</span>${rate(`${k}e`, { label: `طاقة ${l}` })}</div>`).join('')}
-    </div>
-    <div class="per st-blk">
+  const cafVal = +s.day.caf || 0;
+  return `<div class="per st-blk">
       <span class="lbl">التوتر النهارده</span>
       ${seg('stress', STRESS_OPTS, 3)}
       <div class="st-why">${input('tens', { ph: 'سببه إيه؟ (اختياري)', ekh: 'next' })}</div>
       <button class="tri" type="button" data-tri="tired" data-label="إرهاق غير معتاد"><i></i><span>إرهاق غير معتاد</span><small>دوس تاني للجزئي</small></button>
-    </div>
-    <div class="per">
-      <span class="lbl">حالتك النهارده<small class="lbl-h">اختياري</small></span>
-      <div class="chs">${MOOD_TAGS.map((t) => chip('moodTag', t, esc(t))).join('')}</div>
     </div>
     <div class="per">
       <span class="lbl">رفع طاقتك</span>
@@ -103,28 +94,35 @@ function energyBody(s, ui) {
       <span class="lbl" style="margin-top:4px">وطّى طاقتك</span>
       ${recDown.length ? `<div class="chs">${recDown.map((x) => chip('down', x, esc(x))).join('')}</div>` : ''}
       ${input('down', { ph: 'مثلاً: سهر، تشتيت، ضغط شغل…', ekh: 'done' })}
+    </div>
+    <div class="per">
+      <div class="g-manrow"><span>قهوة وشاي (كوباية)</span>
+        <div class="g-manbtns">
+          <button type="button" class="wk-nav" data-act="cafstep" data-d="-1" aria-label="نقص كوباية">−</button>
+          <b data-out="cafval">${cafVal ? fmtNum(cafVal) : '—'}</b>
+          <button type="button" class="wk-nav" data-act="cafstep" data-d="1" aria-label="زوّد كوباية">${ic(P.plus)}</button>
+        </div>
+      </div>
+      ${timeChips('cafl', 'آخر كوباية', ui, s, '16:00')}
     </div>`;
 }
 
+/** ملخص فترة قديم (من قبل ما «الوقت» يبقى ساعة بساعة). طاقة الفترة بقت بالدواير في «الوقت». */
 function periodBody(i, s) {
-  const [k, label, range] = periodsFor(s.settings.dayStart)[i];
+  const [k, , range] = periodsFor(s.settings.dayStart)[i];
   return `<p class="note" style="margin:0">${range}</p>
-    ${input(`${k}t`, { label: 'ملخص الفترة (اختياري)', ph: 'مثلاً: شغل على الموقع', focus: true, ekh: 'done' })}
-    <div><span class="lbl">طاقتك</span>${rate(`${k}e`, { label: `طاقة ${label}` })}<div class="ends"><span>واطية</span><span>عالية</span></div></div>
-    <button class="lnk2" type="button" data-act="sheet" data-sheet="energy">طاقتك وتوترك على مدار اليوم</button>`;
+    ${input(`${k}t`, { label: 'ملخص الفترة (اختياري)', ph: 'مثلاً: شغل على الموقع', focus: true, ekh: 'done' })}`;
 }
 
 /**
- * تفاصيل عادة واحدة: التمرين (نوعه ووقته وأرقامه)، أو رقم العادة بوحدته (صفحات، دقايق…).
- * شاشة كل العادات وشاشة العادة الواحدة بيستخدموها، فالشكل والمفاتيح واحدة في المكانين.
- * solo: شاشة العادة لوحدها، فاسم العادة في العنوان ومش محتاج يتكرر جوه.
+ * تفاصيل عادة واحدة في شاشتها: التمرين (نوعه ووقته وأرقامه)، أو رقم العادة بوحدته (صفحات، دقايق…).
+ * دي المكان الوحيد لتفاصيل العادة، واسم العادة في عنوان الشاشة.
  */
-function habitDetailHtml(h, s, ui, { solo = false } = {}) {
+function habitDetailHtml(h, s, ui) {
   if (h.workout) {
     const recWk = recentValues(ui.hist, 'ext', s.cur, 4);
     const wkPresets = [...new Set([...recWk, 'مقاومة', 'كارديو', 'مشي'])].slice(0, 5);
     return `<div class="wk-box">
-        ${solo ? '' : `<div class="wk-bh"><b>تفاصيل التمرين (${esc(h.n)})</b></div>`}
         <span class="lbl">نوع التمرين</span>
         <div class="chs">${wkPresets.map((t) => chip('ext', t, esc(t))).join('')}</div>
         ${input('ext', { ph: 'مثلاً: صدر وتراي، جري، مقاومة…' })}
@@ -141,7 +139,7 @@ function habitDetailHtml(h, s, ui, { solo = false } = {}) {
   const chs = h.chips?.length
     ? `<div class="chs">${h.chips.map((n) => chip(nk, String(n), `${fmtNum(n)}${u === 'دقيقة' ? 'د' : u === 'صفحة' ? 'ص' : ''}`, `${h.n}: ${fmtNum(n)} ${u}`)).join('')}</div>`
     : '';
-  const lbl = solo ? (u ? `كام ${esc(u)}؟` : 'الرقم') : `${esc(h.n)}${u ? ` (${esc(u)})` : ''}`;
+  const lbl = u ? `كام ${esc(u)}؟` : 'الرقم';
   return `<div class="hnum-blk">
       <span class="lbl">${lbl}</span>
       ${chs}
@@ -158,42 +156,9 @@ function habitDetSheet(k, s, ui) {
     label: h.n,
     head: head(`${esc(h.n)}: اتسجلت ✓`),
     body: `<p class="note" style="margin:0">سجّل ${what} بالمرة، أو اقفل لو مش عايز. والعادة متسجلة «تم» في الحالتين.</p>
-      ${habitDetailHtml(h, s, ui, { solo: true })}`,
+      ${habitDetailHtml(h, s, ui)}`,
     foot: done,
   };
-}
-
-/** أرقام وتفاصيل العادات المفكوكة حسب الأركان + تفاصيل التمرين + الكافيين. */
-function habitsBody(s, ui) {
-  const groups = activeHabitGroups(s.settings);
-  const cafVal = +s.day.caf || 0;
-
-  let html = '';
-  for (const g of groups) {
-    const detailed = g.items.filter(habitHasDetail);
-    if (!detailed.length && g.id !== 'health' && g.id !== 'growth') continue;
-    let body = '';
-    for (const h of detailed) body += habitDetailHtml(h, s, ui);
-    if (g.id === 'health') {
-      body += `<div class="hnum-blk">
-          <div class="g-manrow"><span>قهوة / شاي (كوباية)</span>
-            <div class="g-manbtns">
-              <button type="button" class="wk-nav" data-act="cafstep" data-d="-1" aria-label="نقص كوباية">−</button>
-              <b data-out="cafval">${cafVal ? fmtNum(cafVal) : '—'}</b>
-              <button type="button" class="wk-nav" data-act="cafstep" data-d="1" aria-label="زوّد كوباية">${ic(P.plus)}</button>
-            </div>
-          </div>
-          ${timeChips('cafl', 'آخر كوباية كافيين', ui, s, '16:00')}
-        </div>`;
-    }
-    if (g.id === 'growth') {
-      body += input('learnt', { label: 'اتعلمت إيه النهارده؟', ph: 'فكرة أو معلومة جديدة…', ekh: 'done' });
-    }
-    if (body) {
-      html += `<div class="per"><div class="per-h"><b>${esc(g.name)}</b></div>${body}</div>`;
-    }
-  }
-  return html || '<p class="note">مفيش عادات ليها أرقام تفصيلية. تقدر تضيف وحدة لأي عادة من الإعدادات.</p>';
 }
 
 /** الشغل: إجازة + ربط بتاب الوقت + تصنيفات الشغل + ساعات + تركيز عميق. */
@@ -273,6 +238,7 @@ function topBody(s, ui) {
   return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
     <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="next" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
   </label>
+  ${input('learnt', { label: 'اتعلمت إيه النهارده؟', ph: 'فكرة أو معلومة جديدة…' })}
   <div class="per np-dec">
     <span class="lbl">أولوية بكرة<small class="lbl-h">اختياري، هتظهرلك الصبح في «خطتك»</small></span>
     ${input('nextp', { label: 'هتعمل إيه بالظبط؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
@@ -390,16 +356,15 @@ export function ideaEditSheet(it, ie, s) {
  * القايمة بتتحسب وقت ما الشاشة تفتح، فالعادة اللي بتجاوبها بتفضل قدامك لو حبيت تغيّر.
  */
 export function habitsLeftBody(s) {
-  const left = habitsUnlogged(s.day, s.settings);
-  if (!left.length) return '<p class="gsub">كل العادات متسجلة.</p>';
-  return `<div class="hleft">${left.map((h) => `<div class="hl-row">
-      <span class="hl-n">${esc(h.n)}</span>
-      <div class="hl-seg" role="group" aria-label="${esc(h.n)}">
-        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="2">تم</button>
-        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="1">جزئي</button>
-        <button class="pk" type="button" data-hv="${esc(h.k)}" data-v="-1">لأ</button>
-      </div>
-    </div>`).join('')}
+  const left = new Set(habitsUnlogged(s.day, s.settings).map((h) => h.k));
+  if (!left.size) return '<p class="gsub">كل العادات متسجلة.</p>';
+  // نفس بلاطات «اليوم» بالظبط (نفس الدوسة ونفس الألوان)، بس للي لسه فاضية
+  const tiles = activeHabitGroups(s.settings)
+    .flatMap((g) => g.items.filter((h) => left.has(h.k)).map((h) => habitTile(h, g, s.day)))
+    .join('');
+  return `<div class="hleft">
+    <p class="gsub">دوس: تم ← جزئي ← لأ</p>
+    <div class="htiles">${tiles}</div>
     <button class="hl-rest" type="button" data-act="hrestno">الباقي كله «لأ»</button>
   </div>`;
 }
@@ -409,22 +374,23 @@ const SHEETS = {
   hleft: { title: 'عادات لسه فاضية', body: habitsLeftBody },
   sleep: { title: 'النوم', body: sleepBody },
   screen: { title: 'الموبايل والشاشة', body: screenBody },
-  energy: { title: 'طاقتك وتوترك', body: energyBody },
-  habits: { title: 'أرقام وتفاصيل العادات', body: habitsBody },
+  energy: { title: 'التوتر والأسباب', body: energyBody },
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },
   top: { title: 'أهم حاجة حصلت', body: topBody },
 };
 
+/** null لو الشاشة مالهاش وجود (زي عادة اتمسحت أو مالهاش تفاصيل)، فاللي بيفتحها مايعملش حاجة. */
 export function sheetFor(id, s, ui) {
   const hd = /^hd:(.+)$/.exec(id);
-  if (hd) return habitDetSheet(hd[1], s, ui) || sheetFor('habits', s, ui);
+  if (hd) return habitDetSheet(hd[1], s, ui);
   const p = /^p([1-4])$/.exec(id);
   if (p) {
     const title = periodsFor(s.settings.dayStart)[+p[1] - 1][1];
     return { label: title, head: head(title), body: periodBody(+p[1] - 1, s), foot: done };
   }
   const sh = SHEETS[id];
+  if (!sh) return null;
   return { label: sh.title, head: head(sh.title), body: sh.body(s, ui), foot: done };
 }
 

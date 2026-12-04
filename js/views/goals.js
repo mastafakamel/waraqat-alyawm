@@ -378,11 +378,37 @@ function renderNowView(s, sys, ctx = {}) {
       <button type="button" class="lnk" data-act="fltform" data-kind="habit" data-st="active">${ic(P.plus)} عادة صغيرة جديدة${ic(P.chev)}</button>
     </section>` : `<div class="list"><p class="empty-s">مفيش عادات شغّالة دلوقتي. <button type="button" class="bk-link" data-act="fltform" data-kind="habit" data-st="active">+ ضيف عادة</button></p></div>`}`;
 
-  // تحدّي الفترة (اتنقل هنا من غير ما يتشال من شاشة اليوم): تخطيط على مدى أيام
-  const periodCard = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
+  const periodCard = periodHome(s, ctx);
 
   // الترتيب: تحذير كسر القاعدة ← المشروع ← تحدّي الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
   return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${moreSection}${habitsSection}`;
+}
+
+/**
+ * الفترة وتحدّيها: بيتها هنا بس («اليوم» بيقول عليها في آخر يوم، والإعدادات مافيهاش نسخة).
+ * فترة شغالة بتحدّي: الكارت. من غير تحدّي أو من غير فترة: سطر بيفتح التفاصيل أو «ابدأ فترة».
+ * وتحتها باب «الفترات اللي فاتت» لو فيه.
+ */
+function periodHome(s, ctx) {
+  const p = ctx.curPeriod;
+  const card = periodCardToday(p, ctx.periodEv, s);
+  const pastN = (s.periods || []).filter((x) => x.id !== p?.id).length;
+  const past = pastN ? `<button class="v-row x" type="button" data-act="ppast">
+      <span class="v-n">الفترات اللي فاتت</span><span class="v-v">${fmtNum(pastN)}</span>
+      <span class="v-ref">نتيجة كل تحدّي، ودرس كل فترة</span>${ic(P.chev)}
+    </button>` : '';
+  if (card) return `${card}${past ? `<section class="v-list plan-more" aria-label="الفترات اللي فاتت">${past}</section>` : ''}`;
+  const now = p
+    ? `<button class="v-row x" type="button" data-act="pdetail" data-id="${esc(p.id)}">
+        <span class="v-n">${esc(p.name || 'الفترة دي')}</span><span class="v-v">من غير تحدّي</span>
+        <span class="v-ref">حدّد تحدّي واحد تقيس عليه نجاحها</span>${ic(P.chev)}
+      </button>`
+    : `<button class="v-row x" type="button" data-act="pform">
+        <span class="v-n">مفيش فترة شغالة</span><span class="v-v">ابدأ فترة</span>
+        <span class="v-ref">أيام محددة وتحدّي واحد تقيس عليه نجاحها</span>${ic(P.chev)}
+      </button>`;
+  return `<div class="sec"><b>الفترة</b></div>
+    <section class="v-list plan-more" aria-label="الفترة">${now}${past}</section>`;
 }
 
 /** chip عادة: لمسة واحدة بتفتح التعديل، و«جمّد» اتنقل جوه شاشة التعديل (كان زرار على كل عادة). */

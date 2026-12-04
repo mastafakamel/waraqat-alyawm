@@ -1,4 +1,5 @@
-// views/settings.js — شاشة الإعدادات المنظّمة (أقسام بتتفتح وتتقفل) + إدارة الفترات وتحدّي الفترة + العادات والتصنيفات.
+// views/settings.js — شاشة الإعدادات (إعدادات بجد بس: المطلوب، والتنبيهات، والتصنيفات، وبنود اليوم، ومقاييسي، والحساب)
+// + شاشات الفترة وتحدّيها، وفورم العادة، وفورم مجال الوقت. الفترة والعادات والمجالات بيتها «الخطة»، والإعدادات مافيهاش نسخة منهم.
 
 import {
   STAR_ITEMS, CORE_KEYS, PERIOD_GOAL_KINDS, TIME_CAT_COLORS, periodsFor, activeHabits, activeLifeAreas, isBacklogGoal,
@@ -11,10 +12,9 @@ import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 const cnt = (n) => (n ? fmtNum(n) : '');
 const ofCnt = (a, b) => `${a ? fmtNum(a) : 'لسه'} من ${fmtNum(b)}`;
 
-const PILLAR_ICONS = [['star', 'نجمة'], ['heart', 'قلب'], ['book', 'كتاب'], ['brief', 'شغل'], ['target', 'هدف'], ['home', 'بيت']];
 const TIME_ICONS = [['moon', 'قمر'], ['brief', 'شغل'], ['book', 'كتاب'], ['move', 'طريق'], ['heart', 'قلب'], ['star', 'نجمة'], ['rest', 'راحة'], ['distract', 'تشتيت'], ['home', 'بيت'], ['target', 'هدف']];
 
-// ---------- كارت «تحدّي الفترة» الرفيع في تبويبة اليوم ----------
+// ---------- كارت «تحدّي الفترة» في «الخطة» ----------
 export function periodCardToday(p, ev, s) {
   if (!p || !ev) return '';
   const id = esc(p.id);
@@ -312,21 +312,6 @@ export function habitFormSheet(hf, s) {
   };
 }
 
-// ---------- فورم ركن حياة جديد ----------
-export function pillarFormSheet(grf) {
-  return {
-    label: 'ركن جديد',
-    head: '<h2>ركن حياة جديد</h2>',
-    body: `<label class="f"><span class="lbl">اسم الركن</span>
-        <input class="fld" data-role="grfname" autocomplete="off" data-focus placeholder="مثلاً: العلاقات، المال، الإبداع…" value="${esc(grf.name || '')}">
-      </label>
-      <div><span class="lbl">الأيقونة</span>
-        <div class="picks">${PILLAR_ICONS.map(([id, l]) => `<button class="bchip" type="button" data-act="grfico" data-v="${id}" data-keep aria-pressed="${grf.icon === id}"><span class="bic">${ico(id)}</span><span>${l}</span></button>`).join('')}</div>
-      </div>`,
-    foot: '<button class="b-pri" type="button" data-act="grfsave">ضيف الركن</button>',
-  };
-}
-
 // ---------- فورم مجال وقت جديد / تعديل ----------
 export function timeCatFormSheet(tcf, cats = []) {
   const editing = !!tcf.origId;
@@ -351,6 +336,27 @@ export function timeCatFormSheet(tcf, cats = []) {
       </div>` : ''}
       ${editing && tcf.custom ? delLink('tcfdel', 'امسح المجال') : ''}`,
     foot: '<button class="b-pri" type="button" data-act="tcfsave">احفظ</button>',
+  };
+}
+
+// ---------- الفترات اللي فاتت (بتتفتح من «الخطة») ----------
+/** كل فترة خلصت، الأحدث الأول، ومعاها نتيجة تحدّيها. دوسة بتفتح تفاصيلها. */
+export function pastPeriodsSheet(s, days = []) {
+  const curP = periodOf(s.periods, s.today);
+  const past = (s.periods || []).filter((p) => p.id !== curP?.id).sort((a, b) => b.from.localeCompare(a.from));
+  const rows = past.map((p) => {
+    const ev = evalPeriodGoal(p, { days, metrics: s.metrics, today: s.today, settings: s.settings });
+    const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : `${fmtNum(ev.pct)}٪`}</span>` : '';
+    return `<button class="srow srow-b" type="button" data-act="pdetail" data-id="${esc(p.id)}" style="width:100%;padding-inline:14px">
+        <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? `، ${esc(ev.title)}` : ''}</span></span>
+        ${badge}
+      </button>`;
+  }).join('');
+  return {
+    label: 'الفترات اللي فاتت',
+    head: '<h2>الفترات اللي فاتت</h2>',
+    body: rows ? `<div class="card">${rows}</div>` : '<p class="gsub">لسه مفيش فترات خلصت.</p>',
+    foot: '<button class="b-pri" type="button" data-close>تمام</button>',
   };
 }
 
@@ -443,14 +449,14 @@ export function updateCfgWarn(root, cfg) {
   for (const el of root?.querySelectorAll('[data-out^="cfgwarn-"]') || []) setHtml(el, conflictHtml(cfg, el.dataset.out.slice(8)));
 }
 
-export function updateSettings(root, s, ui, sx = { configured: false }, days = []) {
+export function updateSettings(root, s, ui, sx = { configured: false }) {
   const host = root?.querySelector('[data-out="sroot"]');
   if (!host) return;
   const active = document.activeElement;
   if (active && host.contains(active) && active.matches('input, textarea')) return; // ما نرسمش فوق خانة بيتكتب فيها
 
   const cfg = s.settings;
-  const openSet = ui.accOpen || new Set(['period']);
+  const openSet = ui.accOpen || new Set(['targets']);
 
   // ١. اليوم والمطلوب
   const targetsHtml = `<div class="blk">
@@ -481,58 +487,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       </label>
     </div>`;
 
-  // ٢. الفترة وتحدّيها + الأرشيف
-  const curP = periodOf(s.periods, s.today);
-  const curEv = curP ? evalPeriodGoal(curP, { days, metrics: s.metrics, today: s.today, settings: cfg }) : null;
-  const pastPeriods = (s.periods || []).filter((p) => p.id !== curP?.id).sort((a, b) => b.from.localeCompare(a.from));
-  let periodHtml = '';
-  if (curP) {
-    const pd = periodDay(curP, s.today);
-    periodHtml += `<div class="card"><div class="pad">
-        <b>${esc(curP.name || periodLabel(curP))}</b>
-        <span>${periodLabel(curP)}، يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curEv ? `، التحدّي: ${esc(curEv.title)} (${fmtNum(curEv.pct)}٪)` : ''}</span>
-        <div class="btns">
-          <button type="button" data-act="pdetail" data-id="${esc(curP.id)}">التفاصيل والتقييم</button>
-          <button type="button" data-act="pform" data-id="${esc(curP.id)}">تعديل</button>
-        </div>
-        <div class="btns" style="margin-top:6px"><button type="button" data-act="pform">ابدأ فترة جديدة بتحدّي</button></div>
-      </div></div>`;
-  } else {
-    periodHtml += `<div class="card"><div class="pad">
-        <b>مفيش فترة شغالة دلوقتي</b>
-        <span>ابدأ فترة جديدة وحدد لها تحدّي واحد تقيس عليه نجاحها.</span>
-        <div class="btns"><button class="pri" type="button" data-act="pform">ابدأ فترة جديدة بتحدّي</button></div>
-      </div></div>`;
-  }
-  if (pastPeriods.length) {
-    periodHtml += `<div class="grp"><span>أرشيف الفترات السابقة</span><span>${cnt(pastPeriods.length)}</span></div>
-      <div class="card">${pastPeriods.map((p) => {
-        const ev = evalPeriodGoal(p, { days, metrics: s.metrics, today: s.today, settings: cfg });
-        const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : `${fmtNum(ev.pct)}٪`}</span>` : '';
-        return `<button class="srow srow-b" type="button" data-act="pdetail" data-id="${esc(p.id)}" style="width:100%;padding-inline:14px">
-            <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? `، ${esc(ev.title)}` : ''}</span></span>
-            ${badge}
-          </button>`;
-      }).join('')}</div>`;
-  }
-
-  // ٣. العادات والأركان
-  const habitsHtml = `<div class="blk">
-      ${cfg.habitGroups.map((g) => {
-        const list = cfg.habits.filter((h) => h.g === g.id);
-        return `<div class="grp"><span>${esc(g.name)}</span><span>${ofCnt(list.filter((x) => x.on !== false).length, list.length)}</span></div>
-          <div class="card">${list.map((h) => `<div class="srow${h.on === false ? ' off' : ''}">
-            <button class="srow-b" type="button" data-act="hform" data-k="${esc(h.k)}"><span class="m"><b>${esc(h.n)}</b><span>${h.workout ? 'نوع + وقت + أرقام' : h.numU ? `مع رقم (${esc(h.numU)})` : 'تم / جزئي'}${h.rem ? `، تذكير ${fmt12(h.rem)}` : ''}</span></span></button>
-            <button class="sw" type="button" role="switch" data-act="htoggle" data-k="${esc(h.k)}" aria-checked="${h.on !== false}" aria-label="${esc(h.n)}"><i></i></button>
-          </div>`).join('') || '<p class="empty-s">مفيش عادات في الركن ده.</p>'}</div>`;
-      }).join('')}
-      <div class="btns">
-        <button type="button" data-act="hform">+ عادة جديدة</button>
-        <button type="button" data-act="grfform">+ ركن جديد</button>
-      </div>
-    </div>`;
-
-  // ٤. التصنيفات
+  // ٢. التصنيفات
   const chipRem = (list, act) => `<div class="picks">${list.map((x) => `<button class="pk" type="button" data-act="${act}" data-v="${esc(x)}" aria-label="امسح ${esc(x)}">${esc(x)} ×</button>`).join('')}</div>`;
   const catsHtml = `<div class="blk">
       <div class="grp"><span>تصنيفات الشغل</span><span>${cnt(cfg.projects.length)}</span></div>
@@ -555,7 +510,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       <form class="addrow" data-act="addideacat"><input class="fld" data-role="newideacat" placeholder="تصنيف فكرة جديد…" autocomplete="off"><button class="addbtn" type="submit" aria-label="ضيف تصنيف">${ic(P.plus)}</button></form>
     </div>`;
 
-  // ٥. بنود اليوم (الـ ٨) ومواعيدها. والـ ٥ اللي في CORE_KEYS مكتوب جنبهم «أساسي» (CONTEXT.md)
+  // ٣. بنود اليوم (الـ ٨) ومواعيدها. والـ ٥ اللي في CORE_KEYS مكتوب جنبهم «أساسي» (CONTEXT.md)
   const pers = periodsFor(cfg.dayStart);
   const starsHtml = `<div class="blk">
       <p class="hint">دول كل اللي ممكن تسجّله في اليوم. اقفل اللي مش عايزه، أو دوس على وقته عشان تغيّر يبدأ ناقص إمتى. واللي جنبه «أساسي» هو اللي «+ سجّل» وشريط الأيام بيتحسبوا منه.</p>
@@ -569,7 +524,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       }).join('')}</div>
     </div>`;
 
-  // ٦. مقاييسي
+  // ٤. مقاييسي
   const mGroups = groupMetrics(s.metrics);
   const metricsHtml = `<div class="blk">
       <div class="blk-h"><span>مقاييسك المخصصة</span><button class="addb" type="button" data-act="mform">${ic(P.plus)}مقياس</button></div>
@@ -581,7 +536,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       ${mGroups.length ? '' : '<p class="hint">لسه مفيش مقاييس. دوس "+ مقياس" فوق.</p>'}
     </div>`;
 
-  // ٧. النسخة الاحتياطية والمزامنة
+  // ٥. النسخة الاحتياطية والمزامنة
   const syncHtml = `<div class="blk">
       <div class="card"><div class="pad"><b>نسخة احتياطية</b><span>ملف JSON فيه كل أيامك وقوايمك وإعداداتك. الاستيراد بيدمج ومابيمسحش حاجة.</span>
         <div class="btns"><button type="button" data-act="export">تصدير JSON</button><button type="button" data-act="import">استيراد JSON</button></div>
@@ -589,18 +544,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
       <div class="card">${syncCard(s, sx)}</div>
     </div>`;
 
-  // ٣أ. مجالات الحياة (الفلتر والخريطة)
-  const areasList = activeLifeAreas(cfg);
-  const areasHtml = `<div class="blk">
-      <p class="hint">خصّص مجالات حياتك اللي بتوزّع عليها عاداتك وأهدافك ومشاريعك (تقدر تعدّلهم كمان من «الخطة ← المجالات»).</p>
-      <div class="card">${areasList.map((a) => `<button class="srow srow-b" type="button" data-act="laform" data-id="${esc(a.id)}" style="width:100%;padding-inline:14px">
-        <span class="g-med sm" style="margin-inline-end:10px">${ico(a.icon)}</span>
-        <span class="m"><b>${esc(a.name)}</b><span>${a.note ? esc(a.note) : 'دوس للتعديل'}</span></span>
-      </button>`).join('')}</div>
-      <button type="button" class="gh" data-act="laform">+ مجال جديد</button>
-    </div>`;
-
-  // ٨. التنبيهات والتفاعل
+  // ٦. التنبيهات والتفاعل
   const nc = cfg.notify || {};
   const actHabits = activeHabits(cfg);
   const remCount = actHabits.filter((h) => h.rem).length;
@@ -652,9 +596,6 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
   const html = [
     accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)}–${fmtNum(cfg.sleepMax)} س، شغل ${fmtNum(cfg.workTarget)} س${settingsConflicts(cfg).length ? '، وفيه أهداف بتناقض بعض' : ''}`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
-    accSection('period', 'الفترة وتحدّيها', curP ? (curEv ? `${curEv.title} (${fmtNum(curEv.pct)}٪)` : periodLabel(curP)) : 'مفيش فترة حالية', periodHtml, openSet),
-    accSection('areas', 'مجالات الحياة (الفلتر والخريطة)', `${fmtNum(areasList.length)} مجالات قابلة للتخصيص`, areasHtml, openSet),
-    accSection('habits', 'العادات والأركان', `${fmtNum(actHabits.length)} عادة في ${fmtNum(cfg.habitGroups.length)} أركان`, habitsHtml, openSet),
     accSection('cats', 'التصنيفات', 'شغل، ووقت، وفلوس، وأفكار', catsHtml, openSet),
     accSection('stars', 'بنود اليوم', `${ofCnt(enabledStars, STAR_ITEMS.length)} شغّالين، منهم ٥ أساسي`, starsHtml, openSet),
     accSection('metrics', 'مقاييسي', ((s.metrics || []).length ? `${fmtNum(s.metrics.length)} مقياس` : 'لسه مفيش'), metricsHtml, openSet),

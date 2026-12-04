@@ -1,15 +1,15 @@
 // views/today.js — الهيدر وتبويبة «اليوم»: حكم اليوم فوق (أنا فين؟ وصح ولا لأ؟)، والتسجيل تحته.
 
 import {
-  PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabitGroups,
+  PRAYERS, KHUSHU_LABELS, STRESS_OPTS, MOOD_TAGS, activeHabitGroups,
   prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has, habitDetailTag, habitIcon,
-  periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
+  habitHasDetail, habitDetailFilled,
+  shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
   timeByCat, dayVerdict, loggedNum,
   minState, minTarget, decisionText, decisionPhase, bedtimeLeft, durAr,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { timeStackBar } from './time.js';
-import { periodCardToday } from './settings.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
 
@@ -41,8 +41,6 @@ function weekRange(keys) {
 }
 
 export function renderHeader(s, ctx = {}) {
-  const curP = periodOf(s.periods, s.cur);
-  const pd = periodDay(curP, s.cur);
   const wKeys = satWeekKeys(s.cur);
   const wNum = weekNumber(s.cur);
 
@@ -67,11 +65,8 @@ export function renderHeader(s, ctx = {}) {
   const away = s.cur === s.today ? '' : `<div class="away"><span><b>${s.cur < s.today ? 'بتعدّل يوم فات:' : 'يوم جاي:'}</b> ${dayShort(s.cur)}</span>
       <button class="awayb" type="button" data-act="today">ارجع للنهارده${ic(P.chev)}</button></div>`;
 
-  const pBtn = pd
-    ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? `، ${esc(curP.name)}` : ' في الفترة'}</button>`
-    : '';
-
-  // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (الأسبوع، والفترة، وحالة الحفظ)، وبعدهم الأيام
+  // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (الأسبوع وحالة الحفظ)، وبعدهم الأيام.
+  // «يوم كام من الفترة» بيته هيدر «الخطة» بس
   return `<div class="top-hero">
       <h1 class="date"><button class="dateb" type="button" data-act="month" aria-label="${dateTitle(s.cur)}، اختار يوم تاني">${dateTitle(s.cur)}</button></h1>
       <div class="wk-navs" role="group" aria-label="التنقل بين الأسابيع">
@@ -84,7 +79,6 @@ export function renderHeader(s, ctx = {}) {
       <button class="wk-pill" type="button" data-act="month" aria-label="الأسبوع ${fmtNum(wNum)}، ${weekRange(wKeys)}، اختار يوم من الشهر">
         <b>الأسبوع ${fmtNum(wNum)}</b>
       </button>
-      ${pBtn}
       <span class="saved" data-out="saved"></span>
     </div>
     <div class="wk" role="group" aria-label="أسبوع من السبت للجمعة">${days}</div>${away}`;
@@ -309,7 +303,10 @@ function rescueView(s, ctx, items) {
     <button class="lnk v-back" type="button" data-act="rescue" data-v="0">رجّع اليوم كله</button>`;
 }
 
-/** خطتك: سطر مهام النهارده، وقرار امبارح لبكرة (إيه، وأد إيه، وإمتى، وفين)، وتحدّي الفترة. */
+/**
+ * خطتك: سطر مهام النهارده، وقرار امبارح لبكرة (إيه، وأد إيه، وإمتى، وفين).
+ * تحدّي الفترة بيته «الخطة»، وهنا بيظهر بس في آخر يوم (reviewMini فوق).
+ */
 function planSection(v, s, ctx, ready) {
   const isToday = s.cur === s.today;
   const dec = ctx.prevDec || {};
@@ -327,11 +324,9 @@ function planSection(v, s, ctx, ready) {
         <span class="v-tag ${cls}">${word}</span>
       </div>`;
   }
-  const period = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
-  if (!v.tasks && !nextp && !period) return '';
+  if (!v.tasks && !nextp) return '';
   return `<div class="sec"><b>خطتك</b><span class="mut">من الخطة</span></div>
-    <section class="v-list" aria-label="خطتك">${v.tasks ? vRow(v.tasks, ready) : ''}${nextp}</section>
-    ${period}`;
+    <section class="v-list" aria-label="خطتك">${v.tasks ? vRow(v.tasks, ready) : ''}${nextp}</section>`;
 }
 
 /** زيادة: الفلوس. بتتعرض بس، ومابتدخلش في حكم اليوم. (الشاشة بقت من «تشتيت» في تاب الوقت، فهي جوه «وقتك».) */
@@ -348,6 +343,20 @@ function prayersSection(s, activePick) {
 }
 
 // ---------- العادات اليومية: حلقة فيها اللي اتعمل، وتحتها بلاطات ٣ في الصف (أيقونة واسم ورقمها) ----------
+/**
+ * بلاطة عادة واحدة: دوسة بتلفّ تم ← جزئي ← لأ. ودي الشكل الوحيد لتسجيل عادة، في «اليوم» وفي «عادات لسه فاضية».
+ * تحت الاسم: اللي اتسجل من تفاصيلها (٤٥د، ١٠ص)، ولو لسه مفيش، ميعاد التذكير.
+ */
+export function habitTile(h, g, day, linked = false) {
+  const tag = habitDetailTag(day, h) || (h.rem ? fmtRemTime(h.rem) : '');
+  return `<button class="ht" type="button" data-tri="${esc(h.k)}" data-label="${esc(h.n)}">
+      <span class="ht-ic">${ico(habitIcon(h, g))}</span>
+      <span class="ht-n">${esc(h.n)}</span>
+      ${tag ? `<small class="ht-tag">${esc(tag)}</small>` : ''}
+      <i class="ht-st" aria-hidden="true"></i>${linked ? '<span class="hp-gdot" aria-hidden="true"></span>' : ''}
+    </button>`;
+}
+
 function habitsSection(s, linkedHabits) {
   const cfg = s.settings;
   const groups = activeHabitGroups(cfg).filter((g) => g.items.length);
@@ -366,39 +375,24 @@ function habitsSection(s, linkedHabits) {
   const ring = `<svg class="h-ring" viewBox="0 0 46 46" aria-hidden="true"><circle class="bg" cx="23" cy="23" r="19"/>${pct
     ? `<circle class="fg" cx="23" cy="23" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - pct}" transform="rotate(-90 23 23)"/>` : ''}</svg>`;
 
-  const tiles = items.map(({ h, g }) => {
-    const dot = linkedHabits?.has(h.k) ? '<span class="hp-gdot" aria-hidden="true"></span>' : '';
-    // تحت الاسم: اللي اتسجل من تفاصيلها (٤٥د، ١٠ص)، ولو لسه مفيش، ميعاد التذكير
-    const val = habitDetailTag(s.day, h);
-    const tag = val || (h.rem ? fmtRemTime(h.rem) : '');
-    return `<button class="ht" type="button" data-tri="${esc(h.k)}" data-label="${esc(h.n)}">
-        <span class="ht-ic">${ico(habitIcon(h, g))}</span>
-        <span class="ht-n">${esc(h.n)}</span>
-        ${tag ? `<small class="ht-tag">${esc(tag)}</small>` : ''}
-        <i class="ht-st" aria-hidden="true"></i>${dot}
-      </button>`;
-  }).join('');
+  const tiles = items.map(({ h, g }) => habitTile(h, g, s.day, !!linkedHabits?.has(h.k))).join('');
 
-  let wkStrip = '';
-  if (items.some(({ h }) => h.workout)) {
-    const wBits = [
-      has(s.day.ext) ? s.day.ext : '',
-      has(s.day.exm) ? `${fmtNum(s.day.exm)} د` : '',
-      has(s.day.exn) ? s.day.exn : '',
-    ].filter(Boolean);
-    if (wBits.length) {
-      wkStrip = `<button class="wk-strip" type="button" data-act="sheet" data-sheet="habits">
-          <span>التمرين: <b>${esc(wBits.join('، '))}</b></span>${ic(P.chev)}
-        </button>`;
-    }
-  }
+  // التفاصيل (نوع التمرين، والصفحات…): شاشة كل عادة هي مكانها الوحيد، والسطر ده بابها بعد ما العادة تتسجل.
+  // أول «تم» بيفتح الشاشة لوحده، فالسطر ده للتعديل بعدها
+  const det = items.filter(({ h }) => habitHasDetail(h) && (+s.day[h.k] > 0 || habitDetailFilled(s.day, h)));
+  const detRow = det.length ? `<div class="hdet-row">
+      <span class="hdet-l">التفاصيل</span>
+      <div class="chs">${det.map(({ h }) => {
+        const bits = [h.workout && has(s.day.ext) ? s.day.ext : '', habitDetailTag(s.day, h)].filter(Boolean);
+        return `<button class="ch" type="button" data-act="sheet" data-sheet="hd:${esc(h.k)}">${esc(h.n)}: ${bits.length ? esc(bits.join('، ')) : 'لسه'}</button>`;
+      }).join('')}</div>
+    </div>` : '';
 
   return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="mut">دوس: تم ← جزئي ← لأ</span></div>
     <section class="panel hunified" aria-label="العادات اليومية">
       <div class="h-sum"${pct ? ` role="img" aria-label="${esc(`${big}، ${sub}`)}"` : ''}>${ring}<span class="h-sum-t"><b>${big}</b><span>${sub}</span></span></div>
       <div class="htiles">${tiles}</div>
-      ${wkStrip}
-      <button class="hdet-btn" type="button" data-act="sheet" data-sheet="habits">أرقام وتفاصيل العادات (التمرين، الورد، الكافيين…)${ic(P.chev)}</button>
+      ${detRow}
     </section>`;
 }
 
@@ -415,14 +409,16 @@ function endOfDay(s, closeOpen) {
   const [ps, pc, pst] = sub('post', 'اختياري — دوس واكتب');
   const [ts, tc, tst] = sub('top', 'جملة واحدة قبل النوم');
 
+  // «التوتر والأسباب»: التوتر والإرهاق واللي رفع ووطّى طاقتك والقهوة. الطاقة نفسها بتتسجل في «الوقت» بس
   const enBits = [];
-  if (has(d.moodTag)) enBits.push(d.moodTag);
   const stLbl = STRESS_OPTS.find(([k]) => k === d.stress)?.[1];
-  if (stLbl && d.stress !== 'none') enBits.push(`توتر ${stLbl}`);
+  if (stLbl) enBits.push(d.stress === 'none' ? 'من غير توتر' : `توتر ${stLbl}`);
   if (has(d.tired)) enBits.push('إرهاق');
   if (has(d.up)) enBits.push(`رفع: ${d.up}`);
-  const enHas = enBits.length > 0 || ['p1e', 'p2e', 'p3e', 'p4e'].some((k) => has(d[k]));
-  const enSub = enBits.length ? esc(enBits.join('، ')) : enHas ? 'الطاقة متسجلة' : 'حالة اليوم، التوتر، الإرهاق';
+  if (has(d.down)) enBits.push(`وطّى: ${d.down}`);
+  if (+d.caf) enBits.push(`${fmtNum(+d.caf)} قهوة`);
+  const enHas = enBits.length > 0;
+  const enSub = enHas ? esc(enBits.join('، ')) : 'التوتر، والإرهاق، واللي رفع ووطّى طاقتك';
 
   const loggedWrap = [enHas, has(d.post), has(d.top)].filter(Boolean).length;
   // العادات اللي ماتسجلتش: تم ولا «لأ»؟ عشان الفاضي مايبقاش «يمكن نسيت»
@@ -431,7 +427,7 @@ function endOfDay(s, closeOpen) {
 
   const drawer = closeOpen ? `<div class="eod-drawer">
       ${hLeft ? row({ sheet: 'hleft', t: 'عادات لسه فاضية', sub: `${fmtNum(hLeft)} من غير إجابة: عملتها ولا «لأ»؟`, st: 'later' }) : ''}
-      ${row({ sheet: 'energy', t: 'طاقتك وتوترك', sub: enSub, subCls: enBits.length ? 'txt' : '', st: enHas ? 'done' : 'later' })}
+      ${row({ sheet: 'energy', t: 'التوتر والأسباب', sub: enSub, subCls: enHas ? 'txt' : '', st: enHas ? 'done' : 'later' })}
       ${row({ sheet: 'post', t: 'قرار وتأجيل', sub: ps, subCls: pc, st: pst })}
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
       <button class="eod-guide" type="button" data-act="guide">قفلة سريعة سؤال بسؤال${ic(P.chev)}</button>
@@ -444,6 +440,9 @@ function endOfDay(s, closeOpen) {
         <div class="pseg amb eod-pseg" data-rate="mood" role="group" aria-label="المزاج من ٥">
           ${[1, 2, 3, 4, 5].map((i) => `<button class="ps" type="button" data-v="${i}" aria-label="${i} من ٥">${fmtNum(i)}</button>`).join('')}
         </div>
+      </div>
+      <div class="chs eod-tags" role="group" aria-label="حالتك النهارده">
+        ${MOOD_TAGS.map((t) => `<button class="ch" type="button" data-set="moodTag" data-v="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
       </div>
       <div class="eod-acts">
         <button class="eod-btn${closeOpen ? ' on' : ''}" type="button" data-act="eodtoggle" aria-expanded="${!!closeOpen}">
