@@ -3205,3 +3205,38 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
 
   return out;
 }
+
+// ---------- المسودة: اللي اتكتب في فورم ماتحفظش مايضيعش لما تقفل (2026-12-04) ----------
+// الفورمات (مهمة، فكرة، ساعة، مشروع…) بتتحفظ بـ «احفظ» بس. فلو قفلت بـ × أو بزرار الرجوع، الكلام بيفضل مسودة،
+// وبيرجع لما تفتح نفس الحاجة تاني. القيم متخزنة باسم الخانة ({ ietxt: '…' })، مش بترتيبها.
+export const DRAFT_DAYS = 7;
+const DRAFT_MS = DRAFT_DAYS * 864e5;
+
+/** فيه خانة اتغيّرت عن اللي الفورم فتح بيه؟ */
+export function draftChanged(base = {}, vals = {}) {
+  return Object.keys(vals || {}).some((k) => (vals[k] ?? '') !== (base?.[k] ?? ''));
+}
+
+/** وإنت بتقفل: «احفظ» أو «امسح» (committed) أو مفيش تغيير = مفيش مسودة. */
+export function draftOnClose(base, vals, committed, now) {
+  if (committed || !draftChanged(base, vals)) return null;
+  return { base, vals, at: now };
+}
+
+/**
+ * وإنت بتفتح: المسودة بترجع بس لو الفورم فاتح بنفس اللي كان فاتح بيه (يعني محدش حفظ الحاجة دي بشكل تاني من ساعتها)،
+ * وعمرها أقل من DRAFT_DAYS.
+ */
+export function draftToRestore(stored, base, now) {
+  if (!stored?.vals || now - (stored.at || 0) > DRAFT_MS) return null;
+  const a = stored.base || {};
+  const b = base || {};
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length || keys.some((k) => (a[k] ?? '') !== (b[k] ?? ''))) return null;
+  return draftChanged(b, stored.vals) ? stored.vals : null;
+}
+
+/** بيشيل المسودات اللي عدّى عليها أكتر من DRAFT_DAYS. */
+export function pruneDrafts(all = {}, now) {
+  return Object.fromEntries(Object.entries(all || {}).filter(([, d]) => d && now - (d.at || 0) <= DRAFT_MS));
+}

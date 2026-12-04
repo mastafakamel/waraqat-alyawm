@@ -432,7 +432,7 @@ function endOfDay(s, closeOpen) {
   const drawer = closeOpen ? `<div class="eod-drawer">
       ${hLeft ? row({ sheet: 'hleft', t: 'عادات لسه فاضية', sub: `${fmtNum(hLeft)} من غير إجابة: عملتها ولا «لأ»؟`, st: 'later' }) : ''}
       ${row({ sheet: 'energy', t: 'طاقتك وتوترك', sub: enSub, subCls: enBits.length ? 'txt' : '', st: enHas ? 'done' : 'later' })}
-      ${row({ sheet: 'post', t: 'أجّلت إيه؟', sub: ps, subCls: pc, st: pst })}
+      ${row({ sheet: 'post', t: 'قرار وتأجيل', sub: ps, subCls: pc, st: pst })}
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
       <button class="eod-guide" type="button" data-act="guide">قفلة سريعة سؤال بسؤال${ic(P.chev)}</button>
     </div>` : '';

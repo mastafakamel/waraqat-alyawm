@@ -3,7 +3,7 @@
 import {
   METRIC_TYPES, METRIC_WHEN, metricAreas, metricVisible, groupMetrics, metricDesc, metricValue,
 } from '../logic.js';
-import { esc, ic, P, setHtml } from '../ui.js';
+import { delLink, esc, ic, P, setHtml } from '../ui.js';
 
 // اقتراحات في فورم "مقياس جديد": محدثة من غير تكرار مع الأساسي
 export const SUGGEST = [
@@ -72,18 +72,17 @@ export function metricForm(f, s) {
   return {
     label: editing ? 'عدّل المقياس' : 'مقياس جديد',
     head: `<h2>${editing ? 'عدّل المقياس' : 'مقياس جديد'}</h2>`,
-    body: `${!editing && sugg.length ? `<div><span class="lbl">اقتراحات (دوسة بتملا الخانات)</span>
+    body: `${!editing && sugg.length ? `<div><span class="lbl">اقتراحات<small class="lbl-h">دوسة بتملا الخانات</small></span>
         <div class="sugg">${sugg.map(([x, i]) => `<button class="pk dash" type="button" data-act="msugg" data-i="${i}" data-keep>${x.n}</button>`).join('')}</div></div>` : ''}
       <label class="f"><span class="lbl">الاسم</span><input class="fld" data-role="mname" autocomplete="off" placeholder="مثلاً: مكالمات العملاء" value="${esc(f.n)}"></label>
       <div><span class="lbl">النوع</span><div class="types" role="group" aria-label="النوع">${METRIC_TYPES.map(([k, l]) => `<button class="pk" type="button" data-act="mtype" data-v="${k}" data-keep aria-pressed="false">${l}</button>`).join('')}</div></div>
-      <label class="f" data-out="munit"><span class="lbl">الوحدة (اختياري)</span><input class="fld" data-role="munit" autocomplete="off" placeholder="مثلاً: كوباية، كجم، دقيقة" value="${esc(f.u)}"></label>
+      <label class="f" data-out="munit"><span class="lbl">الوحدة<small class="lbl-h">اختياري</small></span><input class="fld" data-role="munit" autocomplete="off" placeholder="مثلاً: كوباية، كجم، دقيقة" value="${esc(f.u)}"></label>
       <div><span class="lbl">المجال</span><div class="picks" role="group" aria-label="المجال" data-out="mareas"></div>
         <input class="fld" data-role="marea" autocomplete="off" placeholder="اسم المجال الجديد" aria-label="اسم المجال الجديد" style="margin-top:8px" hidden></div>
       <div><span class="lbl">يبان إمتى؟</span><div class="picks" role="group" aria-label="يبان إمتى">${METRIC_WHEN.map(([k, l]) => `<button class="pk" type="button" data-act="mwhen" data-v="${k}" data-keep aria-pressed="false">${l}</button>`).join('')}</div></div>
-      <div class="prev"><span>هيبان كده في "مقاييسي":</span><div class="pv" data-out="mprev" inert></div></div>`,
-    foot: editing
-      ? '<div class="foot2"><button class="b-sec" type="button" data-act="mdel">امسح</button><button class="b-pri" type="button" data-act="msave">احفظ</button></div>'
-      : '<button class="b-pri" type="button" data-act="msave">ضيف المقياس</button>',
+      <div class="prev"><span>هيبان كده في "مقاييسي":</span><div class="pv" data-out="mprev" inert></div></div>
+      ${editing ? delLink('mdel', 'امسح المقياس') : ''}`,
+    foot: '<button class="b-pri" type="button" data-act="msave">احفظ</button>',
   };
 }
 

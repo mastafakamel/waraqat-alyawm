@@ -7,7 +7,7 @@ import {
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
   hourSlots, halfSpan, daySlots, slotBlocks, partKey, STRESS_OPTS,
 } from '../logic.js';
-import { esc, ic, ico, P } from '../ui.js';
+import { delLink, esc, ic, ico, P } from '../ui.js';
 
 const catCls = (cat) => `tc-${cat.color || cat.id}`;
 
@@ -274,7 +274,7 @@ export function hourSheet(h, hf, s, usage = {}) {
         </div>
       </div>
       <form class="addform" data-act="hsave">
-        <label class="f"><span class="lbl">عملت إيه في الوقت ده؟ (اختياري)</span>
+        <label class="f"><span class="lbl">عملت إيه في الوقت ده؟<small class="lbl-h">اختياري</small></span>
           <input class="fld" data-role="hnote" data-focus autocomplete="off" enterkeyhint="done" placeholder="مثلاً: شغل على ورقة اليوم، طريق الشغل…" value="${esc(hf.t || '')}">
         </label>
         <p class="note">الاسم الجديد بيبقى جزء لوحده على المدة اللي هتختارها بس، واللي بعدها بيفضل في جزءه. ولو غيّرت اسم أول سطر في جزء، الجزء كله بياخد الاسم الجديد.</p>
@@ -286,11 +286,9 @@ export function hourSheet(h, hf, s, usage = {}) {
           ${SPAN_HALVES.map((n) => `<button class="ch" type="button" data-act="hspan" data-n="${n}" data-keep aria-pressed="${span === n}">${fmtHours(n / 2)}</button>`).join('')}
         </div>
         <p class="note" data-out="hspaninfo" style="margin-top:8px"></p>
-      </div>`,
-    foot: `<div class="foot2">
-        <button class="b-sec" type="button" data-act="hclear">امسح</button>
-        <button class="b-pri" type="button" data-act="hsave">احفظ</button>
-      </div>`,
+      </div>
+      ${delLink('hclear', 'امسح الساعة دي')}`,
+    foot: '<button class="b-pri" type="button" data-act="hsave">احفظ</button>',
   };
 }
 

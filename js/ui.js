@@ -1,6 +1,6 @@
 // ui.js — أدوات الواجهة: الـ sheet اللي بتطلع من تحت، والـ toast، وتحديث الخانات من بيانات اليوم.
 
-import { arDigits } from './logic.js';
+import { arDigits, draftOnClose, draftToRestore, pruneDrafts } from './logic.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -42,6 +42,9 @@ export const P = {
  * بيغيّر محتوى العنصر بس لو اتغيّر فعلاً. لو العنصر اترسم من جديد وإنت لسه حاطط صباعك على زرار جواه،
  * الزرار القديم بيتشال، والمتصفح مابيعتبرهاش دوسة. ولو بدّلت محتوى العنصر بطريقة تانية، صفّر el._html.
  */
+/** «امسح» في آخر الشاشة: لينك صغير بعيد عن «احفظ». والمسح نفسه بيطلّع «رجّع» في الـ toast. */
+export const delLink = (act, label, attrs = '') => `<button class="sh-del" type="button" data-act="${act}"${attrs ? ` ${attrs}` : ''}>${label}</button>`;
+
 export function setHtml(el, html) {
   if (!el || el._html === html) return;
   el.innerHTML = html;
@@ -118,9 +121,78 @@ let open = false;
 let onClose = null;
 let opener = null;
 
-/** بيفتح sheet، أو بيبدّل محتواها لو مفتوحة (من غير خطوة زيادة في زرار الرجوع). */
-export function openSheet({ head, body, foot, label, onClose: cb }) {
+// ---------- المسودة: اللي اتكتب في فورم ماتحفظش مايضيعش (المنطق والاختبارات في logic.js) ----------
+const DRAFTS = 'wy-drafts';
+let drf = null; // { key, base, committed } للفورم المفتوح دلوقتي
+const readDrafts = () => { try { return JSON.parse(localStorage.getItem(DRAFTS) || '{}') || {}; } catch { return {}; } };
+const writeDrafts = (all) => { try { localStorage.setItem(DRAFTS, JSON.stringify(all)); } catch { /* المساحة خلصت: المسودة مش أهم من التطبيق */ } };
+const FIELD_SEL = 'input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="date"], input[type="time"], textarea';
+/** خانات الكتابة في الشاشة، كل واحدة باسمها (data-role أو data-k أو aria-label)، عشان الترتيب لو اتغيّر مايلخبطش. */
+function draftFields(root) {
+  const seen = {};
+  return (root ? $$(FIELD_SEL, root) : []).map((el, i) => {
+    let k = el.dataset.role || el.dataset.k || el.name || el.getAttribute('aria-label') || `#${i}`;
+    seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] > 1) k = `${k}#${seen[k]}`;
+    return [k, el];
+  });
+}
+const fieldVals = (root) => Object.fromEntries(draftFields(root).map(([k, el]) => [k, el.value]));
+function setVals(root, vals) {
+  for (const [k, el] of draftFields(root)) {
+    if (!(k in vals) || el.value === vals[k]) continue;
+    el.value = vals[k];
+    el.dispatchEvent(new Event('input', { bubbles: true })); // عشان حالة الفورم في main.js تتحدّث زي ما يكون اتكتب بالإيد
+  }
+}
+/** بيكتب حالة الفورم المفتوح في التخزين. keep = الفورم لسه مفتوح (التطبيق راح للخلفية). */
+function saveDraft(keep = false) {
+  if (!drf?.base) { if (!keep) drf = null; return; }
+  const all = readDrafts();
+  const d = draftOnClose(drf.base, fieldVals($('#ov .sh-body')), drf.committed, Date.now());
+  if (d) all[drf.key] = d; else delete all[drf.key];
+  writeDrafts(pruneDrafts(all, Date.now()));
+  if (!keep) drf = null;
+}
+/**
+ * الصورة الأولى للفورم بتتاخد بعد ما الكود اللي فتحه يخلص (microtask)، لأن فورمات زي «حاجة جديدة» بتتملي
+ * بـ update بعد openSheet على طول. لو اتاخدت قبلها، الفورم هيبان متغيّر من غير ما تلمسه.
+ */
+function startDraft(key) {
+  const mine = { key, base: null, committed: false };
+  drf = mine;
+  queueMicrotask(() => {
+    if (drf !== mine) return;
+    const body = $('#ov .sh-body');
+    mine.base = fieldVals(body);
+    const vals = draftToRestore(readDrafts()[key], mine.base, Date.now());
+    if (!vals) return;
+    setVals(body, vals);
+    body.insertAdjacentHTML('afterbegin', '<p class="sh-draft" role="status">رجّعتلك اللي كنت كاتبه<button type="button" data-draft-reset>ابدأ من الأول</button></p>');
+  });
+}
+// «احفظ» أو «امسح» = خلاص مفيش مسودة. وأي كتابة بعدها بترجّعها مسودة (لو الحفظ اترفض مثلاً).
+document.addEventListener('click', (e) => {
+  if (!drf) return;
+  if (e.target.closest?.('#ov .sh-foot .b-pri, #ov .sh-del')) drf.committed = true;
+  const reset = e.target.closest?.('#ov [data-draft-reset]');
+  if (reset) {
+    if (drf.base) setVals($('#ov .sh-body'), drf.base);
+    reset.closest('.sh-draft')?.remove();
+    drf.committed = false;
+  }
+}, true);
+document.addEventListener('input', (e) => { if (drf && e.target.closest?.('#ov')) drf.committed = false; }, true);
+// الموبايل ممكن يقفل التطبيق وهو في الخلفية، فالمسودة بتتكتب قبلها
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(true); });
+
+/**
+ * بيفتح sheet، أو بيبدّل محتواها لو مفتوحة (من غير خطوة زيادة في زرار الرجوع).
+ * draft: اسم ثابت للفورم (زي «idea:12»). لو موجود، الكلام اللي ماتحفظش بيرجع لما نفس الفورم يتفتح تاني.
+ */
+export function openSheet({ head, body, foot, label, onClose: cb, draft = null }) {
   const ov = $('#ov');
+  if (drf && drf.key !== draft) saveDraft(); // شاشة تانية بتاخد مكان فورم مفتوح
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1">
     <div class="sh-top"><div class="handle"></div>
       <div class="sh-h"><div class="tt">${head}</div><button class="xbtn" type="button" data-close aria-label="اقفل">${ic(P.close)}</button></div></div>
@@ -136,6 +208,7 @@ export function openSheet({ head, body, foot, label, onClose: cb }) {
     ov.querySelector('.sheet').style.animation = 'none';
   }
   onClose = cb || null;
+  if (draft && !drf) startDraft(draft);
   ov.querySelector('.sheet').focus({ preventScroll: true });
 }
 
@@ -149,6 +222,7 @@ export function requestClose() {
 export function closeSheet() {
   if (!open) return;
   open = false;
+  saveDraft();
   const ov = $('#ov');
   ov.hidden = true;
   ov.innerHTML = '';

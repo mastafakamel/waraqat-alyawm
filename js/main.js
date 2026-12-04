@@ -561,7 +561,7 @@ function openExpEdit(i) {
   const item = (state.day.exp || [])[i];
   if (!item) return;
   ui.ee = { i, c: item.c };
-  openSheet({ ...expEditSheet(item, i, state), onClose: () => { ui.ee = null; } });
+  openSheet({ ...expEditSheet(item, i, state), draft: `exp:${state.cur}:${i}`, onClose: () => { ui.ee = null; } });
 }
 
 function saveExpEdit() {
@@ -667,7 +667,7 @@ function openTaskEdit(id, { postpone = false } = {}) {
   else if (t.due === tom) when = 'tomorrow';
   else if (t.due) when = 'date';
   ui.te = { id: t.id, t: t.t, when, date: postpone ? tom : t.due || tom, pri: !!t.pri, cat: t.cat || '', goalId: t.goalId || '', postpone };
-  openSheet({ ...taskEditSheet(t, ui.te, state), onClose: () => { ui.te = null; } });
+  openSheet({ ...taskEditSheet(t, ui.te, state), draft: `task:${t.id}`, onClose: () => { ui.te = null; } });
 }
 
 function refreshTaskEditSheet() {
@@ -742,7 +742,7 @@ function openIdeaEdit(id) {
   const it = state.ideas.find((x) => String(x.id) === String(id));
   if (!it) return;
   ui.ie = { id: it.id, t: it.t, c: it.c };
-  openSheet({ ...ideaEditSheet(it, ui.ie, state), onClose: () => { ui.ie = null; } });
+  openSheet({ ...ideaEditSheet(it, ui.ie, state), draft: `idea:${it.id}`, onClose: () => { ui.ie = null; } });
 }
 function saveIdeaEdit() {
   if (!ui.ie) return;
@@ -798,7 +798,7 @@ function openMetricForm(id) {
   ui.mf = m
     ? { id: m.id, n: m.n, t: m.t, u: m.u || '', a: m.a, w: m.w || 'day', newArea: false }
     : { n: '', t: 'count', u: '', a: AREAS[0], w: 'day', newArea: false };
-  openSheet({ ...metricForm(ui.mf, state), onClose: () => { ui.mf = null; } });
+  openSheet({ ...metricForm(ui.mf, state), draft: `metric:${id || 'new'}`, onClose: () => { ui.mf = null; } });
   updateMetricForm(sheetEl(), ui.mf, state);
 }
 function afterMetricForm() {
@@ -836,7 +836,7 @@ function openHabitForm(k) {
   ui.hbf = h
     ? { origK: h.k, n: h.n, g: h.g, numU: h.numU || '', rem: h.rem || '' }
     : { origK: '', n: '', g: activeLifeAreas(state.settings)[0]?.id || 'deen', numU: '', rem: '' };
-  openSheet({ ...habitFormSheet(ui.hbf, state), onClose: () => { ui.hbf = null; } });
+  openSheet({ ...habitFormSheet(ui.hbf, state), draft: `habit:${k || 'new'}`, onClose: () => { ui.hbf = null; } });
 }
 function saveHabitForm() {
   const f = ui.hbf;
@@ -899,7 +899,7 @@ function freezeHabitForm() {
 
 function openPillarForm() {
   ui.grf = { name: '', icon: 'target' };
-  openSheet({ ...pillarFormSheet(ui.grf), onClose: () => { ui.grf = null; } });
+  openSheet({ ...pillarFormSheet(ui.grf), draft: 'pillar:new', onClose: () => { ui.grf = null; } });
 }
 function savePillarForm() {
   const sh = sheetEl();
@@ -920,7 +920,7 @@ function openTimeCatForm(id) {
   ui.tcf = c
     ? { origId: c.id, name: c.name, icon: c.icon || 'target', color: c.color || c.id, custom: !!c.custom }
     : { origId: '', name: '', icon: 'target', color: 'learn', custom: true };
-  openSheet({ ...timeCatFormSheet(ui.tcf, state.settings.timeCats), onClose: () => { ui.tcf = null; } });
+  openSheet({ ...timeCatFormSheet(ui.tcf, state.settings.timeCats), draft: `tcat:${id || 'new'}`, onClose: () => { ui.tcf = null; } });
 }
 function saveTimeCatForm() {
   const f = ui.tcf;
@@ -1038,6 +1038,7 @@ function openPeriodForm(id, prefill = null) {
   };
   openSheet({
     ...periodFormSheet(ui.pf),
+    draft: `period:${id || 'new'}`,
     onClose: () => {
       ui.pf = null;
       if (ui.rev && !ui.rev._handoff) ui.rev = null;
@@ -1381,7 +1382,7 @@ function openHourEdit(h, halfStr) {
   const half = readHalf(halfStr) ?? 0;
   const part = hourPartAt(state.day.hrs?.[String(h)], half);
   ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || '', span: 1 };
-  openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), onClose: () => { ui.hf = null; } });
+  openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), draft: `hour:${state.cur}:${h}:${half}`, onClose: () => { ui.hf = null; } });
   updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
   afterOpen();
 }
@@ -1484,6 +1485,7 @@ function openFilterSheet(prefill = {}) {
   };
   openSheet({
     ...filterSheet(ui.flt, sys, state),
+    draft: 'flt:new',
     onClose: () => {
       ui.flt = null;
       if (ui.rev && !ui.rev._handoff) ui.rev = null;
@@ -1529,6 +1531,7 @@ function openFilterEdit(id) {
   };
   openSheet({
     ...filterSheet(ui.flt, sys, state),
+    draft: `flt:${id}`,
     onClose: () => { ui.flt = null; },
   });
   updateFilterSheet(sheetEl(), ui.flt, sys, state, true);
@@ -1806,7 +1809,7 @@ function openLifeAreaForm(id) {
   ui.laf = a
     ? { origId: a.id, name: a.name, icon: a.icon || 'target', note: a.note || '' }
     : { origId: '', name: '', icon: 'compass', note: '' };
-  openSheet({ ...lifeAreaFormSheet(ui.laf, areas.length > 1), onClose: () => { ui.laf = null; } });
+  openSheet({ ...lifeAreaFormSheet(ui.laf, areas.length > 1), draft: `area:${id || 'new'}`, onClose: () => { ui.laf = null; } });
 }
 function saveLifeAreaForm() {
   const f = ui.laf;
@@ -2028,7 +2031,7 @@ function openGoalArchive(id) {
   const g = findGoal(id);
   if (!g) return;
   ui.gdet = null;
-  openSheet(goalArchiveSheet(g));
+  openSheet({ ...goalArchiveSheet(g), draft: `garch:${g.id}` });
   const ta = sheetEl()?.querySelector('[data-role="gnote"]');
   if (ta) ta.focus({ preventScroll: true });
 }
