@@ -277,7 +277,7 @@ export function hourSheet(h, hf, s, usage = {}) {
         <label class="f"><span class="lbl">عملت إيه في الوقت ده؟ (اختياري)</span>
           <input class="fld" data-role="hnote" data-focus autocomplete="off" enterkeyhint="done" placeholder="مثلاً: شغل على ورقة اليوم، طريق الشغل…" value="${esc(hf.t || '')}">
         </label>
-        <p class="note">الاسم الجديد بيبان جزء لوحده في الوقت ومتحسب لوحده، واللي بعده من غير اسم بيكمّله.</p>
+        <p class="note">الاسم الجديد بيبقى جزء لوحده على المدة اللي هتختارها بس، واللي بعدها بيفضل في جزءه. ولو غيّرت اسم أول سطر في جزء، الجزء كله بياخد الاسم الجديد.</p>
       </form>
       <div class="hnames" data-out="hnames"></div>
       <div>

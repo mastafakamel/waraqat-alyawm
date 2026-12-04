@@ -10,10 +10,10 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, mergeCatHrs, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, mergeCatHrs, applySpan, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
-  sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, setHalf, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
+  sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
@@ -1334,17 +1334,17 @@ async function syncSleepFromTime(pageKey, beforeHrs, afterHrs) {
 /** نص ساعة من البيانات (data-half): 0 أو 1، أو null لو الساعة كلها. */
 const readHalf = (v) => (v === '0' || v === '1' ? +v : null);
 function paintHour(hStr, halfStr) {
-  const next = { ...(state.day.hrs || {}) };
+  const ds = state.settings.dayStart;
+  const before = state.day.hrs || {};
+  const next = { ...before };
   const prev = next[hStr];
   const half = readHalf(halfStr);
   if (half != null) {
-    // نص ساعة: نفس قواعد الساعة (نفس المجال تاني يشيله، والممحاة تمسح النص بملاحظته)
-    const cur = hourPartAt(prev, half);
-    const part = ui.tbrush === 'clear' ? { c: '', t: '' } : { c: cur.c === ui.tbrush ? '' : ui.tbrush };
-    const packed = setHalf(prev, half, part);
-    if (packed) next[hStr] = packed;
-    else delete next[hStr];
-    return saveHrs(next);
+    // نص ساعة: نفس قواعد الساعة (نفس المجال تاني يشيله، والممحاة تمسح النص بملاحظته).
+    // ومن applySpan عشان النص ساعة اللي بعدها تفضل في جزءها (keepNextPart)
+    const clear = ui.tbrush === 'clear';
+    const c = clear || hourPartAt(prev, half).c === ui.tbrush ? '' : ui.tbrush;
+    return saveHrs(applySpan(before, [[+hStr, half]], c, clear ? '' : null, ds));
   }
   if (ui.tbrush === 'clear') {
     delete next[hStr];
@@ -1354,7 +1354,7 @@ function paintHour(hStr, halfStr) {
   } else {
     next[hStr] = prev?.t ? { c: ui.tbrush, t: prev.t } : { c: ui.tbrush };
   }
-  saveHrs(next);
+  saveHrs(keepNextPart(before, next, [[+hStr, 0], [+hStr, 1]], ds));
 }
 /** «كمّل» أو «سجّل» من كارت الساعة دي: الساعة الحالية تاخد المجال ده، ومعاه «رجّع». */
 function paintNow(hStr, c, halfStr) {
@@ -1362,9 +1362,8 @@ function paintNow(hStr, c, halfStr) {
   if (!cat) return;
   const half = readHalf(halfStr);
   const before = structuredClone(state.day.hrs || {});
-  const prev = before[hStr];
-  const val = half != null ? setHalf(prev, half, { c }) : prev?.t ? { c, t: prev.t } : { c };
-  saveHrs({ ...before, [hStr]: val });
+  const list = half != null ? [[+hStr, half]] : [[+hStr, 0], [+hStr, 1]];
+  saveHrs(applySpan(before, list, c, null, state.settings.dayStart));
   const at = half != null ? fmtHalfHour(+hStr, half) : `الساعة ${fmtHour(+hStr)}`;
   toast(`${at}: ${cat.name}`, 'رجّع', () => saveHrs(before));
 }
@@ -1386,22 +1385,11 @@ function openHourEdit(h, halfStr) {
   updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
   afterOpen();
 }
-/** نفس المجال على كل نص في المدة، والملاحظة في أول نص بس عشان ماتتكررش في كل سطر. */
-function applySpan(hrsObj, list, c, note) {
-  const next = { ...hrsObj };
-  list.forEach(([h, half], i) => {
-    const k = String(h);
-    const packed = setHalf(next[k], half, { c, t: i === 0 ? note : '' });
-    if (packed) next[k] = packed;
-    else delete next[k];
-  });
-  return next;
-}
 function saveHourSheet() {
   if (!ui.hf) return undefined;
   const note = (sheetEl()?.querySelector('[data-role="hnote"]')?.value ?? ui.hf.t ?? '').trim();
   const list = halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart);
-  saveHrs(applySpan(state.day.hrs || {}, list, ui.hf.c, note));
+  saveHrs(applySpan(state.day.hrs || {}, list, ui.hf.c, note, state.settings.dayStart));
   requestClose();
   if (list.length > 1) toast(`اتسجل ${fmtHours(list.length / 2)}`);
   return undefined;
@@ -1415,7 +1403,7 @@ function clearHourSheet() {
     return p.c || p.t;
   }).length;
   if (had) {
-    saveHrs(applySpan(before, list, '', ''));
+    saveHrs(applySpan(before, list, '', '', state.settings.dayStart));
     toast(`اتمسح ${fmtHours(had / 2)}`, 'رجّع', () => saveHrs(before));
   }
   return requestClose();
@@ -2109,9 +2097,16 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.tri) {
     // العادة فيها «لأ» (فاضية ← تم ← جزئي ← لأ)، والباقي (زي الإرهاق) من غيرها
-    const next = (b.classList.contains('hp') ? cycleHabit : cycleTri)(state.day[b.dataset.tri]);
+    const k = b.dataset.tri;
+    const habit = b.classList.contains('ht');
+    const before = state.day[k];
+    const next = (habit ? cycleHabit : cycleTri)(before);
     haptic(next === 2 ? 'done' : 'tap');
-    return setK(b.dataset.tri, next);
+    setK(k, next);
+    // أول «تم» على عادة ليها تفاصيل (زي دقايق التمرين) وتفاصيلها فاضية: شاشتها بتفتح عشان تسجّلها بالمرة
+    const h = habit ? activeHabits(state.settings).find((x) => x.k === k) : null;
+    if (h && habitAsksDetail(state.day, h, before, next)) openNamed(`hd:${k}`);
+    return undefined;
   }
   if (b.dataset.hv) {
     const k = b.dataset.hv;

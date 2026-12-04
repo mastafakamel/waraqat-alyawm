@@ -252,6 +252,12 @@ function sortHabitsByRem(hs, dayStart = DAY_START) {
   };
   return [...hs].sort((a, b) => rank(a) - rank(b));
 }
+/** أيقونة العادة في بلاطتها (اسم من ICO في ui.js): أيقونتها لو ليها، وبعدين الافتراضية، وبعدين أيقونة ركنها. */
+const HABIT_ICONS = { wird: 'quran', azkm: 'sun', azke: 'moon', ex: 'dumbbell', selfcare: 'heart', eng: 'chat', read: 'book', tech: 'code' };
+export function habitIcon(h, group) {
+  return h?.icon || HABIT_ICONS[h?.k] || group?.icon || 'check';
+}
+
 export function activeHabitGroups(settings) {
   const cfg = normalizeSettings(settings);
   const hs = sortHabitsByRem(cfg.habits.filter((h) => h.on !== false), cfg.dayStart);
@@ -523,6 +529,38 @@ export function habitsDone(day, settings) {
   return hs.filter((h) => day?.[h.k] === 2).length;
 }
 
+// ---------- تفاصيل العادة (اللي بتتسجل معاها: دقايق التمرين، صفحات الورد…) ----------
+/** العادة ليها تفاصيل تتسجل معاها: تمرين، أو رقم بوحدة (صفحة، دقيقة…). */
+export function habitHasDetail(h) {
+  return !!(h && (h.workout || h.numK || h.numU));
+}
+/** مفتاح رقم العادة في اليوم، نفس اللي شاشة «أرقام وتفاصيل العادات» بتكتب فيه: التمرين دايماً exm. */
+export function habitNumKey(h) {
+  if (h?.workout) return 'exm';
+  return h?.numK || `hn_${h?.k}`;
+}
+/** تفاصيل العادة اتسجلت؟ التمرين: النوع أو الدقايق أو الأرقام. أي عادة تانية: رقمها. */
+export function habitDetailFilled(day, h) {
+  if (!habitHasDetail(h)) return false;
+  const d = day || {};
+  if (h.workout && (has(d.ext) || has(d.exn))) return true;
+  return has(d[habitNumKey(h)]);
+}
+/** الرقم القصير اللي بيتكتب على العادة: «٤٥د»، «١٠ص»، «٣ كوباية». فاضي لو الرقم ماتسجلش. */
+export function habitDetailTag(day, h) {
+  if (!habitHasDetail(h)) return '';
+  const v = day?.[habitNumKey(h)];
+  if (!has(v)) return '';
+  const n = +toEn(v);
+  const txt = Number.isFinite(n) ? fmtNum(n) : String(v).trim();
+  const u = h.workout ? 'دقيقة' : (h.numU || '');
+  return `${txt}${u === 'دقيقة' ? 'د' : u === 'صفحة' ? 'ص' : u ? ` ${u}` : ''}`;
+}
+/** أول دوسة على عادة ليها تفاصيل (فاضية ← تم) وتفاصيلها لسه فاضية: وقتها بس تتفتح شاشتها. */
+export function habitAsksDetail(day, h, before, after) {
+  return habitHasDetail(h) && !has(before) && after === 2 && !habitDetailFilled(day, h);
+}
+
 // ---------- الشغل والفلوس ----------
 export function workRows(day) {
   return [1, 2, 3, 4]
@@ -773,14 +811,17 @@ export function hourDone(entry) {
   return parts.length > 0 && parts.every((x) => x.c);
 }
 
-/** يبني خانة الساعة من نصّين: لو النصّين زي بعض ترجع ساعة كاملة، ولو فاضيين خالص null (تتمسح). */
+/**
+ * يبني خانة الساعة من نصّين: لو النصّين زي بعض ترجع ساعة كاملة، ولو فاضيين خالص null (تتمسح).
+ * الساعة الكاملة ملاحظتها في النص الأول، فلو الملاحظة في النص التاني بس الساعة بتفضل مقسومة:
+ * النص التاني ده بداية جزء جديد، ولو اتنقلت للأول الجزء هيبدأ بدري نص ساعة.
+ */
 export function packHour(first, second) {
   const a = { c: first?.c || '', t: (first?.t || '').trim() };
   const b = { c: second?.c || '', t: (second?.t || '').trim() };
   const one = (x) => (x.t ? { c: x.c, t: x.t } : { c: x.c });
-  if (a.c === b.c && (!a.t || !b.t || a.t === b.t)) {
-    const whole = { c: a.c, t: a.t || b.t };
-    return whole.c || whole.t ? one(whole) : null;
+  if (a.c === b.c && (!b.t || a.t === b.t)) {
+    return a.c || a.t ? one(a) : null;
   }
   return { ...one(a), b: one(b) };
 }
@@ -958,6 +999,58 @@ export function partsToWorkRows(parts, max = 4) {
   const head = list.slice(0, max - 1).map((x) => ({ p: x.name, h: x.hours }));
   const rest = list.slice(max - 1).reduce((a, x) => a + x.hours, 0);
   return [...head, { p: 'باقي الشغل', h: rest }];
+}
+
+/**
+ * يسجّل المجال c على أنصاص ساعات ورا بعض (list من halfSpan)، والملاحظة في أول نص بس عشان ماتتكررش في كل سطر.
+ * note = null: الملاحظات اللي موجودة بتفضل زي ما هي (الفرشاة بتغيّر المجال بس).
+ */
+export function applySpan(hrs, list, c, note, dayStart = DAY_START) {
+  const before = hrs || {};
+  const next = { ...before };
+  (list || []).forEach(([h, half], i) => {
+    const k = String(h);
+    const part = note == null ? { c } : { c, t: i === 0 ? note : '' };
+    const packed = setHalf(next[k], half, part);
+    if (packed) next[k] = packed;
+    else delete next[k];
+  });
+  // اسم جديد من أول سطر في جزء بنفس المجال = تغيير اسم الجزء كله (زي تصليح غلطة في الاسم)، فاللي بعده يمشي معاه
+  if (note && list?.length && partStartAt(before, list[0], c, dayStart)) return next;
+  return keepNextPart(before, next, list, dayStart);
+}
+
+/** نص الساعة at ([h, half]) هو أول سطر في جزء بالمجال c؟ */
+function partStartAt(hrs, at, c, dayStart = DAY_START) {
+  const slots = daySlots({ hrs }, dayStart);
+  const i = slotIndex(slots, at);
+  if (i < 0 || slots[i].c !== c) return false;
+  const blocks = slotBlocks(slots);
+  return i === 0 || blocks[i - 1].id !== blocks[i].id;
+}
+
+const slotIndex = (slots, [h, half]) => {
+  const hh = ((+h % 24) + 24) % 24;
+  return slots.findIndex((s) => s.h === hh && s.half === (half ? 1 : 0));
+};
+
+/**
+ * بعد تعديل أنصاص ساعات (list) في اليوم: أول نص ساعة بعدها، لو من غير ملاحظة وكان تبع جزء ليه اسم،
+ * بياخد اسم جزءه صريح. من غير كده كان هيكمّل الاسم الجديد اللي قبله (أو يبقى من غير اسم بعد سطر فاضي)،
+ * فاسم جديد على نص ساعة في نص جزء كان بياخد باقي الجزء كله.
+ */
+export function keepNextPart(before, after, list, dayStart = DAY_START) {
+  if (!list?.length) return after;
+  const old = daySlots({ hrs: before }, dayStart);
+  const j = slotIndex(old, list[list.length - 1]) + 1;
+  if (j <= 0 || j >= old.length) return after;
+  const was = slotBlocks(old)[j].name;
+  if (!was) return after;
+  const now = daySlots({ hrs: after }, dayStart);
+  const s = now[j];
+  if (!s.c || s.t || partKey(slotBlocks(now)[j].name) === partKey(was)) return after;
+  const k = String(s.h);
+  return { ...after, [k]: setHalf(after[k], s.half, { t: was }) };
 }
 
 /** أول ساعة في اليوم المنطقي متسجلة بمجال معيّن (افتراضياً الشغل)، أو null. */
