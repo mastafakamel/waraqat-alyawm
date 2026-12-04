@@ -39,8 +39,9 @@ import {
 } from './views/settings.js';
 import { requestReport, aiError, AI_FIELD } from './ai.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
-import { renderReview, reviewHeader, reviewEntry, syncReview } from './views/review.js';
-import { weekStart, patchReview, cycleRule, patchRuleTick } from './week.js';
+import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
+import { patchReview, cycleRule, patchRuleTick } from './week.js';
+import { rangeKeys, rulesNow } from './direction.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest,
@@ -66,7 +67,8 @@ const ui = {
   closeOpen: false,
   month: null, monthStatus: {},
   tbrush: 'work', topen: null, hf: null,
-  rvSat: null, rvCell: null, // مراجعة الأسبوع: السبت المفتوح (null = الأسبوع ده)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»
+  // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»، وتعديل القواعد مفتوح ولا لأ
+  dirRange: '7', rvCell: null, dirEdit: false,
 };
 
 // كاش لكل الأيام عشان حساب الأهداف والمشروع الشغّال يشتغل فوراً
@@ -117,12 +119,19 @@ function saveReviewField(el) {
   rvQueue.delete(el);
   const sat = el.dataset.sat;
   if (!sat) return;
-  const patch = el.dataset.rvn ? { sec: el.dataset.rvn, value: el.value } : { rule: +el.dataset.rvr, value: el.value };
-  writeDayKey(sat, 'rvw', patchReview(dayDataNow(sat).rvw, patch));
+  const patch = { rule: +el.dataset.rvr, value: el.value };
+  writeDayKey(sat, 'rvw', patchReview(seedRules(sat), patch));
+}
+/** rvw بتاع السبت ده، ولو مالوش قواعد والقواعد الشغالة جاية من أسبوع أقدم، بتتنسخ فيه الأول عشان تعديل واحدة مايمسحش الباقي. */
+function seedRules(sat) {
+  const cur = dayDataNow(sat).rvw;
+  if (cur?.next?.some((x) => String(x || '').trim())) return cur;
+  const rn = rulesNow(allDaysSync(), state.today);
+  return rn.src === sat ? { ...(cur && typeof cur === 'object' ? cur : {}), next: rn.next } : cur;
 }
 function queueReview(el) {
-  // السبت بيتحدد أول ما تبدأ تكتب، عشان لو غيّرت الأسبوع قبل الحفظ الكلام مايروحش للأسبوع التاني
-  if (!el.dataset.sat) el.dataset.sat = ui.rvSat || weekStart(state.today);
+  // السبت جاي من الخانة نفسها (data-sat): السبت اللي قبل الأسبوع ده
+  if (!el.dataset.sat) return;
   clearTimeout(rvQueue.get(el));
   rvQueue.set(el, setTimeout(() => saveReviewField(el), 400));
 }
@@ -216,22 +225,21 @@ function restoreScroll(view, keep) {
 
 function render() {
   const ctx = winCtx();
-  const onReview = state.tab === 'tasks' && ui.planView === 'review';
-  const rvSat = ui.rvSat || weekStart(state.today);
-  setHtml($('#top'), onReview ? reviewHeader(rvSat) : state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx));
+  const onDir = state.tab === 'dir';
+  const top = onDir ? directionHeader(state, rangeKeys(state.today, ui.dirRange, state.periods).label)
+    : state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx);
+  setHtml($('#top'), top);
   updateStatus($('#top'), state);
   const view = $('#view');
   view.dataset.tab = state.tab; // الـ CSS بيشيل صناديق «اليوم» من غير ما يلمس باقي التبويبات
-  if (onReview) {
+  if (onDir) {
     const days = allDaysSync();
-    setHtml(view, renderReview(state, {
-      sat: rvSat, cur: weekStart(state.today), today: state.today, days, loaded: daysLoaded, cell: ui.rvCell,
-      goals: state.goals, tasks: state.tasks, metrics: state.metrics,
+    setHtml(view, renderDirection(state, {
+      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, cell: ui.rvCell, editing: ui.dirEdit,
     }));
-    syncReview(view, days, rvSat);
-    shown = 'review';
+    syncDirection(view, days, state.today);
+    shown = 'dir';
   } else if (state.tab === 'tasks') {
-    ctx.rvEntry = daysLoaded ? reviewEntry(allDaysSync(), state.today) : null;
     setHtml(view, renderPlan(state, ui, ctx.sys, ctx.review, ctx));
     shown = 'plan';
   } else if (TABS[state.tab]) {
@@ -337,7 +345,7 @@ function handleOpenTarget(rawUrl) {
 }
 subscribe(render);
 const updateView = () => {
-  if (state.tab === 'tasks') render();
+  if (state.tab === 'tasks' || state.tab === 'dir') render();
   else TABS[state.tab]?.update($('#view'));
 };
 
@@ -2285,19 +2293,24 @@ document.addEventListener('click', async (e) => {
     // نظام الفلتر والربط الموحّد (دلوقتي · المجمّد · المجالات + حراس القواعد + المراجعة)
     case 'planview':
       ui.planView = b.dataset.v;
-      if (b.dataset.v === 'review') { ui.rvSat = null; ui.rvCell = null; }
-      render();
-      if (b.dataset.to) document.getElementById(b.dataset.to)?.scrollIntoView({ block: 'center' });
-      else if (b.dataset.v === 'review' || b.closest('.rv-top')) window.scrollTo(0, 0);
-      return undefined;
-    case 'rvweek': {
-      flushReview();
-      const cur = weekStart(state.today);
-      const next = addDays(ui.rvSat || cur, +b.dataset.d || 0);
-      ui.rvSat = next >= cur ? null : next;
+      return render();
+    case 'planhab': ui.planHab = !ui.planHab; return render();
+    // «اتجاهي»
+    case 'dirrange':
+      ui.dirRange = b.dataset.v;
       ui.rvCell = null;
-      render();
-      return window.scrollTo(0, 0);
+      return render();
+    case 'diredit':
+      flushReview();
+      ui.dirEdit = !ui.dirEdit;
+      return render();
+    case 'dirrule': {
+      // الاقتراح بيبقى قاعدة في أول خانة فاضية
+      const rn = rulesNow(allDaysSync(), state.today);
+      if (rn.free < 0) return toast('القواعد الـ ٣ مليانين: عدّل واحدة الأول');
+      haptic('done');
+      writeDayKey(rn.src, 'rvw', patchReview(seedRules(rn.src), { rule: rn.free, value: b.dataset.t }));
+      return toast('اتضافت لقواعدك، علّم عليها كل يوم');
     }
     case 'rvcell': {
       const t = e.target.closest('[data-i]');

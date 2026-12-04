@@ -7,10 +7,12 @@ import { esc, ic, P, setHtml } from '../ui.js';
 export function ideasHeader(s) {
   return `<div class="top-hero plan-h">
       <div class="top-dt">
+        <button class="hdr-back" type="button" data-act="tab" data-tab="tasks">${ic(P.prev)}<span>الخطة</span></button>
         <h1 class="date">الأفكار</h1>
         <span class="plan-h-sub">أي فكرة تيجي في بالك، ورجعلها وقت ما تحب</span>
       </div>
       <span class="saved" data-out="saved"></span>
+      <button class="wk-nav hdr-gear" type="button" data-act="settings" aria-label="الإعدادات">${ic(P.tune)}</button>
     </div>`;
 }
 

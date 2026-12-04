@@ -1406,24 +1406,37 @@ h3.blk-h { display: block; }
 .sacc-b .btns button,
 .sacc-b .btns button.pri { border: 0; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-weight: 400; }
 
-/* ---------- مراجعة الأسبوع (بتتفتح من «الخطة») ----------
-   كل قسم مجموعة من غير إطار، والصندوق الوحيد بإطار هو «الأسبوع الجاي» لأنه القرار اللي طالع من المراجعة.
+/* ---------- «اتجاهي»: ماشي صح ولا لأ؟ ----------
+   الصندوق الوحيد بإطار هو الحكم (.v-hero زي «اليوم»). وكل قسم بعده مجموعة من غير إطار.
+   الأجزاء اللي اسمها rv- جاية من «مراجعة الأسبوع» اللي «اتجاهي» خد مكانها (٤ ديسمبر ٢٠٢٦).
    ألوان «يومك بالنص ساعة» هي ألوان المجالات نفسها: نوم، وتشتيت، ودين (للشغل والتعلم والدين)، والباقي رمادي. */
-.rv-entry { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 16px; background: var(--surf); color: var(--ink); text-align: right; }
-.rv-entry .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.rv-entry .m b { font-size: 14px; font-weight: 600; }
-.rv-entry .m span { font-size: 12px; color: var(--muted); }
-.rv-entry.now .m span { color: var(--attn); font-weight: 600; }
-.rv-entry > .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
-.rv-wk { display: flex; align-items: center; gap: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.rv-wk .wk-nav .ic { width: 18px; height: 18px; }
-.rv-wk .wk-nav:disabled { opacity: .3; }
-#view[data-tab="tasks"] > .panel.rv-grp { display: flex; flex-direction: column; gap: 10px; margin-top: 0; padding: 14px 16px 16px; border: 0; border-radius: 16px; background: var(--surf); box-shadow: none; }
-#view[data-tab="tasks"] > .panel.rv-next { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line2); border-radius: 16px; box-shadow: none; }
+#view[data-tab="dir"] > .panel.rv-grp { display: flex; flex-direction: column; gap: 10px; margin-top: 0; padding: 14px 16px 16px; border: 0; border-radius: 16px; background: var(--surf); box-shadow: none; }
+#view[data-tab="dir"] > .v-list { margin-top: 0; padding: 0 14px; border-radius: 16px; background: var(--surf); }
+.dir-rng { margin-bottom: 4px; }
+.dir-sub { margin: -6px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.dir-goal { font-size: 12px; color: var(--muted); }
+.rv-proj p { margin: 0; }
+.dir-eta { font-size: 14px; font-weight: 600; }
+.dir-eta.ok { color: var(--done); }
+.dir-eta.attn { color: var(--attn); }
+.dir-row .v-v.attn { color: var(--attn); }
+.dir-row .v-v.over { color: var(--coral); }
+.dir-row .v-tag { display: inline-flex; align-items: center; gap: 3px; }
+.dir-row .v-tag .ic { width: 12px; height: 12px; stroke-width: 2.4; }
+.dir-todos { gap: 0 !important; padding-block: 2px !important; }
+.dir-todo { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dir-todo:first-child { border-top: 0; }
+.dir-todo .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dir-todo .m b { font-size: 14px; font-weight: 600; line-height: 1.5; }
+.dir-todo .m span { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.dir-taken { flex: none; font-size: 12px; font-weight: 600; color: var(--done); }
+.rv-grp .dir-rules { padding-bottom: 0; border-bottom: 0; }
+.dir-rin { display: flex; flex-direction: column; gap: 10px; }
+.dir-rules + .dir-rin { padding-top: 14px; border-top: 1px solid var(--line); }
+.dir-edit { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 14px; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
+.dir-hn { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; }
 .rv-lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
 .rv-key { margin: 0; font-size: 14px; line-height: 1.6; }
-.rv-note { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-.rv-note .fld { min-height: 64px; }
 /* ١. يومك بالنص ساعة */
 .rv-map { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 3px 6px; align-items: center; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; }
 .rv-dn { display: flex; align-items: baseline; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -1509,3 +1522,15 @@ h3.blk-h { display: block; }
 .rv-rc.today { box-shadow: inset 0 0 0 1.5px var(--attn); }
 .rv-in { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: center; }
 .rv-in > span { font-size: 14px; font-weight: 600; color: var(--muted); text-align: center; }
+
+/* ---------- الترتيب الجديد (٤ ديسمبر ٢٠٢٦) ----------
+   الإعدادات أيقونة في الهيدر في كل التابات، و«الأفكار» جوه «الخطة» برجوع ليها، والعادات في الخطة سطر بيتفتح. */
+.hdr-gear { flex: none; }
+.plan-h .hdr-gear { margin-inline-end: -10px; }
+.hdr-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 40px; margin: -8px -6px -4px 0; padding: 0 6px 0 0; border: 0; background: none; color: var(--muted); font-size: 14px; }
+.hdr-back .ic { width: 16px; height: 16px; }
+.links.one { grid-template-columns: 1fr; }
+#view[data-tab="tasks"] > .v-list.plan-more { margin-top: 0; padding: 0 14px; border-radius: 16px; background: var(--surf); }
+.plan-more .v-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
+.plan-more .v-ref { grid-column: 1 / 3; }
+.plan-more .v-row > .ic { grid-column: 3; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--muted); }

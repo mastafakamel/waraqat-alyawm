@@ -4,7 +4,7 @@ import {
   PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabits, activeHabitGroups,
   habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has,
   periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
-  dayNums, timeByCat, dayVerdict, loggedNum,
+  timeByCat, dayVerdict, loggedNum,
   minState, minTarget, decisionText, decisionPhase, bedtimeLeft, durAr,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
@@ -78,6 +78,7 @@ export function renderHeader(s, ctx = {}) {
       <div class="wk-navs" role="group" aria-label="التنقل بين الأسابيع">
         <button class="wk-nav" type="button" data-act="wprev" aria-label="الأسبوع اللي فات">${ic(P.prev)}</button>
         <button class="wk-nav" type="button" data-act="wnext" aria-label="الأسبوع اللي بعده">${ic(P.next)}</button>
+        <button class="wk-nav hdr-gear" type="button" data-act="settings" aria-label="الإعدادات">${ic(P.tune)}</button>
       </div>
     </div>
     <div class="top-meta">
@@ -298,20 +299,6 @@ function planSection(v, s, ctx, ready) {
 }
 
 /** زيادة: الفلوس. بتتعرض بس، ومابتدخلش في حكم اليوم. (الشاشة بقت من «تشتيت» في تاب الوقت، فهي جوه «وقتك».) */
-function extraSection(s, ctx) {
-  const base = ctx.base || {};
-  const nums = dayNums(s.day);
-  const spend = nums.spend != null
-    ? { show: `${fmtNum(Math.round(nums.spend))} <small>ج</small>`, ref: base.spend != null ? `متوسطك ${fmtNum(Math.round(base.spend))}` : '' }
-    : s.day.noSpend ? { show: 'صفر <small>ج</small>', ref: 'ماصرفتش' } : { show: '—', ref: 'سجّل' };
-  return `<div class="sec"><b>زيادة</b><span class="mut">مابتدخلش في حكم اليوم</span></div>
-    <section class="v-list" aria-label="زيادة">
-      <button class="v-row x" type="button" data-act="tab" data-tab="money">
-        <span class="v-n">الفلوس</span><span class="v-v">${spend.show}</span><span class="v-ref">${esc(spend.ref)}</span>
-      </button>
-    </section>`;
-}
-
 // ---------- قسم الصلوات المستقل (تقييم الخشوع والاستعداد ١–٥) ----------
 function prayersSection(s, activePick) {
   const ps = prayerSummary(s.day);
@@ -454,20 +441,21 @@ export function renderToday(s, ctx = {}) {
     ${habitsSection(s, ctx.gsum?.linkedHabits)}
     ${endOfDay(s, ctx.closeOpen)}
     ${ctx.closeOpen ? aiSection(s) : ''}
-    ${extraSection(s, ctx)}
     ${metricsSection(s)}`;
 }
 
 export function renderTabs(s) {
   const open = todayTasks(s.tasks, s.today, s.settings?.dayStart).filter((t) => !t.done).length;
+  // كل تاب ليه مدة زمنية واحدة: الساعة، والنهارده، وآخر كام يوم (اتجاهي)، والمشاريع. و«الأفكار» جوه «الخطة».
   const tabs = [
     ['time', 'الوقت', 'clock', 0],
     ['day', 'اليوم', 'sun', 0],
+    ['dir', 'اتجاهي', 'compass', 0],
     ['tasks', 'الخطة', 'target', open],
-    ['ideas', 'أفكار', 'ideas', 0],
     ['money', 'فلوس', 'wallet', 0],
   ];
-  return tabs.map(([k, l, icon, n]) => `<button class="tab" type="button" data-act="tab" data-tab="${k}"${s.tab === k ? ' aria-current="page"' : ''}>
+  const cur = s.tab === 'ideas' ? 'tasks' : s.tab;
+  return tabs.map(([k, l, icon, n]) => `<button class="tab" type="button" data-act="tab" data-tab="${k}"${cur === k ? ' aria-current="page"' : ''}>
     <span class="tab-ic">${ico(icon)}${n ? `<span class="bd">${fmtNum(n)}</span>` : ''}</span>
     <span class="tab-l">${l}</span></button>`).join('');
 }

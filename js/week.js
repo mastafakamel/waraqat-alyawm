@@ -1,4 +1,5 @@
-// week.js — حسابات صفحة «مراجعة الأسبوع» (السبت للجمعة). كل حاجة هنا بتتحسب من الأيام المتسجلة، ومفيش كتابة.
+// week.js — حسابات الأيام: افتراضياً أسبوع من السبت للجمعة، وأي دالة بتاخد keys بتشتغل على أي مدة (زي «اتجاهي»).
+// كل حاجة هنا بتتحسب من الأيام المتسجلة، ومفيش كتابة.
 //
 // البيانات الجديدة اللي الصفحة بتكتبها كلها في مستندات الأيام (مش قايمة جديدة، عشان المزامنة بتقبل
 // day/* و list/<أسامي معروفة> بس):
@@ -65,12 +66,12 @@ export function groupNames(settings) {
  * كل خانة { g, c, t }: المجموعة والمجال والملاحظة. full = اليوم فيه ٤ ساعات أو أكتر غير النوم
  * (نفس قاعدة «عادتك» في الوقت)، والأيام دي بس هي اللي بتدخل في متوسط «في اليوم».
  */
-export function weekMap(days, sat, settings) {
+export function weekMap(days, sat, settings, keys = satWeekKeys(sat)) {
   const cfg = normalizeSettings(settings);
   const map = allTimeCatMap(cfg);
   const hours = dayHoursFor(cfg.dayStart);
   const byKey = byKeyOf(days);
-  const rows = satWeekKeys(sat).map((key) => {
+  const rows = keys.map((key) => {
     const d = byKey.get(key) || {};
     const hrs = d.hrs && typeof d.hrs === 'object' ? d.hrs : {};
     const slots = hours.flatMap((h) => {
@@ -118,13 +119,13 @@ export function phoneWeek(days, sat, settings, wm = weekMap(days, sat, settings)
  * متوسط اليوم في كل مجال (من الأيام الكاملة بس) قدام المطلوب منك:
  * النوم قدام المطلوب والحد، والشغل قدام هدف الشغل، والتعلم قدام هدف التركيز، والتلفون والتشتيت مع بعض قدام حد الموبايل.
  */
-export function weekTime(days, sat, settings) {
+export function weekTime(days, sat, settings, keys = satWeekKeys(sat)) {
   const cfg = normalizeSettings(settings);
   const map = allTimeCatMap(cfg);
   const names = groupNames(cfg);
   const byKey = byKeyOf(days);
   const full = [];
-  for (const key of satWeekKeys(sat)) {
+  for (const key of keys) {
     const d = byKey.get(key);
     if (!d) continue;
     const tb = timeByCat(d, cfg);
@@ -222,11 +223,10 @@ const HABIT_CELL = { 2: 'done', 1: 'part', '-1': 'no' };
  * العادات: صف لكل عادة شغّالة، وخانة لكل يوم: done تم، part جزئي، no «لأ»، '' ماتسجلتش، future لسه ماجاش.
  * avg = متوسط اللي اتعمل في اليوم من الأيام اللي عدّت.
  */
-export function weekHabits(days, sat, settings, today = addDays(sat, 6)) {
+export function weekHabits(days, sat, settings, today = addDays(sat, 6), keys = satWeekKeys(sat)) {
   const cfg = normalizeSettings(settings);
   const hs = activeHabits(cfg);
   const byKey = byKeyOf(days);
-  const keys = satWeekKeys(sat);
   const passed = keys.filter((k) => k <= today);
   const rows = hs.map((h) => {
     const cells = keys.map((k) => (k > today ? 'future' : HABIT_CELL[byKey.get(k)?.[h.k]] || ''));

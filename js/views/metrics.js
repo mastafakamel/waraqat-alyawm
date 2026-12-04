@@ -44,9 +44,8 @@ export function metricsSection(s) {
         <div class="mgrid">${ms.map((m) => cell(m, vals[m.id])).join('')}</div>`).join('')}</section>`
     : '';
   return `${headAndBody}
-    <div class="links">
+    <div class="links one">
       <button class="gh" type="button" data-act="mform">${ic(P.plus)}قيس حاجة جديدة</button>
-      <button class="gh" type="button" data-act="settings">الإعدادات</button>
     </div>`;
 }
 

@@ -68,6 +68,7 @@ export function planHeader(s) {
         ${sub}
       </div>
       <span class="saved" data-out="saved"></span>
+      <button class="wk-nav hdr-gear" type="button" data-act="settings" aria-label="الإعدادات">${ic(P.tune)}</button>
     </div>`;
 }
 
@@ -355,7 +356,20 @@ function renderNowView(s, sys, ctx = {}) {
   // ٤. العادات الصغيرة الشغّالة (تخدم المجال مباشرة)
   const areasWithHabits = sys.areas.filter((a) => a.activeHabits.length > 0);
   const totalActHabits = areasWithHabits.reduce((sum, a) => sum + a.activeHabits.length, 0);
-  const habitsSection = `<div class="sec"><b>العادات الصغيرة الشغّالة</b><span class="mut">${fmtNum(totalActHabits)}، دوس للتعديل</span></div>
+  // العادات بتتسجل في «اليوم»، فهنا سطر واحد بيفتح التعديل. والأفكار جوه الخطة (بذرة مشروع أو مهمة)
+  const nIdeas = (s.ideas || []).length;
+  const moreSection = `<div class="sec"><b>العادات والأفكار</b></div>
+    <section class="v-list plan-more" aria-label="العادات والأفكار">
+      <button class="v-row x" type="button" data-act="planhab" aria-expanded="${!!ctx.habOpen}">
+        <span class="v-n">العادات الصغيرة</span><span class="v-v">${totalActHabits ? fmtNum(totalActHabits) : 'صفر'} <small>شغّالة</small></span>
+        <span class="v-ref">${ctx.habOpen ? 'دوس على عادة تعدّلها أو تجمّدها' : 'بتتسجل في «اليوم»، ودوس هنا تعدّلها'}</span>${ic(ctx.habOpen ? P.up : P.down2)}
+      </button>
+      <button class="v-row x" type="button" data-act="tab" data-tab="ideas">
+        <span class="v-n">الأفكار</span><span class="v-v">${nIdeas ? fmtNum(nIdeas) : 'صفر'}</span>
+        <span class="v-ref">اكتب فكرة، أو حوّل واحدة لمهمة أو مشروع</span>${ic(P.chev)}
+      </button>
+    </section>`;
+  const habitsSection = !ctx.habOpen ? '' : `
     ${areasWithHabits.length ? `<section class="panel hab-overview">
       ${areasWithHabits.map(({ area, activeHabits: hs }) => `<div class="hab-ov-grp">
         <div class="hab-ov-h"><span class="apill on">${ico(area.icon)}<span>${esc(area.name)}</span></span></div>
@@ -368,7 +382,7 @@ function renderNowView(s, sys, ctx = {}) {
   const periodCard = periodCardToday(ctx.curPeriod, ctx.periodEv, s);
 
   // الترتيب: تحذير كسر القاعدة ← المشروع ← تحدّي الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
-  return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${habitsSection}`;
+  return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${moreSection}${habitsSection}`;
 }
 
 /** chip عادة: لمسة واحدة بتفتح التعديل، و«جمّد» اتنقل جوه شاشة التعديل (كان زرار على كل عادة). */
@@ -684,9 +698,8 @@ export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
   }
   if (view === 'frozen') return `${head}${ban}${renderFrozenView(s, ui, sys, rev)}`;
   if (view === 'areas') return `${head}${ban}${renderAreasMap(sys)}`;
-  // «مراجعة الأسبوع» (views/review.js): فوق لو النهارده الجمعة أو فاضل حاجات تتعلّم عليها، وإلا في الآخر
-  const rv = ctx.rvEntry;
-  return `${head}${ban}${rv?.top ? rv.html : ''}${renderNowView(s, sys, ctx)}${rv && !rv.top ? rv.html : ''}`;
+  // «مراجعة الأسبوع» اتشالت من هنا (٤ ديسمبر ٢٠٢٦): بقت تاب «اتجاهي»
+  return `${head}${ban}${renderNowView(s, sys, { ...ctx, habOpen: !!ui.planHab })}`;
 }
 
 // ---------- شاشة الفلتر السريع (٣ أسئلة بس: المجال؟ · النوع؟ · الحالة؟) ----------
