@@ -5,6 +5,7 @@ import {
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
+  habitHasDetail, habitNumKey,
 } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 import { HINTS, salahRow } from './today.js';
@@ -109,45 +110,66 @@ function periodBody(i, s) {
     <button class="lnk2" type="button" data-act="sheet" data-sheet="energy">الطاقة والتوتر واللي رفع ووطّى طاقتك</button>`;
 }
 
+/**
+ * تفاصيل عادة واحدة: التمرين (نوعه ووقته وأرقامه)، أو رقم العادة بوحدته (صفحات، دقايق…).
+ * شاشة كل العادات وشاشة العادة الواحدة بيستخدموها، فالشكل والمفاتيح واحدة في المكانين.
+ * solo: شاشة العادة لوحدها، فاسم العادة في العنوان ومش محتاج يتكرر جوه.
+ */
+function habitDetailHtml(h, s, ui, { solo = false } = {}) {
+  if (h.workout) {
+    const recWk = recentValues(ui.hist, 'ext', s.cur, 4);
+    const wkPresets = [...new Set([...recWk, 'مقاومة', 'كارديو', 'مشي'])].slice(0, 5);
+    return `<div class="wk-box">
+        ${solo ? '' : `<div class="wk-bh"><b>تفاصيل التمرين (${esc(h.n)})</b></div>`}
+        <span class="lbl">نوع التمرين</span>
+        <div class="chs">${wkPresets.map((t) => chip('ext', t, esc(t))).join('')}</div>
+        ${input('ext', { ph: 'مثلاً: صدر وتراي، جري، مقاومة…' })}
+        <span class="lbl">الوقت (دقيقة)</span>
+        <div class="chs">${(h.chips || [15, 30, 45, 60]).map((n) => chip('exm', String(n), `${fmtNum(n)}د`, `وقت التمرين ${fmtNum(n)} دقيقة`)).join('')}</div>
+        <div class="g2">
+          ${num('exm', 'دقايق التمرين', 'مثلاً ٤٥')}
+          ${input('exn', { label: 'أرقام التمرين', ph: 'مثلاً ٤×١٢ أو ٦٠ كجم' })}
+        </div>
+      </div>`;
+  }
+  const nk = habitNumKey(h);
+  const u = h.numU || '';
+  const chs = h.chips?.length
+    ? `<div class="chs">${h.chips.map((n) => chip(nk, String(n), `${fmtNum(n)}${u === 'دقيقة' ? 'د' : u === 'صفحة' ? 'ص' : ''}`, `${h.n}: ${fmtNum(n)} ${u}`)).join('')}</div>`
+    : '';
+  const lbl = solo ? (u ? `كام ${esc(u)}؟` : 'الرقم') : `${esc(h.n)}${u ? ` (${esc(u)})` : ''}`;
+  return `<div class="hnum-blk">
+      <span class="lbl">${lbl}</span>
+      ${chs}
+      ${num(nk, '', h.chips?.length ? 'أو اكتب الرقم' : u ? `كام ${esc(u)}؟` : 'الرقم')}
+    </div>`;
+}
+
+/** شاشة عادة واحدة: بتتفتح لوحدها أول ما تدوس «تم» على عادة ليها تفاصيل، عشان تسجّل تفاصيلها بالمرة. */
+function habitDetSheet(k, s, ui) {
+  const h = activeHabitGroups(s.settings).flatMap((g) => g.items).find((x) => x.k === k);
+  if (!h || !habitHasDetail(h)) return null;
+  const what = h.workout ? 'نوع التمرين ووقته' : h.numU ? `كام ${esc(h.numU)}` : 'الرقم';
+  return {
+    label: h.n,
+    head: head(`${esc(h.n)}: اتسجلت ✓`),
+    body: `<p class="note" style="margin:0">سجّل ${what} بالمرة، أو اقفل لو مش عايز. والعادة متسجلة «تم» في الحالتين.</p>
+      ${habitDetailHtml(h, s, ui, { solo: true })}`,
+    foot: done,
+  };
+}
+
 /** أرقام وتفاصيل العادات المفكوكة حسب الأركان + تفاصيل التمرين + الكافيين. */
 function habitsBody(s, ui) {
   const groups = activeHabitGroups(s.settings);
-  const recWk = recentValues(ui.hist, 'ext', s.cur, 4);
-  const wkPresets = [...new Set([...recWk, 'مقاومة', 'كارديو', 'مشي'])].slice(0, 5);
   const cafVal = +s.day.caf || 0;
 
   let html = '';
   for (const g of groups) {
-    const detailed = g.items.filter((h) => h.workout || h.numK || h.numU);
+    const detailed = g.items.filter(habitHasDetail);
     if (!detailed.length && g.id !== 'health' && g.id !== 'growth') continue;
     let body = '';
-    for (const h of detailed) {
-      if (h.workout) {
-        body += `<div class="wk-box">
-            <div class="wk-bh"><b>تفاصيل التمرين (${esc(h.n)})</b></div>
-            <span class="lbl">نوع التمرين</span>
-            <div class="chs">${wkPresets.map((t) => chip('ext', t, esc(t))).join('')}</div>
-            ${input('ext', { ph: 'مثلاً: صدر وتراي، جري، مقاومة…' })}
-            <span class="lbl">الوقت (دقيقة)</span>
-            <div class="chs">${(h.chips || [15, 30, 45, 60]).map((n) => chip('exm', String(n), `${fmtNum(n)}د`, `وقت التمرين ${fmtNum(n)} دقيقة`)).join('')}</div>
-            <div class="g2">
-              ${num('exm', 'دقايق التمرين', 'مثلاً ٤٥')}
-              ${input('exn', { label: 'أرقام التمرين', ph: 'مثلاً ٤×١٢ أو ٦٠ كجم' })}
-            </div>
-          </div>`;
-      } else {
-        const nk = h.numK || `hn_${h.k}`;
-        const u = h.numU || '';
-        const chs = h.chips?.length
-          ? `<div class="chs">${h.chips.map((n) => chip(nk, String(n), `${fmtNum(n)}${u === 'دقيقة' ? 'د' : u === 'صفحة' ? 'ص' : ''}`, `${h.n}: ${fmtNum(n)} ${u}`)).join('')}</div>`
-          : '';
-        body += `<div class="hnum-blk">
-            <span class="lbl">${esc(h.n)}${u ? ` (${esc(u)})` : ''}</span>
-            ${chs}
-            ${num(nk, '', u ? `عدد ال${u.replace(/^ال/, '')}` : 'الرقم')}
-          </div>`;
-      }
-    }
+    for (const h of detailed) body += habitDetailHtml(h, s, ui);
     if (g.id === 'health') {
       body += `<div class="hnum-blk">
           <div class="g-manrow"><span>قهوة / شاي (كوباية)</span>
@@ -390,6 +412,8 @@ const SHEETS = {
 };
 
 export function sheetFor(id, s, ui) {
+  const hd = /^hd:(.+)$/.exec(id);
+  if (hd) return habitDetSheet(hd[1], s, ui) || sheetFor('habits', s, ui);
   const p = /^p([1-4])$/.exec(id);
   if (p) {
     const title = periodsFor(s.settings.dayStart)[+p[1] - 1][1];

@@ -180,14 +180,6 @@ svg { display: block; }
 /* ---------- العادات والصلوات ---------- */
 .panel { background: var(--surf); border: 1px solid var(--line); border-radius: 4px; padding: 14px; box-shadow: var(--sheen); }
 .habits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-.hp { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 8px 12px; border-radius: 6px; border: 1px solid transparent; background: var(--surf2); font-size: 14px; font-weight: 400; text-align: right; line-height: 1.25; transition: background-color .15s ease, border-color .15s ease; }
-.hp i { flex: none; position: relative; overflow: hidden; width: 17px; height: 17px; border-radius: 4px; border: 1.5px solid var(--muted); }
-.hp.v2 { background: var(--done-w); border-color: rgba(91, 192, 156, .30); font-weight: 600; }
-.hp.v2 i { background: var(--done); border-color: var(--done); }
-.hp.v2 i::after { content: ""; position: absolute; top: 4px; left: 3.5px; width: 7px; height: 3.5px; border: solid var(--on-done); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
-.hp.v1 { border-color: rgba(91, 192, 156, .42); }
-.hp.v1 i { border: 2px solid var(--done); }
-.hp.v1 i::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--done); }
 .pray { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .pray > span { flex: 1; font-size: 14px; color: var(--muted); font-weight: 400; line-height: 1.3; }
 .pseg { display: grid; grid-template-columns: repeat(5, 44px); gap: 5px; }
@@ -729,11 +721,6 @@ h3.blk-h { display: block; }
 .pil-segs i { display: block; height: 3.5px; border-radius: 4px; background: var(--surf2); transition: background-color .2s ease, opacity .2s ease; }
 .pil-segs i.v2 { background: var(--done); }
 .pil-segs i.v1 { background: var(--done); opacity: .42; }
-.habits2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.habits2 .hp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.habits2 .hp-txt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hp-rem { font: 400 12px/1.2 var(--disp); color: var(--muted); white-space: nowrap; }
-.hp.v2 .hp-rem { color: var(--ink); opacity: .78; }
 .pillar .pseg { grid-template-columns: repeat(5, 44px); gap: 5px; }
 .gh.full { width: 100%; border-radius: 4px; border-color: var(--line2); }
 
@@ -1026,10 +1013,6 @@ h3.blk-h { display: block; }
 
 /* العادات اليومية في كارت واحد منظّم بدون فراغات */
 .hunified { padding: 11px; display: flex; flex-direction: column; gap: 10px; }
-.hgrp { display: flex; flex-direction: column; gap: 7px; }
-.hgrp.sep { padding-top: 10px; border-top: 1px solid var(--line); }
-.hgrp-h { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 2px; }
-.hgrp-h b { font-family: var(--disp); font-weight: 600; color: var(--ink); }
 .hdet-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 42px; padding: 6px 10px; border-radius: 6px; border: 1px dashed var(--line2); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
 .hdet-btn .ic { width: 15px; height: 15px; flex: none; }
 
@@ -1232,7 +1215,7 @@ h3.blk-h { display: block; }
 .guard-box p { margin: 0; font-size: 14px; color: var(--ink); opacity: .9; line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) {
-  .dring-fg, .pm-line i, .pil-segs i, .tstack i, .hp, .ps, .ps5, .tab, .wk-nav, .wd, .pil-med, .pace-fill, .m-segs i, .seg-top button, .g-act, .f-item, .sacc-ic, .gp-btn { transition: none; }
+  .dring-fg, .pm-line i, .pil-segs i, .tstack i, .ht, .h-ring .fg, .ps, .ps5, .tab, .wk-nav, .wd, .pil-med, .pace-fill, .m-segs i, .seg-top button, .g-act, .f-item, .sacc-ic, .gp-btn { transition: none; }
 }
 
 /* ---------- النظام الواحد: باقي «اليوم» و«الأفكار» و«الخطة» ----------
@@ -1256,17 +1239,38 @@ h3.blk-h { display: block; }
 .pnum.on { box-shadow: none; font-weight: 600; }
 .pray-clr { min-height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: underline; text-underline-offset: 4px; }
 
-/* العادات: علامة دايرة ونص، من غير صناديق */
-.habits2 { gap: 0 16px; }
-.hp { min-height: 44px; padding: 0 2px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); }
-.hp i { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line2); }
-.hp.v2, .hp.v1 { background: none; border-color: var(--line); font-weight: 400; }
-.hp.v2 i { background: var(--done); border-color: var(--done); }
-.hp.v2 i::after { top: 5.5px; left: 5px; }
-/* «لأ»: دايرة فيها شرطة والاسم باهت، عشان تبان غير الفاضية (اللي ماتسجلتش) */
-.hp.vno { color: var(--muted); }
-.hp.vno i { border-color: var(--muted); }
-.hp.vno i::after { content: ""; position: absolute; top: 50%; left: 4px; right: 4px; height: 1.5px; margin-top: -.75px; background: var(--muted); }
+/* العادات: بلاطات ٣ في الصف (أيقونة واسم ورقمها). الحالة بلون البلاطة وعلامة في الركن، عشان ماتبقاش باللون بس */
+.h-sum { display: flex; align-items: center; gap: 12px; padding: 0 2px 2px; }
+.h-ring { flex: none; width: 46px; height: 46px; }
+.h-ring circle { fill: none; stroke-width: 4; }
+.h-ring .bg { stroke: var(--line2); }
+.h-ring .fg { stroke: var(--done); stroke-linecap: round; transition: stroke-dashoffset .3s ease; }
+.h-sum-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.h-sum-t b { font: 600 20px/1.2 var(--disp); color: var(--ink); }
+.h-sum-t span { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.htiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ht { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 88px; padding: 12px 6px 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surf2); color: var(--ink); font-size: 13px; font-weight: 400; line-height: 1.25; text-align: center; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+.ht-ic { display: grid; place-items: center; height: 26px; color: var(--muted); }
+.ht-ic .ico, .ht-ic .ic { width: 24px; height: 24px; }
+.ht-n { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ht-tag { font: 400 11px/1.2 var(--disp); color: var(--muted); white-space: nowrap; }
+.ht-st { position: absolute; top: 7px; inset-inline-end: 7px; overflow: hidden; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line2); }
+.ht .hp-gdot { position: absolute; top: 9px; inset-inline-start: 9px; margin: 0; }
+.ht.v2 { background: var(--done-w); border-color: var(--done); font-weight: 600; }
+.ht.v2 .ht-ic { color: var(--done); }
+.ht.v2 .ht-tag { color: var(--ink); }
+.ht.v2 .ht-st { background: var(--done); border-color: var(--done); }
+.ht.v2 .ht-st::after { content: ""; position: absolute; top: 3.5px; left: 3px; width: 6px; height: 3px; border: solid var(--on-done); border-width: 0 0 1.8px 1.8px; transform: rotate(-45deg); }
+/* جزئي: إطار متقطّع ونص العلامة مليان */
+.ht.v1 { border-color: var(--done); border-style: dashed; }
+.ht.v1 .ht-ic { color: var(--done); }
+.ht.v1 .ht-st { border-color: var(--done); }
+.ht.v1 .ht-st::after { content: ""; position: absolute; inset: 0 50% 0 0; background: var(--done); }
+/* «لأ»: البلاطة من غير خلفية، والاسم باهت ومشطوب، وفي العلامة شرطة */
+.ht.vno { background: none; border-style: dashed; color: var(--muted); }
+.ht.vno .ht-n { text-decoration: line-through; text-decoration-color: var(--line2); }
+.ht.vno .ht-st { border-color: var(--muted); }
+.ht.vno .ht-st::after { content: ""; position: absolute; top: 50%; left: 3px; right: 3px; height: 1.5px; margin-top: -.75px; background: var(--muted); }
 /* عادات لسه فاضية: اسم العادة وجنبه تم / جزئي / لأ */
 .hleft { display: flex; flex-direction: column; }
 .hl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-top: 1px solid var(--line); }
@@ -1282,10 +1286,6 @@ h3.blk-h { display: block; }
 .tc-merge { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tc-merge .b-sec { align-self: flex-start; }
 .hl-rest { min-height: 44px; margin-top: 8px; border: 1px dashed var(--line2); border-radius: 22px; background: none; color: var(--ink); font-size: 14px; }
-.hgrp { gap: 0; }
-.hgrp.sep { padding-top: 16px; border-top: 0; }
-.hgrp-h { padding: 0 2px 6px; font-weight: 400; }
-.hgrp-h b { font-family: var(--sans); font-weight: 400; color: var(--muted); }
 .hdet-btn, .wk-strip { min-height: 44px; margin-top: 8px; padding: 0 2px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 400; }
 .hdet-btn .ic, .wk-strip .ic { width: 16px; height: 16px; }
 

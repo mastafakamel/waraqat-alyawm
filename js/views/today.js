@@ -1,8 +1,8 @@
 // views/today.js — الهيدر وتبويبة «اليوم»: حكم اليوم فوق (أنا فين؟ وصح ولا لأ؟)، والتسجيل تحته.
 
 import {
-  PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabits, activeHabitGroups,
-  habitGroupStats, prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has,
+  PRAYERS, KHUSHU_LABELS, STRESS_OPTS, activeHabitGroups,
+  prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has, habitDetailTag, habitIcon,
   periodOf, periodDay, shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
   timeByCat, dayVerdict, loggedNum,
   minState, minTarget, decisionText, decisionPhase, bedtimeLeft, durAr,
@@ -311,49 +311,57 @@ function prayersSection(s, activePick) {
     </section>`;
 }
 
-// ---------- العادات اليومية (كارت واحد منظّم بشبكة متساوية 2×N بدل ٣ كروت ضخمة) ----------
+// ---------- العادات اليومية: حلقة فيها اللي اتعمل، وتحتها بلاطات ٣ في الصف (أيقونة واسم ورقمها) ----------
 function habitsSection(s, linkedHabits) {
   const cfg = s.settings;
-  const hs = activeHabits(cfg);
   const groups = activeHabitGroups(cfg).filter((g) => g.items.length);
+  const items = groups.flatMap((g) => g.items.map((h) => ({ h, g })));
+  const total = items.length;
   const n = habitsDone(s.day, cfg);
   const no = habitsNo(s.day, cfg);
-  // «٣ تم، ٢ لأ، من ٨». والصفر مابيتكتبش (الصفر العربي شكله نقطة)
-  const hStat = [n ? `${fmtNum(n)} تم` : '', no ? `${fmtNum(no)} لأ` : ''].filter(Boolean).join('، ');
+  const part = items.filter(({ h }) => s.day[h.k] === 1).length;
+  const pct = total ? Math.round(((n + part * 0.5) / total) * 100) : 0;
 
-  const blocks = groups.map((g, gi) => {
-    const st = habitGroupStats(s.day, g);
-    const hasWorkout = g.items.some((h) => h.workout);
-    let wkStrip = '';
-    if (hasWorkout) {
-      const wBits = [
-        has(s.day.ext) ? s.day.ext : '',
-        has(s.day.exm) ? `${fmtNum(s.day.exm)} د` : '',
-        has(s.day.exn) ? s.day.exn : '',
-      ].filter(Boolean);
-      if (wBits.length) {
-        wkStrip = `<button class="wk-strip" type="button" data-act="sheet" data-sheet="habits">
-            <span>التمرين: <b>${esc(wBits.join('، '))}</b></span>${ic(P.chev)}
-          </button>`;
-      }
-    }
-    return `<div class="hgrp${gi > 0 ? ' sep' : ''}">
-        <div class="hgrp-h">
-          <span>${esc(g.name)}</span>
-          <b>${st.done ? fmtNum(st.done) : '—'} من ${fmtNum(st.total)}</b>
-        </div>
-        <div class="habits2">${g.items.map((h) => {
-          const dot = linkedHabits?.has(h.k) ? '<span class="hp-gdot" aria-hidden="true"></span>' : '';
-          const remTag = h.rem ? `<small class="hp-rem">${fmtRemTime(h.rem)}</small>` : '';
-          return `<button class="hp" type="button" data-tri="${esc(h.k)}" data-label="${esc(h.n)}"><i></i><span class="hp-txt"><span>${esc(h.n)}</span>${remTag}</span>${dot}</button>`;
-        }).join('')}</div>
-        ${wkStrip}
-      </div>`;
+  // الحلقة: التمام ١ والجزئي نص. والصفر مابيتكتبش (الصفر العربي شكله نقطة)، فقبل أي تسجيل بتقول «لسه»
+  const extra = [part ? `${fmtNum(part)} جزئي` : '', no ? `${fmtNum(no)} لأ` : ''].filter(Boolean);
+  const big = n ? `${fmtNum(n)} من ${fmtNum(total)}` : 'لسه';
+  const sub = n ? ['تم النهارده', ...extra].join('، ')
+    : extra.length ? `من ${fmtNum(total)}: ${extra.join('، ')}` : `${fmtNum(total)} عادات النهارده`;
+  const ring = `<svg class="h-ring" viewBox="0 0 46 46" aria-hidden="true"><circle class="bg" cx="23" cy="23" r="19"/>${pct
+    ? `<circle class="fg" cx="23" cy="23" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - pct}" transform="rotate(-90 23 23)"/>` : ''}</svg>`;
+
+  const tiles = items.map(({ h, g }) => {
+    const dot = linkedHabits?.has(h.k) ? '<span class="hp-gdot" aria-hidden="true"></span>' : '';
+    // تحت الاسم: اللي اتسجل من تفاصيلها (٤٥د، ١٠ص)، ولو لسه مفيش، ميعاد التذكير
+    const val = habitDetailTag(s.day, h);
+    const tag = val || (h.rem ? fmtRemTime(h.rem) : '');
+    return `<button class="ht" type="button" data-tri="${esc(h.k)}" data-label="${esc(h.n)}">
+        <span class="ht-ic">${ico(habitIcon(h, g))}</span>
+        <span class="ht-n">${esc(h.n)}</span>
+        ${tag ? `<small class="ht-tag">${esc(tag)}</small>` : ''}
+        <i class="ht-st" aria-hidden="true"></i>${dot}
+      </button>`;
   }).join('');
 
-  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="${hStat ? '' : 'mut'}">${hStat ? `${hStat}، من ${fmtNum(hs.length)}` : `لسه، من ${fmtNum(hs.length)}`}</span></div>
+  let wkStrip = '';
+  if (items.some(({ h }) => h.workout)) {
+    const wBits = [
+      has(s.day.ext) ? s.day.ext : '',
+      has(s.day.exm) ? `${fmtNum(s.day.exm)} د` : '',
+      has(s.day.exn) ? s.day.exn : '',
+    ].filter(Boolean);
+    if (wBits.length) {
+      wkStrip = `<button class="wk-strip" type="button" data-act="sheet" data-sheet="habits">
+          <span>التمرين: <b>${esc(wBits.join('، '))}</b></span>${ic(P.chev)}
+        </button>`;
+    }
+  }
+
+  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="mut">دوس: تم ← جزئي ← لأ</span></div>
     <section class="panel hunified" aria-label="العادات اليومية">
-      ${blocks}
+      <div class="h-sum"${pct ? ` role="img" aria-label="${esc(`${big}، ${sub}`)}"` : ''}>${ring}<span class="h-sum-t"><b>${big}</b><span>${sub}</span></span></div>
+      <div class="htiles">${tiles}</div>
+      ${wkStrip}
       <button class="hdet-btn" type="button" data-act="sheet" data-sheet="habits">أرقام وتفاصيل العادات (التمرين، الورد، الكافيين…)${ic(P.chev)}</button>
     </section>`;
 }
