@@ -5,7 +5,7 @@ import {
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
-  habitHasDetail, habitNumKey,
+  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN,
 } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 import { HINTS, salahRow, habitTile } from './today.js';
@@ -229,18 +229,23 @@ function postBody(s, ui) {
     </div>`;
 }
 
-/**
- * أهم حاجة حصلت + أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
- * القرار اللي فيه «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
- */
-function topBody(s, ui) {
-  const where = s && ui ? recentValues(ui.hist, 'npWhere', s.cur, 3) : [];
+/** أهم حاجة حصلت، واتعلمت إيه. (أولوية بكرة بقت شاشة لوحدها جوه القفلة، قبلها.) */
+function topBody() {
   return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
     <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="next" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
   </label>
-  ${input('learnt', { label: 'اتعلمت إيه النهارده؟', ph: 'فكرة أو معلومة جديدة…' })}
-  <div class="per np-dec">
-    <span class="lbl">أولوية بكرة<small class="lbl-h">اختياري، هتظهرلك الصبح في «خطتك»</small></span>
+  ${input('learnt', { label: 'اتعلمت إيه النهارده؟', ph: 'فكرة أو معلومة جديدة…' })}`;
+}
+
+/**
+ * أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
+ * بتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في كارت «الساعة دي».
+ * القرار اللي فيه «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
+ */
+function nextpBody(s, ui) {
+  const where = s && ui ? recentValues(ui.hist, 'npWhere', s.cur, 3) : [];
+  return `<div class="per np-dec">
+    <span class="lbl">أولوية بكرة<small class="lbl-h">هتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في «الوقت»</small></span>
     ${input('nextp', { label: 'هتعمل إيه بالظبط؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
     <div class="g2">
       ${input('npAmt', { label: 'أد إيه؟', ph: 'صفحة واحدة، ٢٥ دقيقة' })}
@@ -350,6 +355,27 @@ export function ideaEditSheet(it, ie, s) {
   };
 }
 
+// ---------- ترتيب المتأخرين (من «الخطة») ----------
+/**
+ * مهمة متأخرة واحدة في المرة، بنفس المخارج اللي كانت تحت كل مهمة: أصغرها، أو أجّلها لبكرة، أو امسحها.
+ * و«عدّيها» تسيبها زي ما هي وتروح للي بعدها. كده ٤ متأخرين = ٤ قرارات صغيرة، مش ١٢ زرار ورا بعض.
+ */
+export function lateSheet(t, i, n) {
+  const id = `data-id="${esc(t.id)}"`;
+  return {
+    label: `المتأخرين: ${i + 1} من ${n}`,
+    head: `<span class="step">متأخرة ${fmtNum(i + 1)} من ${fmtNum(n)}</span>`,
+    body: `<p class="gq late-q"><bdi>${esc(t.t)}</bdi></p>
+      <p class="gsub">كانت لـ ${shortDate(t.due)}. تعمل فيها إيه؟</p>
+      <div class="late-acts">
+        <button class="late-b" type="button" data-act="lfix" data-v="split" ${id}><b>${fmtNum(SPLIT_MIN)} دقيقة بس النهارده</b><small>والكبيرة تروح «بعدين» من غير ما تتمسح</small></button>
+        <button class="late-b" type="button" data-act="lfix" data-v="tomorrow" ${id}><b>أجّلها لبكرة</b><small>تطلع في مهام بكرة</small></button>
+      </div>
+      ${delLink('lfix', 'امسحها', `data-v="del" ${id}`)}`,
+    foot: `<button class="b-sec full" type="button" data-act="lfix" data-v="skip" ${id}>عدّيها</button>`,
+  };
+}
+
 // ---------- عادات لسه فاضية (قفلة اليوم) ----------
 /**
  * كل عادة ماتسجلتش بـ ٣ إجابات صريحة، عشان «لأ» (ماعملتهاش) تبان غير «نسيت أسجل».
@@ -378,6 +404,7 @@ const SHEETS = {
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },
   top: { title: 'أهم حاجة حصلت', body: topBody },
+  nextp: { title: 'أولوية بكرة', body: nextpBody },
 };
 
 /** null لو الشاشة مالهاش وجود (زي عادة اتمسحت أو مالهاش تفاصيل)، فاللي بيفتحها مايعملش حاجة. */
@@ -404,10 +431,14 @@ const GUIDE_BODY = {
   money: (s, ui) => moneyBody(ui, s),
   post: postBody,
   top: topBody,
+  nextp: nextpBody,
 };
 
+/** أسئلة القفلة اللي مش من البنود (STAR_ITEMS). */
+const GUIDE_EXTRA = { nextp: { t: 'أولوية بكرة', q: 'أهم حاجة واحدة هتعملها بكرة؟' } };
+
 export function guideStep(key, i, n, s, ui) {
-  const item = STAR_ITEMS.find((x) => x.k === key);
+  const item = STAR_ITEMS.find((x) => x.k === key) || GUIDE_EXTRA[key];
   const last = i === n - 1;
   return {
     label: `سؤال ${i + 1} من ${n}`,

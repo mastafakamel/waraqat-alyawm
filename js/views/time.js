@@ -5,7 +5,7 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P } from '../ui.js';
 
@@ -16,8 +16,12 @@ function tnWhat(cat, note) {
   return `<div class="tn-what filled ${catCls(cat)}"><span class="hr-ic">${ico(cat.icon)}</span><b>${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}</div>`;
 }
 
-/** كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة، وطاقتك في الفترة دي. partName: اسم الجزء اللي النص ساعة دي فيه. */
-function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '') {
+/**
+ * كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة، وطاقتك في الفترة دي. partName: اسم الجزء اللي النص ساعة دي فيه.
+ * np: أولوية النهارده لو ميعادها جه ولسه ماتعملتش ({ what })؛ ساعتها الكارت بيقولها، والزرار الأساسي بيبقى «ابدأ».
+ * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير.
+ */
+function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = null) {
   const entry = (s.day.hrs || {})[String(hour)];
   const half = minute >= 30 ? 1 : 0;
   const slots = hourSlots(entry);
@@ -41,17 +45,24 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '') {
   // متسجلة: بنعرض المجال. فاضية: مفيش صندوق فاضي، الجملة اللي تحت العنوان بتقول "لسه".
   const what = cat ? tnWhat(cat, note) : '';
   // زرار أساسي واحد: «كمّل/سجّل [المجال]»، ولو مفيش مجال نقترحه يبقى «اختار المجال» هو الأساسي.
-  const acts = cat
-    ? `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${ic(P.edit)}غيّر</button>`
-    : goCat
-      ? `<button class="tn-b pri" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>
-         <button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>اختار مجال تاني</button>`
-      : `<button class="tn-b pri" type="button" data-act="hedit" ${hAttr}>اختار المجال</button>`;
+  // ولو ميعاد أولوية النهارده جه: «ابدأ [الأولوية]» هو الأساسي، والباقي نص صغير تحته.
+  let acts;
+  if (np) {
+    acts = `<button class="tn-b pri" type="button" data-act="npstart" ${hAttr}><span class="tn-bt">ابدأ <bdi>${esc(np.what)}</bdi></span></button>
+      ${goCat && !cat
+    ? `<button class="tn-b txt" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>لأ، ${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>`
+    : `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${cat ? `${ic(P.edit)}غيّر` : 'اختار مجال تاني'}</button>`}`;
+  } else if (cat) {
+    acts = `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${ic(P.edit)}غيّر</button>`;
+  } else if (goCat) {
+    acts = `<button class="tn-b pri" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>
+         <button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>اختار مجال تاني</button>`;
+  } else acts = `<button class="tn-b pri" type="button" data-act="hedit" ${hAttr}>اختار المجال</button>`;
   const sub = cat ? plabel : `${plabel}، ولسه ماسجّلتهاش`;
 
-  return `<section class="panel tnow" aria-label="دلوقتي">
+  return `<section class="panel tnow${np ? ' np' : ''}" aria-label="دلوقتي">
       <div class="tn-h"><b>الساعة ${fmtHalfHour(hour, half)}</b><span class="live">دلوقتي</span></div>
-      <p class="tn-sub">${sub}</p>
+      ${np ? `<p class="tn-np"><small>ميعاد أولويتك دلوقتي</small><bdi>${esc(np.what)}</bdi></p>` : `<p class="tn-sub">${sub}</p>`}
       ${what}
       <div class="tn-acts">${acts}</div>
       <div class="tn-en">
@@ -248,7 +259,11 @@ export function renderTime(s, ui, ctx = {}) {
       </section>`;
   }).join('');
 
-  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart) : ''}
+  // أولوية النهارده (قرار امبارح) في ميعادها: من الساعة اللي اتحددت لحد ساعة بعدها، ولو لسه ماتعلّمتش «خلصت»
+  const dec = ctx.prevDec;
+  const npNow = isToday && dec && !has(s.day.npDone) && decisionPhase(dec.npAt, hour, minute, ds) === 'now'
+    ? { what: String(dec.nextp).trim() } : null;
+  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, npNow) : ''}
     ${brushBar}${periodsHtml}
     ${energyCard(s, ui, pers, isToday ? periodIndex(hour, ds) : -1)}`;
 }

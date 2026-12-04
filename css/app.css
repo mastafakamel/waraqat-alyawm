@@ -436,14 +436,11 @@ button.v-row:active { background: var(--surf); }
 /* الحد الأدنى: اسم المشروع بيفتحه، و«خلصت» زرار بإطار جنبه (الأساسي الوحيد في اليوم لسه «+ سجّل») */
 .v-mn { justify-self: start; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: var(--ink); font-family: inherit; text-align: right; }
 .v-min .g-act { justify-self: end; margin: -6px 0; }
-.v-min .v-ref, .v-np .v-ref { white-space: normal; }
+.v-min .v-ref { white-space: normal; }
 .v-rescue span { flex: 1; }
 .v-back { border-top: 0; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
 .note.warn { color: var(--attn); font-weight: 600; }
 .np-dec .note { margin: 0; }
-/* المهمة المتأخرة: ٣ مخارج تحتها (أصغرها، أجّلها، امسحها) */
-.tk.late { flex-wrap: wrap; }
-.tk-late { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; padding-inline-start: 50px; }
 /* فاصل بين "أنا فين؟" و"سجّل": مسافة أكبر وخط، من غير عنوان زيادة */
 .v-hr { width: 100%; margin: 14px 0 4px; border: 0; border-top: 1px solid var(--line2); }
 /* أقسام التسجيل في «اليوم» من غير الصندوق اللي برّه (الأزرار جوه هي اللي ليها خلفية) */
@@ -1024,13 +1021,9 @@ h3.blk-h { display: block; }
 .eod-mood { display: flex; flex-direction: column; gap: 7px; }
 .eod-ml { font-size: 12px; font-weight: 600; color: var(--muted); }
 .eod-pseg { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 6px; }
-.eod-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
 .eod-btn { min-height: 44px; padding: 0 10px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surf2); color: var(--ink); font-size: 14px; font-weight: 600; }
-.eod-btn.on { border-color: var(--pri); background: var(--surf3); }
 .eod-btn.ai { color: var(--attn); }
 .eod-drawer { margin: 0 -11px -11px; border-top: 1px solid var(--line); }
-.eod-guide { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--attn); font-size: 14px; font-weight: 600; }
-.eod-guide .ic { width: 15px; height: 15px; }
 
 /* شريط أولوية امبارح + شريط تفاصيل التمرين */
 .nextp-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--attn-w); }
@@ -1291,12 +1284,9 @@ h3.blk-h { display: block; }
 .eod-pseg { width: auto; grid-template-columns: repeat(5, 40px); gap: 6px; }
 /* «حالتك» جنب المزاج: نفس السطر، تحت الدواير */
 .eod-tags { gap: 6px; }
-.eod-acts { display: flex; gap: 24px; padding-top: 4px; }
 .eod-btn { min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font-size: 14px; font-weight: 400; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
-.eod-btn.on { background: none; font-weight: 600; }
 .eod-btn.ai { color: var(--ink); }
 .eod-drawer { margin: 0; }
-.eod-guide { background: none; color: var(--ink); font-weight: 400; }
 
 /* مقاييسي: سطور، والـ + دايرة مفرّغة بدل زرار أبيض في كل خانة */
 #view[data-tab="day"] .metrics { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -1586,6 +1576,91 @@ h3.blk-h { display: block; }
 .st-blk:has(.so[data-v="mild"].on) .st-why,
 .st-blk:has(.so[data-v="high"].on) .st-why,
 .st-blk:has(.st-why input:not(:placeholder-shown)) .st-why { display: block; }
+
+/* ---------- «اليوم» بـ ٤ مجموعات (المرحلة ج: الترتيب السلوكي) ---------- */
+/* ١. «دلوقتي»: حاجة واحدة تتعمل فوق، وبعدها الحكم (اللي ماشي الأول)، وبعدها الأساسي في سطر */
+.nb { gap: 14px; }
+.nb-focus { display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.nb-k { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.nb-proj { min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
+.nb-what { margin: 0; font: 600 20px/1.45 var(--disp); color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.nb-what small { font: 400 14px var(--sans); color: var(--muted); }
+.nb-sub { font-size: 14px; color: var(--muted); }
+.nb-acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.nb-done { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: var(--r-pill); background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
+.nb-done .ic { width: 16px; height: 16px; }
+.nb-done:active { background: var(--surf2); }
+.nb-acts .v-add { margin: 0; color: var(--muted); }
+.nb-verdict { display: flex; flex-direction: column; gap: 6px; }
+.nb-verdict .v-big { font-size: 18px; }
+.v-good { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--done); }
+.v-good .ic { flex: none; width: 16px; height: 16px; margin-top: 4px; }
+.nb-rescue { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 12px; border-radius: var(--r-ctl); background: var(--attn-w); font-size: 14px; color: var(--ink); }
+.nb-rescue .v-go { margin: 0; }
+/* الأساسي في سطر: خانة لكل بند بعلامة حالته، والحالة مكتوبة كمان في اسمه المقري */
+.cm-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cm { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 60px; padding: 6px 0; border: 0; border-radius: var(--r-in); background: none; color: var(--ink); font: inherit; text-align: center; }
+.cm:active { background: var(--surf2); }
+.cm i { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 1.5px dashed var(--muted); }
+.cm.ok i { border: 0; background: var(--done); }
+.cm.warn i { border: 0; background: var(--attn); }
+.cm.none i { border-style: solid; }
+.cm.pend i { border-color: var(--line2); }
+.cm-n { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cm-v { max-width: 100%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm.warn .cm-v { color: var(--attn); font-weight: 600; }
+.cm-time { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -6px 0 -8px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cm-time .tstack { flex: 1; }
+.cm-time .ic { flex: none; width: 14px; height: 14px; color: var(--ink); }
+
+/* ٢. «النهارده»: «يومك كسبان» لما الحد الأدنى يتعمل في كل المشاريع */
+.v-won { display: flex; flex-direction: column; gap: 2px; padding: 12px 2px; }
+.v-won b { font: 600 16px/1.4 var(--disp); color: var(--done); }
+.v-won span { font-size: 14px; color: var(--muted); }
+
+/* ٣. القفلة: ٣ أسئلة أساسية، و«خلاص» ظاهر دايماً، والباقي اختياري مقفول */
+.eod-start { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; border: 0; border-radius: var(--r-ctl); background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; }
+.eod-start .ic { width: 16px; height: 16px; }
+.eod-steps { display: flex; flex-direction: column; }
+.eod-steps .lr { padding-inline: 0; }
+.eod-steps .eod-mood { min-height: 60px; border-bottom: 1px solid var(--line); }
+.eod-done { min-height: 48px; border: 1.5px solid var(--line2); border-radius: var(--r-ctl); background: none; color: var(--ink); font-size: 16px; font-weight: 600; }
+.eod-done.pri { border-color: var(--pri); background: var(--pri); color: var(--on-pri); }
+.eod-more { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: right; }
+.eod-more > span { display: flex; flex-direction: column; font-size: 14px; font-weight: 600; }
+.eod-more small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.eod-more .ic { flex: none; width: 16px; height: 16px; color: var(--muted); transition: transform .18s ease; }
+.eod-more[aria-expanded="true"] .ic { transform: rotate(-90deg); }
+.eod-drawer .lr { padding-inline: 0; }
+.eod-drawer .eod-btn.ai { width: 100%; }
+.eod-shut { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.eod-shut .lnk { width: auto; border-top: 0; color: var(--muted); font-weight: 400; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
+.eod-closed { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--done); }
+.eod-closed .ic { flex: none; width: 16px; height: 16px; }
+
+/* ٤. مقاييسي وهي فاضية: سطر واحد بيفتحها */
+.sec-tog { width: calc(100% - 4px); min-height: 44px; padding: 0; border: 0; background: none; font: inherit; text-align: right; align-items: center; }
+.sec-tog span { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.sec-tog .ic { flex: none; width: 14px; height: 14px; }
+
+/* الخطة: المتأخرين سطر واحد، والترتيب شاشة بمهمة واحدة في المرة. التأخير معلومة مش إنذار، فاللون عادي */
+.tk-lateline { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 56px; padding-block: 0; padding-inline: 18px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-size: 14px; font-weight: 600; text-align: right; }
+.tk-lateline span { flex: 1; }
+.tk-lateline .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.late-q { font-size: 22px; overflow-wrap: anywhere; }
+.late-acts { display: flex; flex-direction: column; gap: 8px; }
+.late-b { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 60px; padding: 10px 14px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: none; color: var(--ink); font: inherit; text-align: right; }
+.late-b b { font-size: 16px; font-weight: 600; }
+.late-b small { font-size: 12px; color: var(--muted); }
+.late-b:active { background: var(--surf2); }
+.b-sec.full { width: 100%; }
+
+/* الوقت: أولوية النهارده في ميعادها جوه كارت «الساعة دي» */
+.tn-np { margin: 4px 0 0; display: flex; flex-direction: column; gap: 2px; font: 600 16px/1.4 var(--disp); color: var(--ink); overflow-wrap: anywhere; }
+.tn-np small { font: 600 12px/1.4 var(--sans); color: var(--attn); }
+.tn-bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) {
   .en-bar i, .en-col { transition: none; }
+  .eod-more .ic { transition: none; }
 }

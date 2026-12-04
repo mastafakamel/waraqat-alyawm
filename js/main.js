@@ -17,7 +17,7 @@ import {
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle,
+  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -28,7 +28,7 @@ import {
   goalDetailSheet, updateGoalDetail, goalArchiveSheet, lifeAreaFormSheet, goalReviewSheet,
 } from './views/goals.js';
 import {
-  sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet,
+  sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet, lateSheet,
 } from './views/sheets.js';
 import { ideasShell, updateIdeas, ideasHeader } from './views/ideas.js';
 import { moneyShell, updateMoney } from './views/money.js';
@@ -66,6 +66,8 @@ const ui = {
   push: null,
   prayPick: null,
   closeOpen: false,
+  mOpen: false, // «مقاييسي» وهي فاضية كلها بتتقفل لحد ما تفتحها
+  late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
   month: null, monthStatus: {},
   tbrush: 'work', topen: null, hf: null,
   // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»، وتعديل القواعد مفتوح ولا لأ
@@ -199,7 +201,7 @@ function winCtx() {
   return {
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
-    prayPick: ui.prayPick, closeOpen: ui.closeOpen,
+    prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen,
   };
 }
 const sx = () => ({ configured: configured(), ...syncInfo });
@@ -467,6 +469,13 @@ function startCoreGuide() {
   ui.guide = { order, i: 0, core: true };
   return showStep();
 }
+/** «ابدأ القفلة»: الأسئلة الأساسية اللي لسه فاضية بس، بالترتيب: العادات، والمزاج، وأولوية بكرة. */
+function startCloseGuide() {
+  const order = closeSteps(state.day, state.settings);
+  if (!order.length) return toast('القفلة الأساسية متسجلة ✓');
+  ui.guide = { order, i: 0, close: true };
+  return showStep();
+}
 function showStep() {
   const g = ui.guide;
   withHistory();
@@ -475,7 +484,9 @@ function showStep() {
     onClose: () => {
       ui.guide = null;
       render();
-      if (g.core) {
+      if (g.close) {
+        if (!closeSteps(state.day, state.settings).length) toast('القفلة الأساسية خلصت. دوس «خلاص» لما تحب');
+      } else if (g.core) {
         if (!coreMissing(state.day, state.settings).length) toast('الـ ٥ الأساسيين اتسجلوا ✓');
       } else if (!missingStars(state.day, state.settings).length) toast('اليوم اتسجل كله');
     },
@@ -1353,10 +1364,11 @@ function hourNames(c) {
   const extra = c === 'work' ? [...wp(state.day), ...past.flatMap(wp), ...(state.settings.projects || [])] : [];
   return recentPartNames([state.day, ...past], c, extra, 6, state.settings.dayStart);
 }
-function openHourEdit(h, halfStr) {
+/** note: ملاحظة تتكتب لو النص ساعة فاضية (زي «ابدأ [أولوية النهارده]» من كارت «الساعة دي»). */
+function openHourEdit(h, halfStr, note = '') {
   const half = readHalf(halfStr) ?? 0;
   const part = hourPartAt(state.day.hrs?.[String(h)], half);
-  ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || '', span: 1 };
+  ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || note || '', span: 1 };
   openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), draft: `hour:${state.cur}:${h}:${half}`, onClose: () => { ui.hf = null; } });
   updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
   afterOpen();
@@ -1958,6 +1970,43 @@ function setRescue(on) {
   if (on) toast('اليوم على الحد الأدنى بس. «رجّع اليوم كله» تحت');
 }
 
+/** «رتّبهم في دقيقة»: المتأخرين في شاشة واحدة، مهمة واحدة في المرة (الأقدم الأول). */
+function openLateTriage() {
+  refreshToday();
+  const late = lateTasks(sysNow().todayOpen?.list || [], state.today);
+  if (!late.length) return toast('مفيش مهام متأخرة ✓');
+  ui.late = { ids: late.map((t) => String(t.id)), i: 0 };
+  return showLate();
+}
+/** المهمة اللي عليها الدور. اللي اتمسحت أو خلصت في النص بتتعدّى، ولما يخلصوا الشاشة بتتقفل. */
+function showLate() {
+  const g = ui.late;
+  const open = (id) => state.tasks.find((t) => String(t.id) === id && !t.done);
+  while (g && g.i < g.ids.length && !open(g.ids[g.i])) g.i += 1;
+  if (!g || g.i >= g.ids.length) {
+    ui.late = null;
+    return requestClose();
+  }
+  return openSheet({ ...lateSheet(open(g.ids[g.i]), g.i, g.ids.length), onClose: () => { ui.late = null; } });
+}
+/** مخرج واحد للمهمة المتأخرة: أصغرها، أو بكرة، أو امسحها، أو عدّيها. وكل واحد ليه «رجّع» في الرسالة. */
+function lateFix(v, id) {
+  if (!ui.late) return undefined;
+  refreshToday();
+  if (v === 'split') splitTask(id);
+  else if (v === 'del') deleteItem('tasks', id);
+  else if (v === 'tomorrow') {
+    const t = state.tasks.find((x) => String(x.id) === String(id));
+    if (t) {
+      const old = t.due;
+      patchItem('tasks', id, { due: addDays(state.today, 1) });
+      toast('اتأجلت لبكرة', 'رجّع', () => patchItem('tasks', id, { due: old }));
+    }
+  }
+  ui.late.i += 1;
+  return showLate();
+}
+
 /** المهمة المتأخرة «٢٥ دقيقة بس»: مهمة صغيرة للنهارده، والكبيرة تروح «بعدين» من غير ما تتمسح. */
 function splitTask(id) {
   const t = state.tasks.find((x) => String(x.id) === String(id));
@@ -2120,6 +2169,30 @@ document.addEventListener('click', async (e) => {
     case 'eodtoggle':
       ui.closeOpen = !ui.closeOpen;
       return render();
+    // «خلاص»: القفلة ليها آخر. اليوم بيتعلّم إنه اتقفل، والكارت بيصغر وينزل تحت
+    case 'eodclose':
+      if (b.dataset.v === '1') {
+        ui.closeOpen = false;
+        setK('closed', '1');
+        return toast(state.cur === state.today ? 'اليوم اتقفل. تصبح على خير' : 'اليوم ده اتقفل', 'رجّع', () => setK('closed', ''));
+      }
+      return setK('closed', '');
+    case 'closeguide': return startCloseGuide();
+    case 'mtog':
+      ui.mOpen = !ui.mOpen;
+      return render();
+    // أولوية النهارده (قرار امبارح): «خلصت» بتتعلّم على النهارده، و«ابدأ» من كارت «الساعة دي» بتفتح النص ساعة باسمها
+    case 'npdone':
+      if (state.cur !== state.today) return undefined;
+      haptic('tap');
+      setK('npDone', '1');
+      return toast('أولوية النهارده اتعملت', 'رجّع', () => setK('npDone', ''));
+    case 'npstart': {
+      const prev = win.days.get(addDays(state.today, -1)) || {};
+      return openHourEdit(+b.dataset.h, b.dataset.half, String(prev.nextp || '').trim());
+    }
+    case 'latefix': return openLateTriage();
+    case 'lfix': return lateFix(b.dataset.v, b.dataset.id);
     // الكافيين +/-
     case 'cafstep': {
       const next = Math.max(0, (+state.day.caf || 0) + (+b.dataset.d || 0));

@@ -5,7 +5,7 @@
 import {
   TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
-  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, SPLIT_MIN,
+  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, lateTasks, lateLine,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { periodCardToday } from './settings.js';
@@ -195,22 +195,15 @@ export function activeProjectToday(s, sys) {
 export const focusGoalsToday = activeProjectToday;
 
 /** صف مهمة في الخطة. «جمّد لبعدين» و«امسح» موجودين في شاشة تعديل المهمة (بعدين / امسح)،
- *  فمش بيتكرروا على كل صف. والتأخير بيتكتب رمادي: معلومة، مش إنذار (درس ١٧). */
+ *  فمش بيتكرروا على كل صف. والتأخير بيتكتب رمادي: معلومة، مش إنذار (درس ١٧).
+ *  والمتأخرين في مهام النهارده مابيترسموش هنا: سطر واحد فوقهم بيرتّبهم واحدة واحدة (lateSheet). */
 function taskRowHtml(t, today, projMap, inFrozen = false) {
   const late = !t.done && isOverdue(t, today);
   const proj = t.goalId ? projMap.get(String(t.goalId)) : null;
   const actionBtn = !t.done && inFrozen
     ? `<button class="g-act sm" type="button" data-act="tactivate" data-id="${esc(t.id)}" aria-label="انقلها للنهاردة">للنهاردة${ic(P.up)}</button>`
     : '';
-  // المهمة المتأخرة ليها ٣ مخارج بدل ما تفضل متعلّقة: أصغرها، أو أجّلها بميعاد، أو امسحها
-  const lateActs = late && !inFrozen
-    ? `<div class="tk-late" role="group" aria-label="المهمة متأخرة: تعمل فيها إيه؟">
-        <button class="g-act sm" type="button" data-act="tsplit" data-id="${esc(t.id)}">${fmtNum(SPLIT_MIN)} دقيقة بس</button>
-        <button class="g-act sm" type="button" data-act="tpost" data-id="${esc(t.id)}">أجّلها</button>
-        <button class="g-act sm" type="button" data-act="tdel" data-id="${esc(t.id)}">امسحها</button>
-      </div>`
-    : '';
-  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}${lateActs ? ' late' : ''}">
+  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
       <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
       <button class="tk-m tk-editb" type="button" data-act="tedit" data-id="${esc(t.id)}" aria-label="عدّل المهمة: ${esc(t.t)}">
         <span class="tk-t">${t.pri && !t.done ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}<bdi>${esc(t.t)}</bdi></span>
@@ -221,7 +214,6 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
         </span>
       </button>
       ${actionBtn}
-      ${lateActs}
     </div>`;
 }
 
@@ -307,8 +299,14 @@ function renderNowView(s, sys, ctx = {}) {
   const overCap = sys.todayOpen.count > TODAY_TASK_LIMIT;
   const atCap = sys.todayOpen.count >= TODAY_TASK_LIMIT;
   const capCls = overCap ? 'ask' : atCap ? 'ok' : '';
+  // المتأخرين سطر واحد فوق بيفتح شاشة بمهمة واحدة في المرة، بدل ٣ زراير تحت كل واحدة
+  const late = lateTasks(sys.todayOpen.list, s.today);
+  const lateIds = new Set(late.map((t) => String(t.id)));
+  const onTime = sys.todayOpen.list.filter((t) => !lateIds.has(String(t.id)));
+  const lateRow = late.length
+    ? `<button class="tk-lateline" type="button" data-act="latefix">${ic(P.clock)}<span>${lateLine(late.length)}</span>${ic(P.chev)}</button>` : '';
   const tasksBody = sys.todayOpen.list.length
-    ? `<div class="list">${sys.todayOpen.list.map((t) => taskRowHtml(t, s.today, projMap, false)).join('')}</div>`
+    ? `<div class="list">${lateRow}${onTime.map((t) => taskRowHtml(t, s.today, projMap, false)).join('')}</div>`
     : `<div class="list"><p class="empty-s">${sys.todayDone.length ? 'خلّصت مهام النهاردة كلها ✓' : 'مفيش مهام للنهاردة — اختار لحد ٣ مهام من الشغّال بس.'}</p></div>`;
 
   const todayDoneBox = sys.todayDone.length

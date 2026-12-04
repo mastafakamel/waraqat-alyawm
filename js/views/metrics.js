@@ -1,7 +1,7 @@
 // views/metrics.js — مقاييسي (في تبويبة اليوم)، وشاشة قيمة المقياس، وفورم "مقياس جديد".
 
 import {
-  METRIC_TYPES, METRIC_WHEN, metricAreas, metricVisible, groupMetrics, metricDesc, metricValue,
+  METRIC_TYPES, METRIC_WHEN, metricAreas, metricVisible, groupMetrics, metricDesc, metricValue, has, fmtNum,
 } from '../logic.js';
 import { delLink, esc, ic, P, setHtml } from '../ui.js';
 
@@ -33,16 +33,25 @@ function cell(m, v) {
   return `<button class="mc" type="button" data-act="medit" data-id="${id}" aria-label="${esc(m.n)}: ${val || 'فاضي'}"><span class="m">${name}<span class="v${val ? '' : ' none'}">${val ? `${esc(val)}${unit}` : '—'}</span></span></button>`;
 }
 
-/** قسم مقاييسي في تبويبة اليوم. لو مفيش مقاييس، بيعرض أزرار الإعدادات بس من غير كارت فاضي يشغل مساحة. */
-export function metricsSection(s) {
+/**
+ * قسم مقاييسي في آخر تبويبة اليوم. لو مفيش مقاييس، بيعرض أزرار الإعدادات بس من غير كارت فاضي يشغل مساحة.
+ * ولو كلها فاضية بيتقفل لسطر واحد (open بيفتحه): الاختياري مايظهرش «ناقص».
+ */
+export function metricsSection(s, { open = false } = {}) {
   const hour = new Date().getHours();
   const vis = s.metrics.filter((m) => metricVisible(m, s.cur, s.today, hour, s.settings?.dayStart));
   const vals = s.day.m || {};
-  const headAndBody = vis.length
-    ? `<div class="sec"><b>مقاييسي</b></div>
+  const anyVal = vis.some((m) => has(vals[m.id]));
+  let headAndBody = '';
+  if (vis.length && !anyVal && !open) {
+    headAndBody = `<button class="sec sec-tog" type="button" data-act="mtog" aria-expanded="false">
+        <b>مقاييسي</b><span class="mut">${vis.length === 1 ? 'واحد اختياري، اعرضه' : `${fmtNum(vis.length)} اختياري، اعرضهم`}${ic(P.chev)}</span>
+      </button>`;
+  } else if (vis.length) {
+    headAndBody = `<div class="sec"><b>مقاييسي</b>${!anyVal ? `<button class="v-go" type="button" data-act="mtog" aria-expanded="true">اقفلها</button>` : ''}</div>
       <section class="metrics" aria-label="مقاييسي">${groupMetrics(vis).map(([a, ms]) => `<div class="area">${esc(a)}</div>
-        <div class="mgrid">${ms.map((m) => cell(m, vals[m.id])).join('')}</div>`).join('')}</section>`
-    : '';
+        <div class="mgrid">${ms.map((m) => cell(m, vals[m.id])).join('')}</div>`).join('')}</section>`;
+  }
   return `${headAndBody}
     <div class="links one">
       <button class="gh" type="button" data-act="mform">${ic(P.plus)}قيس حاجة جديدة</button>
