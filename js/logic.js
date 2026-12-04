@@ -1275,9 +1275,10 @@ export function dayVerdict(day = {}, opt = {}) {
   let big;
   if (worst) big = worst.big;
   else if (anyLogged) big = isToday ? 'مفيش حاجة خرجت عن عادتك لحد دلوقتي.' : 'مفيش حاجة خرجت عن عادتك اليوم ده.';
-  else big = isToday ? 'لسه مفيش تسجيل النهارده. ابدأ من تاب الوقت.' : 'اليوم ده مااتسجلش.';
-  const bigLabel = worst && !vsUsual ? 'أكبر فرق عن المطلوب' : 'أكبر فرق عن عادتك';
-  return { core, time, tasks, counts, big, bigLabel, warnBig: !!worst, hours: tb.total };
+  else big = isToday ? 'لسه مفيش تسجيل النهارده.' : 'اليوم ده مااتسجلش.';
+  // العنوان الصغير بيتكتب بس لما فيه فرق فعلاً، عشان ميقولش «أكبر فرق» فوق «مفيش تسجيل»
+  const bigLabel = !worst ? '' : !vsUsual ? 'أكبر فرق عن المطلوب' : 'أكبر فرق عن عادتك';
+  return { core, time, tasks, counts, big, bigLabel, warnBig: !!worst, empty: !anyLogged, hours: tb.total };
 }
 
 /**

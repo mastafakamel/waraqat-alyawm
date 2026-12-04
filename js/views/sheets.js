@@ -2,7 +2,7 @@
 
 import {
   SLEEP_QUAL, NAP_OPTS, MOOD_TAGS, STRESS_OPTS, POST_REASONS, TASK_CATS,
-  STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
+  STAR_ITEMS, periodsFor, periodIndex, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
 } from '../logic.js';
@@ -72,32 +72,36 @@ function screenBody(s, ui) {
     </div>`;
 }
 
-/** الطاقة والمزاج والتوتر (من غير خانات الساعات المتكررة مع تاب الوقت). */
+/**
+ * «طاقتك وتوترك»: طاقة الفترات الأربعة (والفترة اللي إنت فيها متعلّمة)، والتوتر وسببه، والإرهاق، واللي رفع ووطّى طاقتك.
+ * المزاج من ٥ مش هنا: مكانه في «اليوم». و«مهام من غير تخطيط» راحت «أجّلت إيه؟».
+ */
 function energyBody(s, ui) {
   const pers = periodsFor(s.settings.dayStart);
+  const nowIdx = s.cur === s.today ? periodIndex(new Date().getHours(), s.settings.dayStart) : -1;
   const recUp = recentValues(ui.hist, 'up', s.cur, 4);
   const recDown = recentValues(ui.hist, 'down', s.cur, 4);
-  return `<div><span class="lbl">مزاجك النهارده من ٥</span>${rate('mood', { label: 'المزاج' })}</div>
-    <div><span class="lbl">حالة اليوم (اختياري)</span>
-      <div class="chs">${MOOD_TAGS.map((t) => chip('moodTag', t, esc(t))).join('')}</div>
+  return `<div class="en-sheet">
+      <div class="en-sh"><span class="lbl">طاقتك في كل فترة</span><span class="en-ends">١ واطية، ٥ عالية</span></div>
+      ${pers.map(([k, l], i) => `<div class="en-line${i === nowIdx ? ' now' : ''}"><span>${l}${i === nowIdx ? '<small>دلوقتي</small>' : ''}</span>${rate(`${k}e`, { label: `طاقة ${l}` })}</div>`).join('')}
     </div>
-    <div class="per"><span class="lbl">طاقة الفترات الأربعة</span>
-      ${pers.map(([k, l]) => `<div class="en-row"><span>${l}</span>${rate(`${k}e`, { label: `طاقة ${l}` })}</div>`).join('')}
-    </div>
-    <div class="per">
+    <div class="per st-blk">
       <span class="lbl">التوتر النهارده</span>
       ${seg('stress', STRESS_OPTS, 3)}
-      ${input('tens', { ph: 'سبب التوتر (اختياري)', ekh: 'next' })}
+      <div class="st-why">${input('tens', { ph: 'سببه إيه؟ (اختياري)', ekh: 'next' })}</div>
       <button class="tri" type="button" data-tri="tired" data-label="إرهاق غير معتاد"><i></i><span>إرهاق غير معتاد</span><small>دوس تاني للجزئي</small></button>
     </div>
     <div class="per">
-      <span class="lbl">رفع طاقتي</span>
+      <span class="lbl">حالتك النهارده (اختياري)</span>
+      <div class="chs">${MOOD_TAGS.map((t) => chip('moodTag', t, esc(t))).join('')}</div>
+    </div>
+    <div class="per">
+      <span class="lbl">رفع طاقتك</span>
       ${recUp.length ? `<div class="chs">${recUp.map((x) => chip('up', x, esc(x))).join('')}</div>` : ''}
       ${input('up', { ph: 'مثلاً: تمرين، نوم كويس، إنجاز…' })}
-      <span class="lbl" style="margin-top:4px">وطّى طاقتي</span>
+      <span class="lbl" style="margin-top:4px">وطّى طاقتك</span>
       ${recDown.length ? `<div class="chs">${recDown.map((x) => chip('down', x, esc(x))).join('')}</div>` : ''}
-      ${input('down', { ph: 'مثلاً: سهر، تشتيت، ضغط شغل…' })}
-      ${num('unpl', 'مهام طلعت من غير تخطيط (عدد)')}
+      ${input('down', { ph: 'مثلاً: سهر، تشتيت، ضغط شغل…', ekh: 'done' })}
     </div>`;
 }
 
@@ -106,7 +110,7 @@ function periodBody(i, s) {
   return `<p class="note" style="margin:0">${range}</p>
     ${input(`${k}t`, { label: 'ملخص الفترة (اختياري)', ph: 'مثلاً: شغل على الموقع', focus: true, ekh: 'done' })}
     <div><span class="lbl">طاقتك</span>${rate(`${k}e`, { label: `طاقة ${label}` })}<div class="ends"><span>واطية</span><span>عالية</span></div></div>
-    <button class="lnk2" type="button" data-act="sheet" data-sheet="energy">الطاقة والتوتر واللي رفع ووطّى طاقتك</button>`;
+    <button class="lnk2" type="button" data-act="sheet" data-sheet="energy">طاقتك وتوترك على مدار اليوم</button>`;
 }
 
 /** أرقام وتفاصيل العادات المفكوكة حسب الأركان + تفاصيل التمرين + الكافيين. */
@@ -227,6 +231,7 @@ function postBody(s, ui) {
       <div class="chs">${POST_REASONS.map((r) => chip('postw', r, esc(r))).join('')}</div>
     </div>
     ${input('postw', { ph: 'أو اكتب سبب تاني', label: '' })}
+    ${num('unpl', 'مهام طلعت من غير تخطيط النهارده (عدد)')}
     <div class="per">
       ${input('dec', { label: 'قرار خدته النهارده (اختياري)', ekh: 'done' })}
       <div><span class="lbl">أخدت القرار إزاي؟</span>
@@ -382,7 +387,7 @@ const SHEETS = {
   hleft: { title: 'عادات لسه فاضية', body: habitsLeftBody },
   sleep: { title: 'النوم', body: sleepBody },
   screen: { title: 'الموبايل والشاشة', body: screenBody },
-  energy: { title: 'الطاقة والمزاج والتوتر', body: energyBody },
+  energy: { title: 'طاقتك وتوترك', body: energyBody },
   habits: { title: 'أرقام وتفاصيل العادات', body: habitsBody },
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },

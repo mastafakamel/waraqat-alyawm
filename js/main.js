@@ -58,6 +58,7 @@ const ui = {
   flt: null, tswap: null, gdet: null, laf: null, lafFrom: null, rev: null,
   mf: null, mfFrom: null,
   accOpen: new Set(['period']),
+  enPick: null, // الفترة اللي بتقيّم طاقتها في كارت «طاقتك على مدار اليوم»
   pf: null, pfFrom: null, pdet: null,
   hbf: null, hbfFrom: null, grf: null, tcf: null,
   ee: null, te: null, ie: null,
@@ -776,10 +777,19 @@ function openSettings(focusAcc = null) {
   ui.hbf = null;
   ui.grf = null;
   ui.tcf = null;
-  if (focusAcc) ui.accOpen.add(focusAcc);
+  if (focusAcc) ui.accOpen = new Set([focusAcc]);
   openSheet(settingsSheet());
   updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
   refreshPushUi();
+  if (focusAcc) showAcc(focusAcc);
+}
+
+/** بعد ما ليست تتفتح، الشاشة بتنزل لعنوانها: اللي كانت مفتوحة فوقها اتقفلت، فمكانها اتحرك. */
+function showAcc(id) {
+  const h = sheetEl()?.querySelector(`.sacc-h[data-v="${id}"]`);
+  if (!h) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  requestAnimationFrame(() => h.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }));
 }
 
 function openMetricForm(id) {
@@ -2086,6 +2096,8 @@ document.addEventListener('click', async (e) => {
   const rg = b.closest('[data-rate]');
   if (rg && b.dataset.v) {
     const k = rg.dataset.rate;
+    // في كارت الطاقة: بعد ما تختار الرقم، العمود بيتقفل وتشوف طوله اتغيّر
+    if (rg.closest('.en-pick')) ui.enPick = null;
     return setK(k, rg.dataset.kind === 'count' ? rateTap(state.day[k], +b.dataset.v) : rateSet(state.day[k], +b.dataset.v));
   }
   if (b.dataset.set) {
@@ -2598,11 +2610,17 @@ document.addEventListener('click', async (e) => {
     case 'mdel': return deleteMetric();
     // الإعدادات المنظّمة
     case 'settings': return openSettings();
+    case 'enpick':
+      ui.enPick = ui.enPick === b.dataset.p ? null : b.dataset.p;
+      return render();
     case 'sacc': {
+      // ليست واحدة مفتوحة بس: فتح ليست بيقفل اللي قبلها
       const v = b.dataset.v;
-      if (ui.accOpen.has(v)) ui.accOpen.delete(v);
-      else ui.accOpen.add(v);
-      return updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
+      const opening = !ui.accOpen.has(v);
+      ui.accOpen = new Set(opening ? [v] : []);
+      updateSettings(sheetEl(), state, ui, sx(), allDaysSync());
+      if (opening) showAcc(v);
+      return;
     }
     case 'setdaystart':
       patchSettings({ dayStart: +b.dataset.v });

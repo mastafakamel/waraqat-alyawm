@@ -5,7 +5,7 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey, STRESS_OPTS,
 } from '../logic.js';
 import { esc, ic, ico, P } from '../ui.js';
 
@@ -59,6 +59,43 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '') {
         <div class="pseg amb" data-rate="${pk}e" role="group" aria-label="طاقة ${plabel}">
           ${[1, 2, 3, 4, 5].map((n) => `<button class="ps" type="button" data-v="${n}" aria-label="${n} من ٥">${fmtNum(n)}</button>`).join('')}
         </div>
+      </div>
+    </section>`;
+}
+
+/**
+ * «طاقتك على مدار اليوم»: عمود لكل فترة طوله على قد طاقتك فيها (١–٥)، والفترة اللي إنت فيها متعلّمة.
+ * دوس على عمود تقيّمه في مكانه، وتحتهم التوتر بدوسة. والباقي (اللي رفع ووطّى، والإرهاق) في «تفاصيل».
+ * nowIdx: رقم الفترة اللي إنت فيها (النهارده بس)، و-١ لأي يوم تاني.
+ */
+function energyCard(s, ui, pers, nowIdx) {
+  const d = s.day;
+  const pick = pers.find(([k]) => k === ui.enPick);
+  const cols = pers.map(([k, l], i) => {
+    const v = +d[`${k}e`] || 0;
+    const isPick = pick?.[0] === k;
+    return `<button class="en-col${i === nowIdx ? ' now' : ''}${isPick ? ' picking' : ''}${v ? '' : ' none'}" type="button" data-act="enpick" data-p="${k}" aria-expanded="${isPick}" aria-label="طاقة ${l}: ${v ? `${fmtNum(v)} من ٥` : 'مش متسجلة'}${i === nowIdx ? '، دلوقتي' : ''}">
+        <span class="en-v">${v ? fmtNum(v) : '—'}</span>
+        <span class="en-bar" aria-hidden="true"><i style="height:${v * 20}%"></i></span>
+        <span class="en-l">${l}</span>
+      </button>`;
+  }).join('');
+  const picker = pick ? `<div class="en-pick">
+      <span class="en-pl">طاقة <b>${pick[1]}</b></span>
+      <div class="pseg amb" data-rate="${pick[0]}e" role="group" aria-label="طاقة ${pick[1]}">
+        ${[1, 2, 3, 4, 5].map((n) => `<button class="ps" type="button" data-v="${n}" aria-label="${n} من ٥">${fmtNum(n)}</button>`).join('')}
+      </div>
+      <div class="ends"><span>واطية</span><span>عالية</span></div>
+    </div>` : '';
+  return `<section class="panel en-day" aria-label="طاقتك وتوترك على مدار اليوم">
+      <div class="en-h"><b>طاقتك على مدار اليوم</b>
+        <button class="v-go" type="button" data-act="sheet" data-sheet="energy">تفاصيل${ic(P.chev)}</button>
+      </div>
+      <div class="en-cols" role="group" aria-label="طاقة الفترات الأربعة">${cols}</div>
+      ${picker}
+      <div class="en-st">
+        <span class="en-sl">التوتر</span>
+        <div class="seg3" data-seg="stress" role="group" aria-label="التوتر النهارده">${STRESS_OPTS.map(([v, l]) => `<button class="so" type="button" data-v="${v}">${l}</button>`).join('')}</div>
       </div>
     </section>`;
 }
@@ -216,7 +253,7 @@ export function renderTime(s, ui, ctx = {}) {
 
   return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart) : ''}
     ${brushBar}${periodsHtml}
-    <button class="lnk2 tmore" type="button" data-act="sheet" data-sheet="energy">طاقتك وتوترك على مدار اليوم${ic(P.chev)}</button>`;
+    ${energyCard(s, ui, pers, isToday ? periodIndex(hour, ds) : -1)}`;
 }
 
 /** اختيارات المدة بالأنصاص: نص ساعة، ساعة، ساعة ونص، ساعتين، ٣، ٤، ٦ ساعات. */

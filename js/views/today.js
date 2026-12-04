@@ -9,7 +9,6 @@ import {
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { timeStackBar } from './time.js';
-import { reviewBannerHtml } from './goals.js';
 import { periodCardToday } from './settings.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
@@ -169,10 +168,19 @@ function vValue(r) {
   return `${esc(r.show)} <small>${esc(r.unit)}</small>`;
 }
 
-/** سطر واحد: الاسم والقيمة فوق، والمرجع (المطلوب أو عادتك) والحكم تحت. قبل ما الأيام اللي فاتت تتحمّل، الحكم بيفضل فاضي. */
+/**
+ * سطر واحد: الاسم والقيمة فوق، والمرجع (المطلوب أو عادتك) والحكم تحت. قبل ما الأيام اللي فاتت تتحمّل، الحكم بيفضل فاضي.
+ * ولو لسه مااتسجلش، السطر بيبقى صف واحد: الاسم والحكم بس، من غير «—» كبيرة.
+ */
 function vRow(r, ready) {
-  const tag = ready ? `<span class="v-tag ${r.state}">${esc(r.tag)}</span>` : '<span class="v-tag wait">&nbsp;</span>';
-  return `<button class="v-row" type="button" ${V_ACT[r.id] || ''} aria-label="${esc(r.name)}: ${esc(r.show)}${r.unit && r.show !== '—' ? ` ${esc(r.unit)}` : ''}${ready ? `، ${esc(r.tag)}` : ''}">
+  const tag = ready ? `<span class="v-tag ${r.state}">${esc(r.tag)}</span>` : '<span class="v-tag pend" aria-hidden="true">&nbsp;</span>';
+  if (r.show === '—') {
+    return `<button class="v-row empty" type="button" ${V_ACT[r.id] || ''} aria-label="${esc(r.name)}: لسه مااتسجلش${ready ? `، ${esc(r.tag)}` : ''}">
+      <span class="v-n">${esc(r.name)}</span>
+      ${tag}
+    </button>`;
+  }
+  return `<button class="v-row" type="button" ${V_ACT[r.id] || ''} aria-label="${esc(r.name)}: ${esc(r.show)}${r.unit ? ` ${esc(r.unit)}` : ''}${ready ? `، ${esc(r.tag)}` : ''}">
       <span class="v-n">${esc(r.name)}</span>
       <span class="v-v${r.text ? ' txt' : ''}">${vValue(r)}</span>
       <span class="v-ref">${esc(r.ref)}</span>
@@ -185,16 +193,44 @@ function vSection(title, sub, rows, ready, foot = '') {
     <section class="v-list" aria-label="${title}">${rows.map((r) => vRow(r, ready)).join('')}${foot}</section>`;
 }
 
-function verdictHero(v, ready) {
-  const cnt = (k, word) => `<span class="v-cnt ${k}"><i aria-hidden="true"></i><b>${fmtNum(v.counts[k])}</b>${word}</span>`;
-  return `<section class="panel v-hero" aria-label="حكم اليوم">
-      <p class="v-big"><small class="v-lbl${v.warnBig ? ' warn' : ''}">${ready ? v.bigLabel : '&nbsp;'}</small>${ready ? esc(v.big) : '&nbsp;'}</p>
-      <div class="v-counts">
+/**
+ * حكم اليوم: الجملة الكبيرة، وتحتها العدّادات اللي مش صفر بس (الصفر العربي «٠» شكله نقطة).
+ * ولو النهارده لسه فاضي، مكان العدّادات زرار يوديك تسجّل الساعة اللي إنت فيها.
+ */
+function verdictHero(v, ready, isToday) {
+  const cnt = (k, word) => (v.counts[k] ? `<span class="v-cnt ${k}"><i aria-hidden="true"></i><b>${fmtNum(v.counts[k])}</b>${word}</span>` : '');
+  const lbl = !ready ? '<small class="v-lbl">&nbsp;</small>'
+    : v.bigLabel ? `<small class="v-lbl${v.warnBig ? ' warn' : ''}">${v.bigLabel}</small>` : '';
+  let foot = '';
+  if (ready && v.empty) {
+    foot = isToday
+      ? `<button class="v-cta" type="button" data-act="tab" data-tab="time">سجّل الساعة اللي إنت فيها${ic(P.chev)}</button>`
+      : '';
+  } else {
+    foot = `<div class="v-counts">
         ${cnt('ok', 'في السليم')}
         ${cnt('warn', 'محتاجين انتباه')}
         ${cnt('wait', 'لسه')}
-        ${v.counts.none ? cnt('none', 'مش متسجلين') : ''}
-      </div>
+        ${cnt('none', 'مش متسجلين')}
+      </div>`;
+  }
+  return `<section class="panel v-hero" aria-label="حكم اليوم">
+      <p class="v-big">${lbl}${ready ? esc(v.big) : '&nbsp;'}</p>
+      ${foot}
+    </section>`;
+}
+
+/** مراجعة نهاية الفترة في «اليوم»: سطر واحد وزرار، بدل الكارت الكبير اللي في «الخطة». */
+function reviewMini(rev) {
+  if (!rev?.due) return '';
+  const pName = rev.period?.name ? ` «${rev.period.name}»` : '';
+  const head = rev.reason === 'last_day' ? `آخر يوم في الفترة${pName}` : `انتهت الفترة${pName}`;
+  const n = rev.count;
+  const sub = n === 1 ? 'حاجة مجمّدة مستنية قرارك' : n === 2 ? 'حاجتين مجمّدين مستنيين قرارك' : `${fmtNum(n)} ${n <= 10 ? 'حاجات مجمّدة' : 'حاجة مجمّدة'} مستنية قرارك`;
+  return `<section class="rev-mini" aria-label="مراجعة نهاية الفترة">
+      <span class="rev-mini-t"><b>${esc(head)}</b><span>${sub}</span></span>
+      <button class="g-act sm attn" type="button" data-act="grevstart">راجع${ic(P.chev)}</button>
+      <button class="rev-skip" type="button" data-act="grevdone" data-pid="${esc(rev.period?.id || '')}">بعدين</button>
     </section>`;
 }
 
@@ -387,7 +423,7 @@ function endOfDay(s, closeOpen) {
 
   const drawer = closeOpen ? `<div class="eod-drawer">
       ${hLeft ? row({ sheet: 'hleft', t: 'عادات لسه فاضية', sub: `${fmtNum(hLeft)} من غير إجابة: عملتها ولا «لأ»؟`, st: 'later' }) : ''}
-      ${row({ sheet: 'energy', t: 'الطاقة والتوتر', sub: enSub, subCls: enBits.length ? 'txt' : '', st: enHas ? 'done' : 'later' })}
+      ${row({ sheet: 'energy', t: 'طاقتك وتوترك', sub: enSub, subCls: enBits.length ? 'txt' : '', st: enHas ? 'done' : 'later' })}
       ${row({ sheet: 'post', t: 'أجّلت إيه؟', sub: ps, subCls: pc, st: pst })}
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
       <button class="eod-guide" type="button" data-act="guide">قفلة سريعة سؤال بسؤال${ic(P.chev)}</button>
@@ -430,8 +466,8 @@ export function renderToday(s, ctx = {}) {
       <span>${tb.total ? `${loggedNum(tb.total)} من ٢٤ ساعة متسجلة` : 'لسه مفيش ساعات متسجلة'}</span>
       <button class="v-go" type="button" data-act="tab" data-tab="time">الوقت${ic(P.chev)}</button>
     </div>`;
-  return `${verdictHero(v, ready)}
-    ${isToday ? reviewBannerHtml(ctx.review) : ''}
+  return `${verdictHero(v, ready, isToday)}
+    ${isToday ? reviewMini(ctx.review) : ''}
     ${minSection(s, minItems)}
     ${vSection('الأساسي', 'الـ ٥ اللي بيخلّوا اليوم "مسجّل"', v.core, ready)}
     ${vSection('وقتك', 'من تاب الوقت', v.time, ready, hoursFoot)}

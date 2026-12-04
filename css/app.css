@@ -1094,7 +1094,7 @@ h3.blk-h { display: block; }
 .pg-qbtns { display: flex; gap: 6px; flex: none; }
 .sacc-list { display: flex; flex-direction: column; gap: 9px; }
 .sacc { background: var(--surf); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.sacc-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 58px; padding: 10px 14px; border: 0; background: none; text-align: right; }
+.sacc-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 58px; padding: 10px 14px; border: 0; background: none; text-align: right; scroll-margin-top: 6px; }
 .sacc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sacc-t b { font-size: 14px; font-weight: 600; color: var(--ink); }
 .sacc-t span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1537,3 +1537,74 @@ h3.blk-h { display: block; }
 .plan-more .v-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
 .plan-more .v-ref { grid-column: 1 / 3; }
 .plan-more .v-row > .ic { grid-column: 3; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--muted); }
+
+/* ---------- «اليوم» أخف (٤ ديسمبر ٢٠٢٦) ----------
+   الحالة نقطة ملونة وكلمة من غير خلفية: الخلفية كانت بتخلّيها شكل زرار، وهي مش بتتداس لوحدها.
+   ونفس النقطة اللي في عدّادات الحكم فوق، فالصفحة كلها بتتكلم بلغة واحدة. */
+.v-tag { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; }
+.v-tag::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; }
+.v-tag:has(.ic)::before, .v-tag.pend::before { display: none; }
+.v-tag.ok, .v-tag.warn, .v-tag.wait, .v-tag.none { background: none; border: 0; }
+.v-tag.ok::before { background: var(--done); }
+.v-tag.warn::before { background: var(--attn); }
+.v-tag.wait::before { border: 1.5px dashed var(--muted); }
+.v-tag.none::before { border: 1.5px solid var(--muted); }
+/* السطر اللي لسه مااتسجلش: صف واحد (الاسم والحالة)، بدل «—» كبيرة وسطر تاني فاضي */
+.v-row.empty { min-height: 48px; padding-block: 6px; }
+.v-row.empty .v-n { font-weight: 500; color: var(--muted); }
+/* اليوم الفاضي: زرار واحد مكان العدّادات */
+.v-cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
+.v-cta .ic { width: 15px; height: 15px; }
+.v-cta:active { opacity: .85; }
+/* مراجعة نهاية الفترة: سطر واحد */
+.rev-mini { display: flex; align-items: center; gap: 6px; padding: 8px; padding-inline: 14px 4px; border-radius: 16px; background: var(--attn-w); }
+.rev-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rev-mini-t b { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rev-mini-t span { font-size: 12px; color: var(--muted); }
+.rev-mini .g-act { background: var(--surf); border-color: var(--line2); color: var(--ink); }
+.rev-mini .rev-skip { padding: 0 8px; color: var(--muted); }
+
+/* ---------- طاقتك على مدار اليوم (٤ ديسمبر ٢٠٢٦) ----------
+   كارت في آخر «الوقت» بدل اللينك: عمود لكل فترة طوله على قد طاقتك، فتشوف اليوم كله مرة واحدة.
+   نفس لون الطاقة اللي في كارت «دلوقتي» (الكهرماني)، والفترة اللي إنت فيها اسمها أتقل وحوالين عمودها خط. */
+.en-day { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.en-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.en-h b { font-size: 16px; font-weight: 600; color: var(--ink); }
+.en-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.en-col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 44px; padding: 8px 2px 6px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; transition: background-color .14s ease; }
+.en-col:active, .en-col.picking { background: var(--surf2); }
+.en-v { font: 600 16px/1 var(--disp); color: var(--ink); }
+.en-col.none .en-v { font-weight: 400; color: var(--muted); }
+.en-bar { position: relative; width: 24px; height: 64px; border-radius: 6px; background: var(--surf2); overflow: hidden; }
+.en-col.picking .en-bar { background: var(--surf); }
+.en-bar i { position: absolute; inset: auto 0 0 0; border-radius: 6px 6px 0 0; background: var(--amber); transition: height .25s ease; }
+.en-col.now .en-bar { box-shadow: inset 0 0 0 1.5px var(--amber); }
+.en-l { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.en-col.now .en-l { color: var(--ink); font-weight: 600; }
+.en-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.en-pl { align-self: stretch; font-size: 14px; color: var(--muted); }
+.en-pl b { color: var(--ink); font-weight: 600; }
+.en-pick .pseg { grid-template-columns: repeat(5, 48px); gap: 8px; }
+.en-pick .ends { align-self: stretch; margin-top: 0; }
+.en-st { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.en-sl { flex: none; font-size: 14px; color: var(--muted); }
+.en-st .seg3 { flex: 1; gap: 6px; }
+.en-st .so { height: 44px; }
+/* شاشة «طاقتك وتوترك»: الفترة في صف واحد مع أرقامها، والتوضيح (١ واطية، ٥ عالية) مرة واحدة فوق */
+.en-sheet { display: flex; flex-direction: column; gap: 8px; }
+.en-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.en-ends { font-size: 12px; color: var(--muted); }
+.en-line { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 10px; }
+.en-line > span { display: flex; flex-direction: column; gap: 1px; font-size: 14px; color: var(--muted); }
+.en-line > span small { font-size: 12px; font-weight: 600; color: var(--attn); }
+.en-line.now > span { color: var(--ink); font-weight: 600; }
+.en-line .rate { gap: 5px; }
+.en-line .rate button { height: 44px; }
+/* سبب التوتر بيظهر بس لو التوتر خفيف أو عالي (أو لو كان مكتوب قبل كده) */
+.st-blk .st-why { display: none; }
+.st-blk:has(.so[data-v="mild"].on) .st-why,
+.st-blk:has(.so[data-v="high"].on) .st-why,
+.st-blk:has(.st-why input:not(:placeholder-shown)) .st-why { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  .en-bar i, .en-col { transition: none; }
+}

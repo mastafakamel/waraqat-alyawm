@@ -1129,13 +1129,18 @@ test('حكم اليوم: الهدف الأول وبعده عادتك، والن�
   assert.equal(st(v2, 'tasks').tag, 'فاضل ٢');
   assert.equal(v2.counts.warn, 0);
   assert.equal(v2.big, 'مفيش حاجة خرجت عن عادتك لحد دلوقتي.');
+  assert.equal(v2.bigLabel, '');
+  assert.ok(!v2.empty);
 
   // النهارده الساعة ٢ الضهر ومابدأتش شغل وعادتك ٨: ده تنبيه حقيقي
   const v3 = dayVerdict({ hrs: { 9: { c: 'rest' } } }, { isToday: true, hour: 14, tbase, hb });
   assert.equal(st(v3, 'first').state, 'warn');
 
   // يوم فاضي ويوم إجازة
-  assert.equal(dayVerdict({}, { isToday: true }).big, 'لسه مفيش تسجيل النهارده. ابدأ من تاب الوقت.');
+  const empty = dayVerdict({}, { isToday: true });
+  assert.equal(empty.big, 'لسه مفيش تسجيل النهارده.');
+  assert.equal(empty.bigLabel, ''); // مفيش «أكبر فرق» فوق «مفيش تسجيل»
+  assert.ok(empty.empty);
   assert.equal(st(dayVerdict({}, { isToday: false }), 'work').state, 'none');
   const off = dayVerdict({ workOff: 1, hrs: { 10: { c: 'rest' } } }, { isToday: false, tbase, hb });
   assert.equal(st(off, 'work').show, 'إجازة');
