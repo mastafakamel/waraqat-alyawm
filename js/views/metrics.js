@@ -1,9 +1,9 @@
 // views/metrics.js — مقاييسي (في تبويبة اليوم)، وشاشة قيمة المقياس، وفورم "مقياس جديد".
 
 import {
-  METRIC_TYPES, METRIC_WHEN, metricAreas, metricVisible, groupMetrics, metricDesc, metricValue,
+  METRIC_TYPES, METRIC_WHEN, metricAreas, metricVisible, groupMetrics, metricDesc, metricValue, has, fmtNum,
 } from '../logic.js';
-import { esc, ic, P, setHtml } from '../ui.js';
+import { delLink, esc, ic, P, setHtml } from '../ui.js';
 
 // اقتراحات في فورم "مقياس جديد": محدثة من غير تكرار مع الأساسي
 export const SUGGEST = [
@@ -33,16 +33,25 @@ function cell(m, v) {
   return `<button class="mc" type="button" data-act="medit" data-id="${id}" aria-label="${esc(m.n)}: ${val || 'فاضي'}"><span class="m">${name}<span class="v${val ? '' : ' none'}">${val ? `${esc(val)}${unit}` : '—'}</span></span></button>`;
 }
 
-/** قسم مقاييسي في تبويبة اليوم. لو مفيش مقاييس، بيعرض أزرار الإعدادات بس من غير كارت فاضي يشغل مساحة. */
-export function metricsSection(s) {
+/**
+ * قسم مقاييسي في آخر تبويبة اليوم. لو مفيش مقاييس، بيعرض أزرار الإعدادات بس من غير كارت فاضي يشغل مساحة.
+ * ولو كلها فاضية بيتقفل لسطر واحد (open بيفتحه): الاختياري مايظهرش «ناقص».
+ */
+export function metricsSection(s, { open = false } = {}) {
   const hour = new Date().getHours();
   const vis = s.metrics.filter((m) => metricVisible(m, s.cur, s.today, hour, s.settings?.dayStart));
   const vals = s.day.m || {};
-  const headAndBody = vis.length
-    ? `<div class="sec"><b>مقاييسي</b></div>
+  const anyVal = vis.some((m) => has(vals[m.id]));
+  let headAndBody = '';
+  if (vis.length && !anyVal && !open) {
+    headAndBody = `<button class="sec sec-tog" type="button" data-act="mtog" aria-expanded="false">
+        <b>مقاييسي</b><span class="mut">${vis.length === 1 ? 'واحد اختياري، اعرضه' : `${fmtNum(vis.length)} اختياري، اعرضهم`}${ic(P.chev)}</span>
+      </button>`;
+  } else if (vis.length) {
+    headAndBody = `<div class="sec"><b>مقاييسي</b>${!anyVal ? `<button class="v-go" type="button" data-act="mtog" aria-expanded="true">اقفلها</button>` : ''}</div>
       <section class="metrics" aria-label="مقاييسي">${groupMetrics(vis).map(([a, ms]) => `<div class="area">${esc(a)}</div>
-        <div class="mgrid">${ms.map((m) => cell(m, vals[m.id])).join('')}</div>`).join('')}</section>`
-    : '';
+        <div class="mgrid">${ms.map((m) => cell(m, vals[m.id])).join('')}</div>`).join('')}</section>`;
+  }
   return `${headAndBody}
     <div class="links one">
       <button class="gh" type="button" data-act="mform">${ic(P.plus)}قيس حاجة جديدة</button>
@@ -72,18 +81,17 @@ export function metricForm(f, s) {
   return {
     label: editing ? 'عدّل المقياس' : 'مقياس جديد',
     head: `<h2>${editing ? 'عدّل المقياس' : 'مقياس جديد'}</h2>`,
-    body: `${!editing && sugg.length ? `<div><span class="lbl">اقتراحات (دوسة بتملا الخانات)</span>
+    body: `${!editing && sugg.length ? `<div><span class="lbl">اقتراحات<small class="lbl-h">دوسة بتملا الخانات</small></span>
         <div class="sugg">${sugg.map(([x, i]) => `<button class="pk dash" type="button" data-act="msugg" data-i="${i}" data-keep>${x.n}</button>`).join('')}</div></div>` : ''}
       <label class="f"><span class="lbl">الاسم</span><input class="fld" data-role="mname" autocomplete="off" placeholder="مثلاً: مكالمات العملاء" value="${esc(f.n)}"></label>
       <div><span class="lbl">النوع</span><div class="types" role="group" aria-label="النوع">${METRIC_TYPES.map(([k, l]) => `<button class="pk" type="button" data-act="mtype" data-v="${k}" data-keep aria-pressed="false">${l}</button>`).join('')}</div></div>
-      <label class="f" data-out="munit"><span class="lbl">الوحدة (اختياري)</span><input class="fld" data-role="munit" autocomplete="off" placeholder="مثلاً: كوباية، كجم، دقيقة" value="${esc(f.u)}"></label>
+      <label class="f" data-out="munit"><span class="lbl">الوحدة<small class="lbl-h">اختياري</small></span><input class="fld" data-role="munit" autocomplete="off" placeholder="مثلاً: كوباية، كجم، دقيقة" value="${esc(f.u)}"></label>
       <div><span class="lbl">المجال</span><div class="picks" role="group" aria-label="المجال" data-out="mareas"></div>
         <input class="fld" data-role="marea" autocomplete="off" placeholder="اسم المجال الجديد" aria-label="اسم المجال الجديد" style="margin-top:8px" hidden></div>
       <div><span class="lbl">يبان إمتى؟</span><div class="picks" role="group" aria-label="يبان إمتى">${METRIC_WHEN.map(([k, l]) => `<button class="pk" type="button" data-act="mwhen" data-v="${k}" data-keep aria-pressed="false">${l}</button>`).join('')}</div></div>
-      <div class="prev"><span>هيبان كده في "مقاييسي":</span><div class="pv" data-out="mprev" inert></div></div>`,
-    foot: editing
-      ? '<div class="foot2"><button class="b-sec" type="button" data-act="mdel">امسح</button><button class="b-pri" type="button" data-act="msave">احفظ</button></div>'
-      : '<button class="b-pri" type="button" data-act="msave">ضيف المقياس</button>',
+      <div class="prev"><span>هيبان كده في "مقاييسي":</span><div class="pv" data-out="mprev" inert></div></div>
+      ${editing ? delLink('mdel', 'امسح المقياس') : ''}`,
+    foot: '<button class="b-pri" type="button" data-act="msave">احفظ</button>',
   };
 }
 

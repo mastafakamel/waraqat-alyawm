@@ -5,9 +5,9 @@
 import {
   TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
-  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, SPLIT_MIN,
+  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, lateTasks, lateLine,
 } from '../logic.js';
-import { esc, ic, ico, P, setHtml } from '../ui.js';
+import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { periodCardToday } from './settings.js';
 
 export const LIFE_AREA_ICONS = [
@@ -195,22 +195,15 @@ export function activeProjectToday(s, sys) {
 export const focusGoalsToday = activeProjectToday;
 
 /** صف مهمة في الخطة. «جمّد لبعدين» و«امسح» موجودين في شاشة تعديل المهمة (بعدين / امسح)،
- *  فمش بيتكرروا على كل صف. والتأخير بيتكتب رمادي: معلومة، مش إنذار (درس ١٧). */
+ *  فمش بيتكرروا على كل صف. والتأخير بيتكتب رمادي: معلومة، مش إنذار (درس ١٧).
+ *  والمتأخرين في مهام النهارده مابيترسموش هنا: سطر واحد فوقهم بيرتّبهم واحدة واحدة (lateSheet). */
 function taskRowHtml(t, today, projMap, inFrozen = false) {
   const late = !t.done && isOverdue(t, today);
   const proj = t.goalId ? projMap.get(String(t.goalId)) : null;
   const actionBtn = !t.done && inFrozen
     ? `<button class="g-act sm" type="button" data-act="tactivate" data-id="${esc(t.id)}" aria-label="انقلها للنهاردة">للنهاردة${ic(P.up)}</button>`
     : '';
-  // المهمة المتأخرة ليها ٣ مخارج بدل ما تفضل متعلّقة: أصغرها، أو أجّلها بميعاد، أو امسحها
-  const lateActs = late && !inFrozen
-    ? `<div class="tk-late" role="group" aria-label="المهمة متأخرة: تعمل فيها إيه؟">
-        <button class="g-act sm" type="button" data-act="tsplit" data-id="${esc(t.id)}">${fmtNum(SPLIT_MIN)} دقيقة بس</button>
-        <button class="g-act sm" type="button" data-act="tpost" data-id="${esc(t.id)}">أجّلها</button>
-        <button class="g-act sm" type="button" data-act="tdel" data-id="${esc(t.id)}">امسحها</button>
-      </div>`
-    : '';
-  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}${lateActs ? ' late' : ''}">
+  return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
       <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
       <button class="tk-m tk-editb" type="button" data-act="tedit" data-id="${esc(t.id)}" aria-label="عدّل المهمة: ${esc(t.t)}">
         <span class="tk-t">${t.pri && !t.done ? '<span class="flag" aria-label="مهم">⚑</span>' : ''}<bdi>${esc(t.t)}</bdi></span>
@@ -221,7 +214,6 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
         </span>
       </button>
       ${actionBtn}
-      ${lateActs}
     </div>`;
 }
 
@@ -307,8 +299,14 @@ function renderNowView(s, sys, ctx = {}) {
   const overCap = sys.todayOpen.count > TODAY_TASK_LIMIT;
   const atCap = sys.todayOpen.count >= TODAY_TASK_LIMIT;
   const capCls = overCap ? 'ask' : atCap ? 'ok' : '';
+  // المتأخرين سطر واحد فوق بيفتح شاشة بمهمة واحدة في المرة، بدل ٣ زراير تحت كل واحدة
+  const late = lateTasks(sys.todayOpen.list, s.today);
+  const lateIds = new Set(late.map((t) => String(t.id)));
+  const onTime = sys.todayOpen.list.filter((t) => !lateIds.has(String(t.id)));
+  const lateRow = late.length
+    ? `<button class="tk-lateline" type="button" data-act="latefix">${ic(P.clock)}<span>${lateLine(late.length)}</span>${ic(P.chev)}</button>` : '';
   const tasksBody = sys.todayOpen.list.length
-    ? `<div class="list">${sys.todayOpen.list.map((t) => taskRowHtml(t, s.today, projMap, false)).join('')}</div>`
+    ? `<div class="list">${lateRow}${onTime.map((t) => taskRowHtml(t, s.today, projMap, false)).join('')}</div>`
     : `<div class="list"><p class="empty-s">${sys.todayDone.length ? 'خلّصت مهام النهاردة كلها ✓' : 'مفيش مهام للنهاردة — اختار لحد ٣ مهام من الشغّال بس.'}</p></div>`;
 
   const todayDoneBox = sys.todayDone.length
@@ -711,7 +709,7 @@ export function filterSheet(f, sys, s) {
   const canSwitchKind = editing && (f.kind === 'goal' || f.kind === 'project') && !hasChildren;
   const title = editing
     ? (f.kind === 'goal' ? 'عدّل الهدف' : f.kind === 'habit' ? 'عدّل العادة' : 'عدّل المشروع')
-    : 'الفلتر — ٣ أسئلة بس';
+    : 'حاجة جديدة';
 
   return {
     label: title,
@@ -747,7 +745,8 @@ export function filterSheet(f, sys, s) {
           </div>
         </div>
         <div data-out="fltguard"></div>
-      </div>`,
+      </div>
+      ${editing ? delLink('gdel', f.kind === 'goal' ? 'امسح الهدف' : f.kind === 'habit' ? 'امسح العادة' : 'امسح المشروع', `data-id="${esc(f.id)}"`) : ''}`,
     foot: `<div data-out="fltfoot"></div>`,
   };
 }
@@ -769,7 +768,7 @@ function habitTrackOptions(settings) {
 function minFieldHtml(f) {
   const mode = f.minMode || (f.min ? 'custom' : 'step');
   return `<div>
-      <span class="lbl">الحد الأدنى كل يوم (أقل حاجة حتى في يوم وحش)</span>
+      <span class="lbl">الحد الأدنى كل يوم<small class="lbl-h">أقل حاجة حتى في يوم وحش</small></span>
       <div class="picks" role="group" aria-label="الحد الأدنى كل يوم">
         <button class="pk" type="button" data-act="fltminm" data-v="step" data-keep aria-pressed="${mode === 'step'}">الخطوة الجاية</button>
         <button class="pk" type="button" data-act="fltminm" data-v="custom" data-keep aria-pressed="${mode === 'custom'}">أقل من خطوة</button>
@@ -808,7 +807,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
           <input class="fld" data-role="flttitle" autocomplete="off" placeholder="مثلاً: مراجعة القرآن، حفظ القرآن، إنجليزي، قراءة…" value="${esc(f.t)}">
         </label>
         <div class="g2">
-          <label class="f"><span class="lbl">وحدة الرقم (اختياري)</span>
+          <label class="f"><span class="lbl">وحدة الرقم<small class="lbl-h">اختياري</small></span>
             <input class="fld" data-role="fltunit" autocomplete="off" placeholder="صفحة / دقيقة…" value="${esc(f.unit || '')}">
           </label>
           <label class="f"><span class="lbl">وقت وتنبيه يومي</span>
@@ -834,7 +833,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
             }).join('')}</div>
           </div>
           <div class="g2">
-            <label class="f"><span class="lbl">المستهدف (الرقم)</span>
+            <label class="f"><span class="lbl">المستهدف<small class="lbl-h">الرقم</small></span>
               <input class="fld" data-role="flttarget" inputmode="decimal" autocomplete="off" placeholder="مثلاً ٣٠ أو ٢٠٠" value="${esc(f.target || '')}">
             </label>
             <label class="f"><span class="lbl">الوحدة</span>
@@ -859,7 +858,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
           </div>`;
       } else if (tr === 'manual') {
         trackHtml = `<div class="g2">
-            <label class="f"><span class="lbl">المستهدف (مثلاً عدد الدروس)</span>
+            <label class="f"><span class="lbl">المستهدف<small class="lbl-h">مثلاً عدد الدروس</small></span>
               <input class="fld" data-role="flttarget" inputmode="decimal" autocomplete="off" placeholder="مثلاً ٢٠" value="${esc(f.target || '')}">
             </label>
             <label class="f"><span class="lbl">الوحدة</span>
@@ -870,11 +869,11 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
       html = `<label class="f"><span class="lbl">الهدف</span>
           <input class="fld" data-role="flttitle" autocomplete="off" placeholder="مثلاً: ٣٠ ساعة إنجليزي، أخلص كتاب X، أخلص كورس Y…" value="${esc(f.t)}">
         </label>
-        <label class="f"><span class="lbl">ليه الهدف ده مهم ليك؟ (اختياري)</span>
+        <label class="f"><span class="lbl">ليه الهدف ده مهم ليك؟<small class="lbl-h">اختياري</small></span>
           <textarea class="fld" rows="2" data-role="fltwhy" placeholder="السبب الحقيقي اللي بيخلّيك عايز تحققه…">${esc(f.why || '')}</textarea>
         </label>
         <div class="blk">
-          <span class="lbl">قياس التقدّم (اختياري)</span>
+          <span class="lbl">قياس التقدّم<small class="lbl-h">اختياري</small></span>
           <div class="picks" role="group" aria-label="طريقة قياس الهدف">
             ${trackModes.map(([k, l]) => `<button class="pk" type="button" data-act="flttrack" data-v="${k}" data-keep aria-pressed="${tr === k}">${l}</button>`).join('')}
           </div>
@@ -883,11 +882,11 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
     } else if (f.kind === 'project') {
       // الهدف نفسه مايبقاش أب لنفسه لما يتحوّل لمشروع
       const areaGoals = (s.goals || []).filter((g) => itemKind(g) === 'goal' && !g.done && g.p === f.p && String(g.id) !== String(f.id || ''));
-      html = `<label class="f"><span class="lbl">اسم المشروع (له نتيجة ونهاية)</span>
+      html = `<label class="f"><span class="lbl">اسم المشروع<small class="lbl-h">له نتيجة ونهاية</small></span>
           <input class="fld" data-role="flttitle" autocomplete="off" placeholder="مثلاً: إطلاق متجر الأسواف، تظبيط نومي ١٤ يوم…" value="${esc(f.t)}">
         </label>
         <div>
-          <span class="lbl">بيحقق أنهي هدف (ليه)؟</span>
+          <span class="lbl">بيحقق أنهي هدف؟</span>
           <div class="picks" role="group" aria-label="الهدف المربوط">
             <button class="pk" type="button" data-act="fltpar" data-v="" data-keep aria-pressed="${!f.parentId && !f.newGoal}">بدون هدف دلوقتي</button>
             ${areaGoals.map((g) => `<button class="pk" type="button" data-act="fltpar" data-v="${esc(g.id)}" data-keep aria-pressed="${String(f.parentId) === String(g.id)}">${esc(g.t)}</button>`).join('')}
@@ -895,11 +894,11 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
           </div>
           ${f.newGoal ? `<input class="fld" data-role="fltnewg" autocomplete="off" style="margin-top:8px" placeholder="اسم الهدف (ليه) اللي المشروع ده بيحققه…" value="${esc(f.newGoalTitle || '')}">` : ''}
         </div>
-        <label class="f"><span class="lbl">النتيجة النهائية (إمتى أقول خلص؟)</span>
+        <label class="f"><span class="lbl">النتيجة النهائية<small class="lbl-h">إمتى أقول خلص؟</small></span>
           <input class="fld" data-role="fltout" autocomplete="off" placeholder="مثلاً: أول ١٠ مبيعات، أو الموقع شغال أونلاين…" value="${esc(f.outcome || '')}">
         </label>
         ${minFieldHtml(f)}
-        ${!f.id ? `<label class="f"><span class="lbl">أول خطوات المشروع (كل خطوة في سطر — اختياري)</span>
+        ${!f.id ? `<label class="f"><span class="lbl">أول خطوات المشروع<small class="lbl-h">كل خطوة في سطر — اختياري</small></span>
           <textarea class="fld" rows="2" data-role="fltsteps" placeholder="الخطوة الأولى&#10;الخطوة التانية">${esc(f.stepsText || '')}</textarea>
         </label>` : ''}
         <div class="topts">
@@ -909,7 +908,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
       // مهمة
       const actP = sys.activeProject;
       const projLabel = actP ? `مربوطة بالمشروع الشغّال: «${actP.t}»` : 'مفيش مشروع شغّال — هتتحفظ كمهمة مباشرة';
-      html = `<label class="f"><span class="lbl">المهمة (خطوة مرة واحدة)</span>
+      html = `<label class="f"><span class="lbl">المهمة<small class="lbl-h">خطوة مرة واحدة</small></span>
           <input class="fld" data-role="flttitle" autocomplete="off" placeholder="اكتب خطوة واضحة تتعمل مرة واحدة…" value="${esc(f.t)}">
         </label>
         <div class="topts">
@@ -944,7 +943,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
 
   const foot = sh.querySelector('[data-out="fltfoot"]');
   if (foot) {
-    let saveLbl = f.id ? 'احفظ التعديل' : (f.st === 'frozen' ? 'احفظها في المجمّد' : 'أضف للشغّال ✓');
+    let saveLbl = f.id ? 'احفظ' : (f.st === 'frozen' ? 'احفظها في المجمّد' : 'أضف للشغّال ✓');
     if (projVictim) {
       saveLbl = `جمّد «${esc(projVictim.t)}» وشغّل ده ✓`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
@@ -953,10 +952,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
     const footHtml = f.fromReview
       ? `<div class="foot2"><button class="b-sec" type="button" data-act="grevback">رجوع للمراجعة</button>
           <button class="b-pri" type="button" data-act="fltsave">${saveLbl}</button></div>`
-      : f.id
-        ? `<div class="foot2"><button class="b-sec" type="button" data-act="gdel" data-id="${esc(f.id)}">امسح</button>
-            <button class="b-pri" type="button" data-act="fltsave">${saveLbl}</button></div>`
-        : `<button class="b-pri" type="button" data-act="fltsave">${saveLbl}</button>`;
+      : `<button class="b-pri" type="button" data-act="fltsave">${saveLbl}</button>`;
     setHtml(foot, footHtml);
   }
 }
@@ -988,7 +984,7 @@ export function taskLimitSheet(pending, openTasks) {
         <p>القاعدة ٣ مهام بالكتير للنهاردة عشان تنفّذهم فعلاً. تحب تجمّد دي لبعدين، ولا تجمّد واحدة من التلاتة وتحط دي مكانها؟</p>
       </div>
       <div class="blk">
-        <span class="lbl">بدّل مكان مهمة من النهاردة (هتتجمّد مش هتتمسح):</span>
+        <span class="lbl">بدّل مكان مهمة من النهاردة<small class="lbl-h">هتتجمّد مش هتتمسح</small></span>
         <div class="list">${openTasks.map((t) => `<button type="button" class="srow srow-b" data-act="tswapdo" data-swap="${esc(t.id)}" style="width:100%;padding-inline:14px">
           <span class="m"><b>جمّد: ${esc(t.t)}</b><span>ودخّل «${esc(pending.t)}» مكانها للنهاردة</span></span>
         </button>`).join('')}</div>
@@ -1083,7 +1079,7 @@ export function goalArchiveSheet(g) {
     label: `إنهاء ${noun}`,
     head: `<h2>خلّصت ${noun} ✓</h2>`,
     body: `<p class="note" style="margin:0"><b>${esc(g.t)}</b></p>
-      <label class="f"><span class="lbl">سطر للذكرى (اختياري): إيه اللي فرّق معاك في إنجاز ${noun}؟</span>
+      <label class="f"><span class="lbl">إيه اللي فرّق معاك في إنجاز ${noun}؟<small class="lbl-h">اختياري</small></span>
         <textarea class="fld" rows="3" data-focus data-role="gnote" placeholder="مثلاً: الالتزام اليومي الصغير فرّق جداً…">${esc(g.note || '')}</textarea>
       </label>`,
     foot: `<div class="foot2"><button class="b-sec" type="button" data-close>إلغاء</button>
@@ -1100,16 +1096,14 @@ export function lifeAreaFormSheet(f, canDelete) {
     body: `<label class="f"><span class="lbl">اسم المجال</span>
         <input class="fld" data-role="laname" autocomplete="off" data-focus placeholder="مثلاً: شغل، ديني، صحة، علاقات، تعلم…" value="${esc(f.name || '')}">
       </label>
-      <label class="f"><span class="lbl">سطر رؤية أو معيار للمجال (اختياري)</span>
+      <label class="f"><span class="lbl">سطر رؤية أو معيار للمجال<small class="lbl-h">اختياري</small></span>
         <input class="fld" data-role="lanote" autocomplete="off" placeholder="مثلاً: أحافظ على هدوئي ووقت حقيقي مع أهلي" value="${esc(f.note || '')}">
       </label>
       <div><span class="lbl">الأيقونة</span>
         <div class="picks">${LIFE_AREA_ICONS.map(([id, l]) => `<button class="bchip" type="button" data-act="laico" data-v="${id}" data-keep aria-pressed="${f.icon === id}"><span class="bic">${ico(id)}</span><span>${l}</span></button>`).join('')}</div>
-      </div>`,
-    foot: editing && canDelete
-      ? `<div class="foot2"><button class="b-sec" type="button" data-act="ladel">امسح المجال</button>
-          <button class="b-pri" type="button" data-act="lasave">احفظ</button></div>`
-      : '<button class="b-pri" type="button" data-act="lasave">احفظ المجال</button>',
+      </div>
+      ${editing && canDelete ? delLink('ladel', 'امسح المجال') : ''}`,
+    foot: '<button class="b-pri" type="button" data-act="lasave">احفظ</button>',
   };
 }
 

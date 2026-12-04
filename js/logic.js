@@ -1211,7 +1211,7 @@ export function dayVerdict(day = {}, opt = {}) {
       state: 'warn', tag: `أكتر من الحد ب${durAr(sleepMin - sMax)}`,
       dev: (sleepMin - sMax) / sMax, big: `نمت ${fmtHM(Math.round(sleepMin))}، والحد ${fmtHM(sMax)}.`,
     };
-  } else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت المطلوب' };
+  } else if (sleepMin >= sGoal - 15) sleep = { state: 'ok', tag: 'وصلت المطلوب', good: `نمت ${fmtHM(Math.round(sleepMin))}، في المطلوب.` };
   else {
     sleep = {
       state: 'warn', tag: `أقل من المطلوب ب${durAr(sGoal - sleepMin)}`,
@@ -1234,7 +1234,7 @@ export function dayVerdict(day = {}, opt = {}) {
   let work;
   if (d.workOff) work = { show: 'إجازة', unit: '', state: 'ok', tag: 'يوم إجازة' };
   else if (!wLogged) work = empty();
-  else if (w >= wGoal) work = { state: 'ok', tag: 'وصلت المطلوب' };
+  else if (w >= wGoal) work = { state: 'ok', tag: 'وصلت المطلوب', good: `اشتغلت ${durAr(w * 60)}، ووصلت المطلوب.` };
   else if (isToday) work = { state: 'wait', tag: `فاضل ${durAr((wGoal - w) * 60)}` };
   else {
     work = {
@@ -1257,10 +1257,13 @@ export function dayVerdict(day = {}, opt = {}) {
   const hLeft = hs.length - hDone - habitsNo(d, cfg);
   let habits;
   if (!hLogged) habits = isToday ? { show: '—', state: 'wait', tag: `فاضل ${fmtNum(hs.length)}` } : empty();
-  else if (hDone >= hs.length) habits = { state: 'ok', tag: 'كلها اتعملت' };
+  else if (hDone >= hs.length) habits = { state: 'ok', tag: 'كلها اتعملت', good: hs.length ? 'العادات كلها اتعملت.' : '' };
   else if (isToday && hLeft > 0) habits = { state: 'wait', tag: `فاضل ${fmtNum(hLeft)}` };
   else if (hb.habits == null) habits = { state: 'wait', tag: 'لسه بدري نقارن' };
-  else if (hDone >= hb.habits - 0.5) habits = { state: 'ok', tag: hDone > hb.habits + 0.5 ? 'أحسن من عادتك' : 'زي عادتك' };
+  else if (hDone >= hb.habits - 0.5) {
+    const better = hDone > hb.habits + 0.5;
+    habits = { state: 'ok', tag: better ? 'أحسن من عادتك' : 'زي عادتك', good: better ? `عملت ${fmtNum(hDone)} من العادات، أحسن من عادتك.` : '' };
+  }
   else {
     habits = {
       state: 'warn', tag: 'أقل من عادتك', dev: (hb.habits - hDone) / Math.max(hb.habits, 1),
@@ -1277,7 +1280,7 @@ export function dayVerdict(day = {}, opt = {}) {
   let moodR;
   if (!mood) moodR = isToday ? { show: '—', state: 'wait', tag: 'بالليل' } : empty();
   else if (hb.mood == null) moodR = { state: 'wait', tag: 'لسه بدري نقارن' };
-  else if (mood >= hb.mood + 0.5) moodR = { state: 'ok', tag: 'أحسن من عادتك' };
+  else if (mood >= hb.mood + 0.5) moodR = { state: 'ok', tag: 'أحسن من عادتك', good: `مزاجك ${fmtNum(mood)} من ٥، أحسن من عادتك.` };
   else if (mood <= hb.mood - 0.5) {
     moodR = {
       state: 'warn', tag: 'أقل من عادتك', dev: (hb.mood - mood) / hb.mood,
@@ -1314,7 +1317,10 @@ export function dayVerdict(day = {}, opt = {}) {
       state: 'warn', tag: `اتأخرت ${durAr((pos(fw) - pos(usual)) * 60)}`, dev: (pos(fw) - pos(usual)) / 4,
       big: `بدأت الشغل ${fmtHour(fw)}، وعادتك ${fmtHour(usual)}.`,
     };
-  } else first = { state: 'ok', tag: pos(fw) < pos(usual) ? 'بدري عن عادتك' : 'زي عادتك' };
+  } else {
+    const early = pos(fw) < pos(usual);
+    first = { state: 'ok', tag: early ? 'بدري عن عادتك' : 'زي عادتك', good: `بدأت الشغل ${fmtHour(fw)}، ${early ? 'بدري عن عادتك' : 'في ميعادك'}.` };
+  }
   first = { id: 'first', name: 'أول شغل', show: fw != null ? fmtHour(fw) : '—', ref: usual != null ? `عادتك ${fmtHour(usual)}` : '', ...first };
 
   // ٧. الشاشة والتشتيت: ساعات «تشتيت» في تاب الوقت هي الشاشة (مش بتتكتب بإيدك).
@@ -1334,7 +1340,12 @@ export function dayVerdict(day = {}, opt = {}) {
       state: 'warn', tag: 'أكتر من عادتك', dev: (dist - dUsual) / Math.max(dUsual, 1),
       big: `الشاشة والتشتيت ${durAr(dist * 60)}، وعادتك ${dUsual < 1 ? 'أقل من ساعة' : durAr(dUsual * 60)}.`,
     };
-  } else distract = { state: 'ok', tag: !dist ? 'صفر تشتيت' : dUsual != null ? 'في حدود عادتك' : 'تحت سقفك' };
+  } else {
+    distract = {
+      state: 'ok', tag: !dist ? 'صفر تشتيت' : dUsual != null ? 'في حدود عادتك' : 'تحت سقفك',
+      good: !dist ? `صفر تشتيت${isToday ? ' لحد دلوقتي' : ''}.` : `الشاشة والتشتيت ${durAr(dist * 60)}، تحت سقفك.`,
+    };
+  }
   distract = {
     id: 'distract', name: 'الشاشة والتشتيت', show: dist ? fmtNum(dist) : 'صفر', unit: dist ? 'س' : '',
     // أقل من ساعة بالدقايق: "٠٫٨" فيها الصفر العربي اللي شكله نقطة
@@ -1350,7 +1361,7 @@ export function dayVerdict(day = {}, opt = {}) {
     tasks = {
       id: 'tasks', name: 'مهام النهارده', show: total ? (done ? fmtNum(done) : 'صفر') : '—', unit: total ? `من ${fmtNum(total)}` : '',
       ref: proj ? `المشروع: ${proj}` : '',
-      ...(!total ? { state: 'none', tag: 'مفيش مهام' } : !open ? { state: 'ok', tag: 'خلصوا' } : { state: 'wait', tag: `فاضل ${fmtNum(open)}` }),
+      ...(!total ? { state: 'none', tag: 'مفيش مهام' } : !open ? { state: 'ok', tag: 'خلصوا', good: 'مهام النهارده خلصت كلها.' } : { state: 'wait', tag: `فاضل ${fmtNum(open)}` }),
     };
   }
 
@@ -1371,7 +1382,61 @@ export function dayVerdict(day = {}, opt = {}) {
   else big = isToday ? 'لسه مفيش تسجيل النهارده.' : 'اليوم ده مااتسجلش.';
   // العنوان الصغير بيتكتب بس لما فيه فرق فعلاً، عشان ميقولش «أكبر فرق» فوق «مفيش تسجيل»
   const bigLabel = !worst ? '' : !vsUsual ? 'أكبر فرق عن المطلوب' : 'أكبر فرق عن عادتك';
-  return { core, time, tasks, counts, big, bigLabel, warnBig: !!worst, empty: !anyLogged, hours: tb.total };
+  // اللي ماشي بيتقال الأول (good)، قبل أكبر فرق: حاجة واحدة بس، بترتيب الأهم للإنجاز
+  const byId = new Map(all.map((r) => [r.id, r]));
+  const goodR = GOOD_ORDER.map((id) => byId.get(id)).find((r) => r?.state === 'ok' && r.good);
+  return { core, time, tasks, counts, big, bigLabel, good: goodR?.good || '', warnBig: !!worst, empty: !anyLogged, hours: tb.total };
+}
+
+/** ترتيب «اللي ماشي» في حكم اليوم: الشغل، وبعدين العادات، والنوم، وأول شغل، والمهام، والمزاج، والتشتيت. */
+const GOOD_ORDER = ['work', 'habits', 'sleep', 'first', 'tasks', 'mood', 'distract'];
+
+// ---------- الترتيب السلوكي في «اليوم» (المرحلة ج) ----------
+
+/**
+ * الحاجة الواحدة اللي تتعمل دلوقتي، فوق في «اليوم»: أولوية النهارده (قرار امبارح) لو لسه ماتعملتش،
+ * وإلا أول مشروع حدّه الأدنى لسه ماتعملش. ولو مفيش ولا ده ولا ده: null.
+ * items: [{ ch, st, tg }] زي minList في today.js.
+ */
+export function todayFocus({ dec = null, npDone = false, items = [] } = {}) {
+  if (String(dec?.nextp ?? '').trim() && !npDone) return { kind: 'np' };
+  const next = (items || []).find((x) => !x.st?.done);
+  return next ? { kind: 'min', item: next } : null;
+}
+
+/** «يومك كسبان»: فيه مشاريع شغّالة، والحد الأدنى اتعمل فيهم كلهم. */
+export function minWon(items = []) {
+  return (items || []).length > 0 && items.every((x) => x.st?.done);
+}
+
+/** «سجّل» في «اليوم»: من المغرب (الفترة التالتة) وفي الأيام اللي فاتت، القفلة بتطلع قبل الصلوات والعادات. */
+export function closeFirst(cur, today, hour, dayStart = DAY_START) {
+  if (cur < today) return true;
+  if (cur > today) return false;
+  return periodIndex(hour, dayStart) >= 2;
+}
+
+/** القفلة الأساسية بالترتيب، اللي لسه فاضي منها بس: العادات اللي من غير إجابة، والمزاج، وأولوية بكرة. */
+export function closeSteps(day = {}, settings) {
+  const d = day || {};
+  return [
+    habitsUnlogged(d, settings).length ? 'habits' : '',
+    +d.mood > 0 ? '' : 'mood',
+    String(d.nextp ?? '').trim() ? '' : 'nextp',
+  ].filter(Boolean);
+}
+
+/** المهام المتأخرة من مهام النهارده المفتوحة، الأقدم الأول: دي اللي بتترتب واحدة واحدة. */
+export function lateTasks(list = [], today) {
+  return (list || []).filter((t) => !t.done && isOverdue(t, today))
+    .sort((a, b) => String(a.due || '').localeCompare(String(b.due || '')));
+}
+
+/** سطر المتأخرين في «الخطة»، بدل ٣ زراير تحت كل مهمة. */
+export function lateLine(n) {
+  if (n === 1) return 'مهمة متأخرة، رتّبها في دقيقة';
+  if (n === 2) return 'مهمتين متأخرين، رتّبهم في دقيقة';
+  return `${fmtNum(n)} ${n <= 10 ? 'مهام متأخرة' : 'مهمة متأخرة'}، رتّبهم في دقيقة`;
 }
 
 /**
@@ -3204,4 +3269,39 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
   }
 
   return out;
+}
+
+// ---------- المسودة: اللي اتكتب في فورم ماتحفظش مايضيعش لما تقفل (2026-12-04) ----------
+// الفورمات (مهمة، فكرة، ساعة، مشروع…) بتتحفظ بـ «احفظ» بس. فلو قفلت بـ × أو بزرار الرجوع، الكلام بيفضل مسودة،
+// وبيرجع لما تفتح نفس الحاجة تاني. القيم متخزنة باسم الخانة ({ ietxt: '…' })، مش بترتيبها.
+export const DRAFT_DAYS = 7;
+const DRAFT_MS = DRAFT_DAYS * 864e5;
+
+/** فيه خانة اتغيّرت عن اللي الفورم فتح بيه؟ */
+export function draftChanged(base = {}, vals = {}) {
+  return Object.keys(vals || {}).some((k) => (vals[k] ?? '') !== (base?.[k] ?? ''));
+}
+
+/** وإنت بتقفل: «احفظ» أو «امسح» (committed) أو مفيش تغيير = مفيش مسودة. */
+export function draftOnClose(base, vals, committed, now) {
+  if (committed || !draftChanged(base, vals)) return null;
+  return { base, vals, at: now };
+}
+
+/**
+ * وإنت بتفتح: المسودة بترجع بس لو الفورم فاتح بنفس اللي كان فاتح بيه (يعني محدش حفظ الحاجة دي بشكل تاني من ساعتها)،
+ * وعمرها أقل من DRAFT_DAYS.
+ */
+export function draftToRestore(stored, base, now) {
+  if (!stored?.vals || now - (stored.at || 0) > DRAFT_MS) return null;
+  const a = stored.base || {};
+  const b = base || {};
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length || keys.some((k) => (a[k] ?? '') !== (b[k] ?? ''))) return null;
+  return draftChanged(b, stored.vals) ? stored.vals : null;
+}
+
+/** بيشيل المسودات اللي عدّى عليها أكتر من DRAFT_DAYS. */
+export function pruneDrafts(all = {}, now) {
+  return Object.fromEntries(Object.entries(all || {}).filter(([, d]) => d && now - (d.at || 0) <= DRAFT_MS));
 }

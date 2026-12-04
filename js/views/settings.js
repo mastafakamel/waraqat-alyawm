@@ -5,7 +5,7 @@ import {
   periodOf, periodDay, periodLabel, evalPeriodGoal, groupMetrics, metricDesc,
   fmtNum, fmt12, fmtDays, settingsConflicts,
 } from '../logic.js';
-import { esc, ic, ico, P, setHtml } from '../ui.js';
+import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 
 // العدّادات: الصفر مابيظهرش (شكله نقطة)، و«من» بدل «/» (DESIGN.md: الأرقام)
 const cnt = (n) => (n ? fmtNum(n) : '');
@@ -159,7 +159,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
 
   const html = `<p class="note" style="margin:0">${rangeStr}</p>
     ${goalHtml}
-    <label class="f"><span class="lbl">ملخص / درس الفترة (إيه اللي ساعدني أو عطلني؟)</span>
+    <label class="f"><span class="lbl">ملخص / درس الفترة<small class="lbl-h">إيه اللي ساعدني أو عطلني؟</small></span>
       <textarea class="fld" rows="3" data-role="pnote" data-pid="${id}" placeholder="اكتب سطر أو اتنين آخر الفترة…">${esc(p.note || '')}</textarea>
     </label>
     <div class="g-detacts">
@@ -185,7 +185,7 @@ export function periodFormSheet(pf) {
         <label class="f"><span class="lbl">من</span><input class="fld" type="date" data-role="pffrom" value="${esc(pf.from)}"></label>
         <label class="f"><span class="lbl">لحد</span><input class="fld" type="date" data-role="pfto" value="${esc(pf.to)}"></label>
       </div>
-      <label class="f"><span class="lbl">اسم الفترة (اختياري)</span>
+      <label class="f"><span class="lbl">اسم الفترة<small class="lbl-h">اختياري</small></span>
         <input class="fld" data-role="pfname" autocomplete="off" placeholder="مثلاً: تظبيط النوم، سبرنت الشغل…" value="${esc(pf.name || '')}">
       </label>
       <div class="per">
@@ -197,10 +197,10 @@ export function periodFormSheet(pf) {
         </div>
         <div class="blk" data-out="pgsrc" style="margin-top:8px"></div>
         <div data-out="pgnums" style="margin-top:8px"></div>
-      </div>`,
+      </div>
+      ${editing ? delLink('pdel', 'امسح الفترة', `data-id="${esc(pf.id)}"`) : ''}`,
     foot: editing
-      ? `<div class="foot2"><button class="b-sec" type="button" data-act="pdel" data-id="${esc(pf.id)}">امسح</button>
-          <button class="b-pri" type="button" data-act="pfsave">احفظ الفترة</button></div>`
+      ? '<button class="b-pri" type="button" data-act="pfsave">احفظ</button>'
       : pf.fromReview
         ? `<div class="foot2"><button class="b-sec" type="button" data-act="grevback">رجوع للمراجعة</button>
             <button class="b-pri" type="button" data-act="pfsave">ابدأ الفترة</button></div>`
@@ -249,7 +249,7 @@ export function updatePeriodForm(sh, pf, s) {
     ];
     srcHtml = `<div><span class="lbl">طريقة القياس</span><div class="picks">${opts.map(([v, l]) => `<button class="pk" type="button" data-act="pgsrc" data-v="${esc(v)}" data-keep aria-pressed="${pf.gSource === v}">${esc(l)}</button>`).join('')}</div></div>`;
     if (pf.gSource === 'steps' && !pf.id) {
-      srcHtml += `<label class="f" style="margin-top:8px"><span class="lbl">خطوات المشروع (كل خطوة في سطر)</span>
+      srcHtml += `<label class="f" style="margin-top:8px"><span class="lbl">خطوات المشروع<small class="lbl-h">كل خطوة في سطر</small></span>
         <textarea class="fld" rows="3" data-role="pgsteps" placeholder="الخطوة الأولى&#10;الخطوة التانية&#10;الخطوة التالتة">${esc(pf.gStepsText || '')}</textarea></label>`;
     }
   } else {
@@ -300,17 +300,15 @@ export function habitFormSheet(hf, s) {
       <div><span class="lbl">المجال</span>
         <div class="picks">${groups.map((g) => `<button class="pk" type="button" data-act="hfgrp" data-v="${esc(g.id)}" data-keep aria-pressed="${hf.g === g.id}">${esc(g.name)}</button>`).join('')}</div>
       </div>
-      <label class="f"><span class="lbl">وحدة الرقم التفصيلي (اختياري — زي دقيقة أو صفحة أو آية)</span>
+      <label class="f"><span class="lbl">وحدة الرقم التفصيلي<small class="lbl-h">اختياري — زي دقيقة أو صفحة أو آية</small></span>
         <input class="fld" data-role="hfunit" autocomplete="off" placeholder="سيبها فاضية لو عادة بلمسة واحدة بس" value="${esc(hf.numU || '')}">
       </label>
-      <label class="f"><span class="lbl">وقت العادة والتنبيه اليومي (اختياري)</span>
+      <label class="f"><span class="lbl">وقت العادة والتنبيه اليومي<small class="lbl-h">اختياري</small></span>
         <input class="fld" type="time" data-role="hfrem" value="${esc(hf.rem || '')}">
       </label>
-      ${canFreeze ? '<button class="gh full" type="button" data-act="hffreeze">جمّد العادة مؤقتاً (تاريخها محفوظ)</button>' : ''}`,
-    foot: editing
-      ? `<div class="foot2"><button class="b-sec" type="button" data-act="hfdel">امسح</button>
-          <button class="b-pri" type="button" data-act="hfsave">احفظ</button></div>`
-      : '<button class="b-pri" type="button" data-act="hfsave">ضيف العادة</button>',
+      ${canFreeze ? '<button class="gh full" type="button" data-act="hffreeze">جمّد العادة مؤقتاً (تاريخها محفوظ)</button>' : ''}
+      ${editing ? delLink('hfdel', 'امسح العادة') : ''}`,
+    foot: '<button class="b-pri" type="button" data-act="hfsave">احفظ</button>',
   };
 }
 
@@ -350,11 +348,9 @@ export function timeCatFormSheet(tcf, cats = []) {
         <p class="hint">لو هو نفس حاجة مجال تاني: ساعاته في كل الأيام هتتنقل للمجال اللي تختاره، وبعدها «${esc(tcf.name)}» يتمسح.</p>
         <div class="picks">${others.map((c) => `<button class="pk" type="button" data-act="tcmergeto" data-v="${esc(c.id)}" data-keep aria-pressed="${tcf.mergeTo === c.id}">${esc(c.name)}</button>`).join('')}</div>
         <button class="b-sec" type="button" data-act="tcmerge">ادمج وانقل الساعات</button>
-      </div>` : ''}`,
-    foot: editing && tcf.custom
-      ? `<div class="foot2"><button class="b-sec" type="button" data-act="tcfdel">امسح</button>
-          <button class="b-pri" type="button" data-act="tcfsave">احفظ</button></div>`
-      : '<button class="b-pri" type="button" data-act="tcfsave">احفظ المجال</button>',
+      </div>` : ''}
+      ${editing && tcf.custom ? delLink('tcfdel', 'امسح المجال') : ''}`,
+    foot: '<button class="b-pri" type="button" data-act="tcfsave">احفظ</button>',
   };
 }
 
@@ -462,8 +458,8 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         <div class="picks">${[3, 4, 5].map((h) => `<button class="pk" type="button" data-act="setdaystart" data-v="${h}" aria-pressed="${cfg.dayStart === h}">${fmtNum(h)} الفجر</button>`).join('')}</div>
       </div>
       <div class="g2">
-        <label class="f"><span class="lbl">المطلوب من النوم (ساعات)</span><input class="fld" data-setcfg="sleepTarget" inputmode="decimal" value="${esc(cfg.sleepTarget)}"></label>
-        <label class="f"><span class="lbl">أقصى نوم في اليوم (ساعات)</span><input class="fld" data-setcfg="sleepMax" inputmode="decimal" value="${esc(cfg.sleepMax)}"></label>
+        <label class="f"><span class="lbl">المطلوب من النوم<small class="lbl-h">ساعات</small></span><input class="fld" data-setcfg="sleepTarget" inputmode="decimal" value="${esc(cfg.sleepTarget)}"></label>
+        <label class="f"><span class="lbl">أقصى نوم في اليوم<small class="lbl-h">ساعات</small></span><input class="fld" data-setcfg="sleepMax" inputmode="decimal" value="${esc(cfg.sleepMax)}"></label>
       </div>
       <div class="g2">
         <label class="f"><span class="lbl">ميعاد النوم</span><input class="fld" type="time" data-setcfg="sleepBed" value="${esc(cfg.sleepBed)}"></label>
@@ -475,12 +471,12 @@ export function updateSettings(root, s, ui, sx = { configured: false }, days = [
         <button class="sw" type="button" role="switch" data-act="settoggle" data-k="autoFillSleep" aria-checked="${!!cfg.autoFillSleep}" aria-label="ملء النوم تلقائياً"><i></i></button>
       </div></div>
       <div class="g2">
-        <label class="f"><span class="lbl">المطلوب من الشغل (ساعات/يوم)</span><input class="fld" data-setcfg="workTarget" inputmode="decimal" value="${esc(cfg.workTarget)}"></label>
-        <label class="f"><span class="lbl">المطلوب من التركيز العميق (س)</span><input class="fld" data-setcfg="deepTarget" inputmode="decimal" value="${esc(cfg.deepTarget)}"></label>
+        <label class="f"><span class="lbl">المطلوب من الشغل<small class="lbl-h">ساعات/يوم</small></span><input class="fld" data-setcfg="workTarget" inputmode="decimal" value="${esc(cfg.workTarget)}"></label>
+        <label class="f"><span class="lbl">المطلوب من التركيز العميق<small class="lbl-h">س</small></span><input class="fld" data-setcfg="deepTarget" inputmode="decimal" value="${esc(cfg.deepTarget)}"></label>
       </div>
       <div data-out="cfgwarn-deep">${conflictHtml(cfg, 'deep')}</div>
-      <label class="f"><span class="lbl">سقف الشاشة (ساعات)</span><input class="fld" data-setcfg="screenLimit" inputmode="decimal" value="${esc(cfg.screenLimit)}"></label>
-      <label class="f"><span class="lbl">سقف الفلوس للفترة أو الشهر (بالجنيه، وصفر يعني من غير سقف)</span>
+      <label class="f"><span class="lbl">سقف الشاشة<small class="lbl-h">ساعات</small></span><input class="fld" data-setcfg="screenLimit" inputmode="decimal" value="${esc(cfg.screenLimit)}"></label>
+      <label class="f"><span class="lbl">سقف الفلوس للفترة أو الشهر<small class="lbl-h">بالجنيه، وصفر يعني من غير سقف</small></span>
         <input class="fld" data-setcfg="budget" inputmode="decimal" value="${esc(cfg.budget || '')}" placeholder="مثلاً ٥٠٠٠">
       </label>
     </div>`;

@@ -5,9 +5,9 @@ import {
   STAR_ITEMS, periodsFor, periodIndex, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
-  habitHasDetail, habitNumKey,
+  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN,
 } from '../logic.js';
-import { esc, ic, P } from '../ui.js';
+import { delLink, esc, ic, P } from '../ui.js';
 import { HINTS, salahRow } from './today.js';
 
 // ---------- قطع صغيرة ----------
@@ -52,8 +52,8 @@ function sleepBody(s, ui) {
   return `${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:00')}
     ${timeChips('wake', 'صحيت', ui, s, cfg.sleepWake || '06:30')}
     <p class="note" data-out="sleepdur"></p>
-    <div><span class="lbl">صحيت إزاي؟ (جودة النوم)</span>${seg('sleepq', SLEEP_QUAL, 3)}</div>
-    <div><span class="lbl">قيلولة أو نوم تاني في اليوم (اختياري)</span>
+    <div><span class="lbl">صحيت إزاي؟<small class="lbl-h">جودة النوم</small></span>${seg('sleepq', SLEEP_QUAL, 3)}</div>
+    <div><span class="lbl">قيلولة أو نوم تاني في اليوم<small class="lbl-h">اختياري</small></span>
       <div class="chs">${naps.map(([v, l]) => chip('nap', v, l)).join('')}</div>
     </div>`;
 }
@@ -67,7 +67,7 @@ function screenBody(s, ui) {
     <p class="note" data-out="durnote" aria-live="polite"></p>
     ${timeChips('lastuse', 'آخر استخدام للموبايل', ui, s, '23:30')}
     <div class="per">
-      <span class="lbl">وقت بدون موبايل (دقيقة)</span>
+      <span class="lbl">وقت بدون موبايل<small class="lbl-h">دقيقة</small></span>
       <div class="chs">${['30', '60', '90', '120'].map((m) => chip('relm', m, `${fmtNum(+m)}د`)).join('')}</div>
       ${num('relm', '', 'أو اكتب عدد الدقايق')}
     </div>`;
@@ -93,7 +93,7 @@ function energyBody(s, ui) {
       <button class="tri" type="button" data-tri="tired" data-label="إرهاق غير معتاد"><i></i><span>إرهاق غير معتاد</span><small>دوس تاني للجزئي</small></button>
     </div>
     <div class="per">
-      <span class="lbl">حالتك النهارده (اختياري)</span>
+      <span class="lbl">حالتك النهارده<small class="lbl-h">اختياري</small></span>
       <div class="chs">${MOOD_TAGS.map((t) => chip('moodTag', t, esc(t))).join('')}</div>
     </div>
     <div class="per">
@@ -128,7 +128,7 @@ function habitDetailHtml(h, s, ui, { solo = false } = {}) {
         <span class="lbl">نوع التمرين</span>
         <div class="chs">${wkPresets.map((t) => chip('ext', t, esc(t))).join('')}</div>
         ${input('ext', { ph: 'مثلاً: صدر وتراي، جري، مقاومة…' })}
-        <span class="lbl">الوقت (دقيقة)</span>
+        <span class="lbl">الوقت<small class="lbl-h">دقيقة</small></span>
         <div class="chs">${(h.chips || [15, 30, 45, 60]).map((n) => chip('exm', String(n), `${fmtNum(n)}د`, `وقت التمرين ${fmtNum(n)} دقيقة`)).join('')}</div>
         <div class="g2">
           ${num('exm', 'دقايق التمرين', 'مثلاً ٤٥')}
@@ -233,7 +233,7 @@ function workBody(s, ui, { guide = false } = {}) {
     </button>`;
 
   const deepBlock = guide ? '' : `<div class="per">
-      <span class="lbl">تركيز عميق متواصل (المطلوب ${fmtNum(cfg.deepTarget)} س)</span>
+      <span class="lbl">تركيز عميق متواصل<small class="lbl-h">المطلوب ${fmtNum(cfg.deepTarget)} س</small></span>
       <div class="chs">${['1', '2', '3', '4'].map((h) => chip('deep', h, `${fmtNum(+h)} س`)).join('')}</div>
       ${hours('deep', 'تركيز عميق')}
     </div>`;
@@ -249,7 +249,7 @@ function postBody(s, ui) {
   const recent = recentValues(ui.hist, 'post', s.cur, 3, ['ولا حاجة']);
   return `<div><span class="lbl">أجّلت إيه؟</span><div class="chs">${chip('post', 'ولا حاجة')}${recent.map((p) => chip('post', p, esc(p))).join('')}</div></div>
     ${input('post', { ph: 'أو اكتب حاجة تانية', label: '' })}
-    <div><span class="lbl">وليه؟ (اختار سبب أو اكتب)</span>
+    <div><span class="lbl">وليه؟<small class="lbl-h">اختار سبب أو اكتب</small></span>
       <div class="chs">${POST_REASONS.map((r) => chip('postw', r, esc(r))).join('')}</div>
     </div>
     ${input('postw', { ph: 'أو اكتب سبب تاني', label: '' })}
@@ -264,17 +264,22 @@ function postBody(s, ui) {
     </div>`;
 }
 
+/** أهم حاجة حصلت: جملة واحدة. (أولوية بكرة بقت شاشة لوحدها جوه القفلة، قبلها.) */
+function topBody() {
+  return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
+    <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="done" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
+  </label>`;
+}
+
 /**
- * أهم حاجة حصلت + أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
+ * أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
+ * بتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في كارت «الساعة دي».
  * القرار اللي فيه «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
  */
-function topBody(s, ui) {
+function nextpBody(s, ui) {
   const where = s && ui ? recentValues(ui.hist, 'npWhere', s.cur, 3) : [];
-  return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
-    <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="next" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
-  </label>
-  <div class="per np-dec">
-    <span class="lbl">أولوية بكرة (اختياري، هتظهرلك الصبح في «خطتك»)</span>
+  return `<div class="per np-dec">
+    <span class="lbl">أولوية بكرة<small class="lbl-h">هتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في «الوقت»</small></span>
     ${input('nextp', { label: 'هتعمل إيه بالظبط؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
     <div class="g2">
       ${input('npAmt', { label: 'أد إيه؟', ph: 'صفحة واحدة، ٢٥ دقيقة' })}
@@ -328,9 +333,9 @@ export function expEditSheet(item, idx, s) {
         <div><span class="lbl">التصنيف</span>
           <div class="cats">${cats.map((c) => `<button class="cat${item.c === c ? ' on' : ''}" type="button" data-act="eecat" data-c="${esc(c)}" data-keep aria-pressed="${item.c === c}">${esc(c)}</button>`).join('')}</div>
         </div>
-      </form>`,
-    foot: `<div class="foot2"><button class="b-sec" type="button" data-act="delexp" data-i="${idx}" data-close-after>امسح</button>
-      <button class="b-pri" type="button" data-act="saveexpbtn">احفظ التعديل</button></div>`,
+      </form>
+      ${delLink('delexp', 'امسح المصروف', `data-i="${idx}" data-close-after`)}`,
+    foot: '<button class="b-pri" type="button" data-act="saveexpbtn">احفظ</button>',
   };
 }
 
@@ -362,9 +367,9 @@ export function taskEditSheet(t, tf, s) {
           <button class="pk" type="button" data-act="tegoal" data-id="" data-keep aria-pressed="${!tf.goalId}">بدون مشروع</button>
           ${activeGoals.map((g) => `<button class="pk" type="button" data-act="tegoal" data-id="${esc(g.id)}" data-keep aria-pressed="${String(tf.goalId) === String(g.id)}">${esc(g.t)}</button>`).join('')}
         </div>
-      </div>` : ''}`,
-    foot: `<div class="foot2"><button class="b-sec" type="button" data-act="tedel">امسح</button>
-      <button class="b-pri" type="button" data-act="tesave">احفظ التعديل</button></div>`,
+      </div>` : ''}
+      ${delLink('tedel', 'امسح المهمة')}`,
+    foot: '<button class="b-pri" type="button" data-act="tesave">احفظ</button>',
   };
 }
 
@@ -378,9 +383,30 @@ export function ideaEditSheet(it, ie, s) {
       </label>
       <div><span class="lbl">التصنيف</span>
         <div class="picks">${cats.map((c) => `<button class="pk" type="button" data-act="iecat" data-c="${esc(c)}" data-keep aria-pressed="${ie.c === c}">${esc(c)}</button>`).join('')}</div>
-      </div>`,
-    foot: `<div class="foot2"><button class="b-sec" type="button" data-act="iedel">امسح</button>
-      <button class="b-pri" type="button" data-act="iesave">احفظ التعديل</button></div>`,
+      </div>
+      ${delLink('iedel', 'امسح الفكرة')}`,
+    foot: '<button class="b-pri" type="button" data-act="iesave">احفظ</button>',
+  };
+}
+
+// ---------- ترتيب المتأخرين (من «الخطة») ----------
+/**
+ * مهمة متأخرة واحدة في المرة، بنفس المخارج اللي كانت تحت كل مهمة: أصغرها، أو أجّلها لبكرة، أو امسحها.
+ * و«عدّيها» تسيبها زي ما هي وتروح للي بعدها. كده ٤ متأخرين = ٤ قرارات صغيرة، مش ١٢ زرار ورا بعض.
+ */
+export function lateSheet(t, i, n) {
+  const id = `data-id="${esc(t.id)}"`;
+  return {
+    label: `المتأخرين: ${i + 1} من ${n}`,
+    head: `<span class="step">متأخرة ${fmtNum(i + 1)} من ${fmtNum(n)}</span>`,
+    body: `<p class="gq late-q"><bdi>${esc(t.t)}</bdi></p>
+      <p class="gsub">كانت لـ ${shortDate(t.due)}. تعمل فيها إيه؟</p>
+      <div class="late-acts">
+        <button class="late-b" type="button" data-act="lfix" data-v="split" ${id}><b>${fmtNum(SPLIT_MIN)} دقيقة بس النهارده</b><small>والكبيرة تروح «بعدين» من غير ما تتمسح</small></button>
+        <button class="late-b" type="button" data-act="lfix" data-v="tomorrow" ${id}><b>أجّلها لبكرة</b><small>تطلع في مهام بكرة</small></button>
+      </div>
+      ${delLink('lfix', 'امسحها', `data-v="del" ${id}`)}`,
+    foot: `<button class="b-sec full" type="button" data-act="lfix" data-v="skip" ${id}>عدّيها</button>`,
   };
 }
 
@@ -414,6 +440,7 @@ const SHEETS = {
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },
   top: { title: 'أهم حاجة حصلت', body: topBody },
+  nextp: { title: 'أولوية بكرة', body: nextpBody },
 };
 
 export function sheetFor(id, s, ui) {
@@ -438,10 +465,14 @@ const GUIDE_BODY = {
   money: (s, ui) => moneyBody(ui, s),
   post: postBody,
   top: topBody,
+  nextp: nextpBody,
 };
 
+/** أسئلة القفلة اللي مش من البنود (STAR_ITEMS). */
+const GUIDE_EXTRA = { nextp: { t: 'أولوية بكرة', q: 'أهم حاجة واحدة هتعملها بكرة؟' } };
+
 export function guideStep(key, i, n, s, ui) {
-  const item = STAR_ITEMS.find((x) => x.k === key);
+  const item = STAR_ITEMS.find((x) => x.k === key) || GUIDE_EXTRA[key];
   const last = i === n - 1;
   return {
     label: `سؤال ${i + 1} من ${n}`,
