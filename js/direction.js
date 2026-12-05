@@ -262,7 +262,35 @@ export function directionVerdict(projects, rows) {
   }
   const drag = pickDrag(rows);
   if (drag) bits.push(`${drag.name} ${drag.state === 'over' ? 'فوق الحد' : 'أقل من المطلوب'}${drag.trend === 'worse' ? (drag.id === 'phone' ? ' وبيزيد' : ' وبيبعد') : ''}`);
-  return { head, sub: bits.join('، و'), ok: ok.length, n, drag: drag?.id || '' };
+  return { head, sub: bits.join('، و'), ok: ok.length, n, drag: drag?.id || '', good: pickGood(projects, rows, n > 0 && ok.length === n) };
+}
+
+// الفعل على حسب الحاجة: التلفون أحسن لما يقل، والعادات والصلاة مؤنث
+const GOOD_ORDER = ['sleep', 'phone', 'work', 'learn', 'prayers', 'habits'];
+const BETTER_WORD = { sleep: 'بيتحسن', phone: 'بيقل', work: 'بيزيد', learn: 'بيزيد', prayers: 'بتتحسن', habits: 'بتزيد' };
+const goodRank = (r) => (GOOD_ORDER.includes(r.id) ? GOOD_ORDER.indexOf(r.id) : 99);
+
+/**
+ * «أحسن حاجة: …»: أول سطر في الحكم، علشان الصفحة تبدأ باللي ماشي مش باللي فاشل.
+ * الأول اللي بيتحسن (واللي في المطلوب كمان قبل غيره)، وبعدين مشروع في معاده (لو مش كلهم)،
+ * وبعدين حاجة في المطلوب. ولو مفيش ولا حاجة، '' ومفيش سطر خالص (مانخترعش حاجة كويسة).
+ */
+function pickGood(projects, rows, allOk) {
+  const better = rows.filter((r) => r.v != null && r.trend === 'better')
+    .sort((a, b) => (b.state === 'ok') - (a.state === 'ok') || goodRank(a) - goodRank(b));
+  if (better[0]) return `أحسن حاجة: ${better[0].name} ${BETTER_WORD[better[0].id] || 'بيتحسن'}`;
+  const okP = projects.find((p) => p.state === 'ok' || p.state === 'done');
+  if (okP && !allOk && okP.short) return `أحسن حاجة: ${okP.short} ${okP.state === 'done' ? 'خلص' : 'في معاده'}`;
+  const inRange = rows.filter((r) => r.v != null && r.state === 'ok').sort((a, b) => goodRank(a) - goodRank(b))[0];
+  if (inRange) return `أحسن حاجة: ${inRange.name} في المطلوب`;
+  return '';
+}
+
+/** «اللي بيحرّكهم» بالترتيب: اللي بيتحسن الأول، وبعدين زي ما هو، وبعدين اللي بيبعد، والمش متسجل في الآخر. */
+const TREND_RANK = { better: 0, same: 1, worse: 2 };
+export function driverOrder(rows) {
+  const rank = (r) => (r.v == null ? 4 : TREND_RANK[r.trend] ?? 3);
+  return rows.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([r]) => r);
 }
 
 /** أكتر حاجة بتشدّك لورا: بره المطلوب وبتبعد، وبعدها بره المطلوب. */

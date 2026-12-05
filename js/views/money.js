@@ -2,6 +2,7 @@
 
 import {
   INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, addDays,
+  allowanceToday, monthEnd,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
 import { expListHtml } from './sheets.js';
@@ -128,6 +129,33 @@ export function updateMoney(root, s, ui, loadDays) {
     const sum = moneySummary(days, from, s.today, budget);
     const max = sum.cats[0]?.[1] || 1;
 
+    // الجملة الكبيرة بتبقى «مسموحلك X النهارده» لو فيه سقف: رقم واحد تمشي عليه النهارده،
+    // بدل «صرفت كام» اللي بيتقري بعد ما الفلوس تتصرف. النهارده بييجي من اليوم المفتوح (أحدث من الأيام المتخزنة).
+    const allow = isToday && budget > 0 ? allowanceToday({
+      budget,
+      spentBefore: from < s.today ? moneySummary(days, from, addDays(s.today, -1)).spent : 0,
+      spentToday: total,
+      today: s.today,
+      end: periodEnd || monthEnd(s.today),
+    }) : null;
+    if (allow) {
+      const big = {
+        ok: total ? `مسموحلك <b>${fmtNum(allow.left)} ج</b> كمان النهارده` : `مسموحلك <b>${fmtNum(allow.allow)} ج</b> النهارده`,
+        full: `صرفت <b>${fmtNum(total)} ج</b>، ده مسموح النهارده بالظبط`,
+        over: `صرفت <b>${fmtNum(total)} ج</b>، أكتر من مسموح النهارده بـ ${fmtNum(-allow.left)} ج`,
+        cap: total ? `صرفت <b>${fmtNum(total)} ج</b> النهارده، والسقف كان خلص` : 'السقف خلص، فأي صرف النهارده زيادة',
+      }[allow.state];
+      const bigEl = spent.querySelector('.mv-big');
+      if (bigEl) bigEl.innerHTML = big;
+      const subEl = root.querySelector('[data-out="mavg"]');
+      if (subEl) {
+        const dTxt = allow.dLeft === 1 ? 'آخر يوم' : `${fmtNum(allow.dLeft)} يوم`;
+        subEl.textContent = allow.state === 'cap' ? `السقف ${fmtNum(budget)} ج، وعدّيته بـ ${fmtNum(-allow.rem)} ج`
+          : total ? `${cats.join('، ')}، من ${fmtNum(allow.allow)} ج مسموح النهارده`
+            : `فاضل ${fmtNum(allow.rem)} ج لـ ${dTxt}، والمسموح بيتحسب كل يوم من اللي فاضل`;
+      }
+    }
+
     // ترتيب التصنيفات بالأكتر صرف (للصف اللي في الفورم)
     const order = sum.cats.map(([c]) => c);
     if (order.join('|') !== (ui.mcatOrder || []).join('|')) {
@@ -137,7 +165,7 @@ export function updateMoney(root, s, ui, loadDays) {
     }
     // سطر تحت الجملة: مقارنة بمتوسطك في نفس اليوم
     const avgEl = root.querySelector('[data-out="mavg"]');
-    if (avgEl && isToday && sum.avgPerDay > 0) {
+    if (avgEl && isToday && sum.avgPerDay > 0 && !allow) {
       const avg = `${fmtNum(sum.avgPerDay)} ج`;
       if (!expCount) avgEl.innerHTML = `متوسطك في اليوم <b>${avg}</b>`;
       else {
@@ -151,18 +179,14 @@ export function updateMoney(root, s, ui, loadDays) {
       return;
     }
 
+    // «مسموح كام في اليوم» بقى الجملة الكبيرة فوق، فهنا السقف واللي فاضل منه بس
     let budgetHtml = '';
     if (budget > 0) {
       const over = sum.remaining < 0;
-      let dailyRem = '';
-      if (!over && periodEnd && periodEnd >= s.today) {
-        const dLeft = Math.max(1, Math.round((new Date(`${periodEnd}T12:00:00`) - new Date(`${s.today}T12:00:00`)) / 864e5) + 1);
-        dailyRem = `، مسموح ${fmtNum(Math.floor(sum.remaining / dLeft))} ج/يوم`;
-      }
       budgetHtml = `<div class="bud-box">
           <div class="pace-meta">
             <span>السقف: <b>${fmtNum(budget)} ج</b></span>
-            <span class="pace-tag ${over ? 'attn' : 'done'}">${over ? `زيادة ${fmtNum(Math.abs(sum.remaining))} ج` : `فاضل ${fmtNum(sum.remaining)} ج${dailyRem}`}</span>
+            <span class="pace-tag ${over ? 'attn' : 'done'}">${over ? `زيادة ${fmtNum(Math.abs(sum.remaining))} ج` : `فاضل ${fmtNum(sum.remaining)} ج`}</span>
           </div>
           <div class="pace-bar" aria-hidden="true"><div class="pace-fill${over || sum.budgetPct >= 85 ? ' attn' : ''}" style="width:${sum.budgetPct}%"></div></div>
         </div>`;

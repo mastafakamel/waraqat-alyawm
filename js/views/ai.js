@@ -1,7 +1,7 @@
 // views/ai.js — قسم "تقرير الذكاء الاصطناعي" في تبويبة اليوم، والشاشة اللي بتعرض التقرير.
 // التقرير متخزّن في اليوم نفسه: day.ai (اليومي) و day.aiw (الأسبوعي) = { t: النص، at: وقت عمله }.
 
-import { reportBlocks, shortDate, addDays, dateTitle } from '../logic.js';
+import { reportBlocks, reportNext, decisionText, shortDate, addDays, dateTitle } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 
 const FIELD = { day: 'ai', week: 'aiw' };
@@ -53,12 +53,28 @@ function when(at) {
   return `${shortDate(at)}، الساعة ${d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`;
 }
 
+/**
+ * «خطوة لبكرة» من التقرير اليومي، وتحتها زرار يحطها في أولوية بكرة بخاناتها الأربعة.
+ * بيظهر في تقرير النهارده بس، لأن أولوية بكرة بتتحفظ في اليوم اللي قبلها.
+ */
+function nextBox(rep, s) {
+  const nx = reportNext(rep.t);
+  if (!nx || s.cur !== s.today) return '';
+  const txt = decisionText({ nextp: nx.what, npAmt: nx.amt, npAt: nx.at, npWhere: nx.where });
+  const same = String(s.day.nextp || '').trim() === nx.what;
+  const act = same
+    ? '<p class="ai-next-ok">دي أولوية بكرة ✓</p>'
+    : `<button class="b-sec full" type="button" data-act="ainext">${s.day.nextp ? 'خليها أولوية بكرة بدل اللي مكتوبة' : 'خليها أولوية بكرة'}</button>`;
+  return `<div class="ai-next"><span class="lbl">خطوة لبكرة</span><b>${esc(txt || nx.what)}</b>${act}</div>`;
+}
+
 export function aiSheet(kind, s) {
   const rep = s.day[FIELD[kind]];
   const range = kind === 'week' ? `من ${shortDate(addDays(s.cur, -6))} لـ ${shortDate(s.cur)}` : dateTitle(s.cur);
   const body = rep?.t
     ? `<p class="note" style="margin:0">${range}</p>
       <div class="airep">${reportHtml(rep.t)}</div>
+      ${kind === 'day' ? nextBox(rep, s) : ''}
       <p class="note" style="margin:0">اتعمل ${when(rep.at)}. الملخص بيتبعت لـ Groq من غير اسمك ولا إيميلك.</p>`
     : '<p class="empty-s">لسه مفيش تقرير.</p>';
   return {

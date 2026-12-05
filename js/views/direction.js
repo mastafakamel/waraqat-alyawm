@@ -1,6 +1,6 @@
 // views/direction.js — تاب «اتجاهي»: ماشي صح ولا لأ؟
 // الصندوق الوحيد بإطار هو الحكم. بعده: المشاريع وتوقّع كل واحد، واللي بيحرّكهم، واعمل إيه، وقواعدك،
-// وفي الآخر التفاصيل (يومك بالنص ساعة، والتلفون في اليوم، ومتوسط يومك، والعادات).
+// وفي الآخر التفاصيل مقفولة تحت سطر (يومك بالنص ساعة، والتلفون في اليوم، ومتوسط يومك، والعادات).
 // كل ده بيتحسب من جديد كل رسمة (direction.js و week.js)، فمفيش حاجة هنا ثابتة.
 
 import {
@@ -8,7 +8,7 @@ import {
 } from '../logic.js';
 import { TIME_GROUPS, NEXT_RULES, groupNames, weekMap, phoneWeek, weekTime, weekHabits } from '../week.js';
 import {
-  RANGES, rangeKeys, projectsPace, drivers, directionVerdict, suggestions, rulesNow, dueDate,
+  RANGES, rangeKeys, projectsPace, drivers, driverOrder, directionVerdict, suggestions, rulesNow, dueDate,
 } from '../direction.js';
 import { esc, ic, P } from '../ui.js';
 
@@ -38,11 +38,13 @@ function sec(title, sub = '', id = '') {
 }
 
 // ---------- الحكم ----------
+// بيبدأ باللي ماشي («أحسن حاجة: النوم بيتحسن»)، وبعده الجملة الكبيرة، وبعدها اللي بيشدّك لورا
 function hero(v, projects) {
   const late = projects.filter((p) => p.state === 'late' || p.state === 'stopped').length;
   const cnt = (k, n, word) => (n ? `<span class="v-cnt ${k}"><i aria-hidden="true"></i><b>${fmtNum(n)}</b>${word}</span>` : '');
   const counts = projects.length ? `<div class="v-counts">${cnt('ok', v.ok, 'في معاده')}${cnt('warn', late, 'ورا')}</div>` : '';
   return `<section class="panel v-hero dir-hero" aria-label="اتجاهك">
+      ${v.good ? `<p class="v-good">${ic(P.check)}<span>${esc(v.good)}</span></p>` : ''}
       <p class="v-big"><small class="v-lbl">اتجاهك</small>${esc(v.head)}</p>
       ${v.sub ? `<p class="dir-sub">${esc(v.sub)}</p>` : ''}
       ${counts}
@@ -250,11 +252,12 @@ export function renderDirection(s, dc) {
     ${sec('مشاريعك', ps.length ? 'وصلت فين، وهتخلص إمتى بالسرعة دي' : '')}
     ${group(projectsHtml(ps, today))}
     ${sec('اللي بيحرّكهم', `${rk.label} قدام اللي قبلها`)}
-    <section class="v-list dir-drv" aria-label="اللي بيحرّكهم">${driversHtml(rows)}</section>
+    <section class="v-list dir-drv" aria-label="اللي بيحرّكهم">${driversHtml(driverOrder(rows))}</section>
     ${sec('اعمل إيه', sg.length ? `${fmtNum(sg.length)} بالكتير، الأهم الأول` : '')}
     ${group(todoHtml(sg, rn), ' dir-todos')}
     ${sec('قواعدك', rn.rules.length ? `اتعملت ${rn.done ? fmtNum(rn.done) : 'صفر'} من ${fmtNum(rn.possible)} الأسبوع ده` : 'لسه مفيش', 'dir-rules')}
     ${group(rulesHtml(rn, today, dc.editing))}
+    ${detailsHtml(dc.more, names, () => `
     ${sec('يومك بالنص ساعة', logged ? `${fmtNum(logged)} من ${daysWord(wm.rows.length)} فيهم وقت` : 'مفيش وقت متسجل')}
     ${group(mapHtml(wm, names, cfg, dc.cell))}
     ${sec(names.p, ph.total ? `${hrs(ph.total)} في المدة كلها` : '')}
@@ -262,7 +265,18 @@ export function renderDirection(s, dc) {
     ${sec('يومك في المتوسط', 'قدام المطلوب')}
     ${group(timeHtml(tm))}
     ${sec('العادات', hb.total ? `${fmtNum(hb.total)} عادة شغّالة` : '')}
-    ${group(habitsHtml(hb))}`;
+    ${group(habitsHtml(hb))}`)}`;
+}
+
+/**
+ * التفاصيل (يومك بالنص ساعة، والتلفون، والمتوسط، والعادات) مقفولة تحت سطر واحد: الحكم والمشاريع والقواعد
+ * هما اللي بتفتح الصفحة علشانهم، والتفاصيل للي عايز يدوّر. ui.dirMore بيفضل مفتوح وإنت بتدوس على الخريطة.
+ */
+function detailsHtml(open, names, body) {
+  const btn = `<button class="eod-more dir-more" type="button" data-act="dirmore" aria-expanded="${!!open}">
+      <span>التفاصيل<small>يومك بالنص ساعة، و${esc(names.p)}، والمتوسط، والعادات</small></span>${ic(P.chev)}
+    </button>`;
+  return open ? `${btn}${body()}` : btn;
 }
 
 /** يملا خانات القواعد من المتسجل، إلا الخانة اللي إنت بتكتب فيها. */

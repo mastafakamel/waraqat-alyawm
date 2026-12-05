@@ -1664,3 +1664,12 @@ h3.blk-h { display: block; }
   .en-bar i, .en-col { transition: none; }
   .eod-more .ic { transition: none; }
 }
+
+/* المرحلة د: «التفاصيل» في اتجاهي، و«الساعات الجاية» في الوقت، بنفس شكل «زيادة لو حابب» (.eod-more)،
+   و«خطوة لبكرة» في تقرير اليوم */
+.dir-more { margin-top: 12px; }
+.hr-later { min-height: 48px; margin-top: 4px; padding-inline: 12px 8px; }
+.ai-next { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-grp); background: var(--surf2); }
+.ai-next .lbl { margin: 0; }
+.ai-next b { font-size: 16px; font-weight: 600; line-height: 1.5; }
+.ai-next-ok { margin: 0; font-size: 14px; font-weight: 600; color: var(--done); }

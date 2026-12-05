@@ -17,7 +17,7 @@ import {
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks,
+  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -238,7 +238,7 @@ function render() {
   if (onDir) {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
-      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, cell: ui.rvCell, editing: ui.dirEdit,
+      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, cell: ui.rvCell, editing: ui.dirEdit, more: ui.dirMore,
     }));
     syncDirection(view, days, state.today);
     shown = 'dir';
@@ -2298,6 +2298,10 @@ document.addEventListener('click', async (e) => {
       ui.topen = { [state.cur]: { ...(ui.topen?.[state.cur] || {}), [b.dataset.p]: b.getAttribute('aria-expanded') !== 'true' } };
       return render();
     }
+    // «الساعات الجاية» في الفترة اللي إنت فيها: مقفولة لحد ما تفتحها، ولما اليوم يتغيّر بترجع تتقفل
+    case 'tlater':
+      ui.tlater = { [state.cur]: !ui.tlater?.[state.cur] };
+      return render();
     case 'hnow': return paintNow(b.dataset.h, b.dataset.c, b.dataset.half);
     case 'fillsleep': return fillSleepHours();
     case 'hset': return paintHour(b.dataset.h, b.dataset.half);
@@ -2393,6 +2397,10 @@ document.addEventListener('click', async (e) => {
     case 'diredit':
       flushReview();
       ui.dirEdit = !ui.dirEdit;
+      return render();
+    case 'dirmore':
+      ui.dirMore = !ui.dirMore;
+      ui.rvCell = null;
       return render();
     case 'dirrule': {
       // الاقتراح بيبقى قاعدة في أول خانة فاضية
@@ -2802,6 +2810,19 @@ document.addEventListener('click', async (e) => {
     case 'ssync': return syncNow().then(() => refreshDaysCache());
     case 'ai': return openAi(b.dataset.kind);
     case 'airegen': return makeReport(b.dataset.kind);
+    case 'ainext': {
+      // «خطوة لبكرة» من التقرير → أولوية بكرة بخاناتها الأربعة، ومعاها «رجّع» لو كان فيه أولوية مكتوبة
+      const nx = reportNext(state.day.ai?.t);
+      if (!nx || state.cur !== state.today) return undefined;
+      const before = { nextp: state.day.nextp || '', npAmt: state.day.npAmt || '', npAt: state.day.npAt || '', npWhere: state.day.npWhere || '' };
+      setMany({ nextp: nx.what, npAmt: nx.amt, npAt: nx.at, npWhere: nx.where });
+      haptic('done');
+      openSheet(aiSheet('day', state));
+      return toast('بقت أولوية بكرة، وهتظهرلك الصبح', 'رجّع', () => {
+        setMany(before);
+        if (sheetEl()?.querySelector('[data-act="airegen"]')) openSheet(aiSheet('day', state));
+      });
+    }
     case 'sout':
       await signOut();
       return toast('خرجت. بياناتك لسه على الجهاز ده');

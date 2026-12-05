@@ -5,7 +5,7 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has, laterCut,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P } from '../ui.js';
 
@@ -250,12 +250,28 @@ export function renderTime(s, ui, ctx = {}) {
           <button class="${cls}" type="button" data-act="hset" ${hAttr} aria-label="${at}: ${esc(labelWord)}${cat ? '' : esc(tapHint)}">${slotInner}</button>
           ${isNow ? `<span class="hr-nowl" style="--m:${m.toFixed(2)}" aria-hidden="true"></span>` : ''}
         </div>`;
-    }).join('');
+    });
+
+    // الفترة اللي إنت فيها بتبان لحد الساعة الجاية بس، والباقي سطر «الساعات الجاية» (المشتت بيشوف اللي جاي بس)
+    const cut = isToday && ph === 'now' ? laterCut(slots, hour, order) : -1;
+    let rowsHtml = rows.join('');
+    if (cut >= 0) {
+      const openL = !!ui.tlater?.[s.cur];
+      const rest = slots.slice(cut);
+      const nFilled = rest.filter((x) => x.c || x.t).length;
+      const lastH = rest[rest.length - 1];
+      const endAt = lastH.half ? fmtHour((lastH.h + 1) % 24) : fmtHalfHour(lastH.h, 1);
+      const span = `من ${fmtHalfHour(rest[0].h, rest[0].half)} لـ ${endAt}`;
+      const btn = `<button class="eod-more hr-later" type="button" data-act="tlater" aria-expanded="${openL}">
+          <span>${openL ? 'اقفل الساعات الجاية' : 'الساعات الجاية'}<small>${span}${nFilled ? `، فيها ${fmtNum(nFilled)} متسجلة` : ''}</small></span>${ic(P.chev)}
+        </button>`;
+      rowsHtml = openL ? `${rowsHtml}${btn}` : `${rows.slice(0, cut).join('')}${btn}`;
+    }
 
     return `<section class="${cls}" aria-label="${label}">
         ${head}
         ${oldTxt ? `<div class="tper-oldw"><button class="tper-old" type="button" data-act="sheet" data-sheet="${k}"><span>ملخص الفترة: ${esc(oldTxt)}</span>${ic(P.chev)}</button></div>` : ''}
-        <div class="hr-list">${rows}</div>
+        <div class="hr-list">${rowsHtml}</div>
       </section>`;
   }).join('');
 

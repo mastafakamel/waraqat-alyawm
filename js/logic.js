@@ -906,6 +906,18 @@ export function timeByCat(day = {}, settings) {
   return { total, by, rows };
 }
 
+/**
+ * «الساعات الجاية» في الفترة اللي إنت فيها: أول نص ساعة بعد الساعة الجاية، علشان الفترة تبان لحد
+ * الساعة الجاية بس والباقي يتقفل تحت سطر واحد. slots = [{ h, half }] بترتيب اليوم، order = ترتيب ساعات اليوم.
+ * بيرجّع -1 لو مفيش ساعة كاملة تستاهل تتقفل.
+ */
+export function laterCut(slots, hour, order) {
+  const lim = order.indexOf(hour);
+  if (lim < 0) return -1;
+  const j = slots.findIndex((x) => order.indexOf(x.h) > lim + 1);
+  return j >= 0 && slots.length - j >= 2 ? j : -1;
+}
+
 // ---------- أجزاء المجال (شغل على حاجة، وبعدها شغل على حاجة تانية) ----------
 // الملاحظة بتتحفظ في أول نص ساعة من اللي اتسجلوا مرة واحدة، والباقي من غير ملاحظة (applySpan).
 // فالملاحظة الجديدة = جزء جديد، والسطر اللي من غير ملاحظة بيكمّل الجزء اللي قبله. مفيش مفتاح جديد في البيانات.
@@ -2147,6 +2159,28 @@ export function moneySummary(days, from, to, budget = 0) {
   };
 }
 
+/** آخر يوم في شهر اليوم ده: "2026-12-05" → "2026-12-31". */
+export function monthEnd(key) {
+  const [y, m] = key.split('-').map(Number);
+  return `${key.slice(0, 8)}${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * «مسموحلك X النهارده»: السقف اللي فاضل قبل النهارده متقسّم على الأيام الباقية (والنهارده منهم)،
+ * وناقص اللي اتصرف النهارده. الحالة: ok لسه فيه، full خلص بالظبط، over عدّيت مسموح النهارده،
+ * cap السقف كله كان خلص قبل النهارده. بيرجّع null لو مفيش سقف أو مفيش آخر للمدة.
+ */
+export function allowanceToday({ budget = 0, spentBefore = 0, spentToday = 0, today, end }) {
+  const cap = +budget || 0;
+  if (!cap || !today || !end || end < today) return null;
+  const dLeft = daysBetween(today, end) + 1;
+  const rem = cap - spentBefore;
+  if (rem <= 0) return { state: 'cap', allow: 0, left: -spentToday, dLeft, rem };
+  const allow = Math.floor(rem / dLeft);
+  const left = allow - spentToday;
+  return { state: left > 0 ? 'ok' : left === 0 ? 'full' : 'over', allow, left, dLeft, rem };
+}
+
 // ---------- النسخة الاحتياطية والمزامنة ----------
 export const BACKUP_APP = 'waraqat-alyawm';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -2831,13 +2865,28 @@ function metricText(m, v) {
   return clip(toEn(v), 80);
 }
 
+/**
+ * رقم نوم مشكوك فيه (البند ١٤ في PLAN.md): مدة أقل من ٣ ساعات أو أكتر من ١٢ غالباً اتكتبت غلط
+ * (ساعة الصحيان مكان النوم، أو ص بدل م). بيرجّع السبب بكلمتين، أو '' لو الرقم منطقي.
+ * التقرير بيكتبه جنب الرقم، والبرومبت بيقول للـ AI مايبنيش عليه نصيحة.
+ */
+export function sleepDoubt(d = {}) {
+  const sm = sleepMinutes(d.sleep, d.wake);
+  if (sm == null) return '';
+  if (sm < 180) return 'أقل من ٣ ساعات، يمكن اتكتب غلط';
+  if (sm > 720) return 'أكتر من ١٢ ساعة، يمكن اتكتب غلط';
+  return '';
+}
+const DOUBT = (why) => ` (مش متأكد: ${why})`;
+
 /** سطر واحد مختصر لليوم: للتقرير الأسبوعي، وللمقارنة بامبارح في التقرير اليومي. */
 export function dayLine(key, d = {}, settings) {
   const cfg = normalizeSettings(settings);
   const hs = activeHabits(cfg);
   const p = [];
   const sm = sleepTotal(d);
-  if (sm != null) p.push(`نوم ${hmEn(sm)}`);
+  const sd = sleepDoubt(d);
+  if (sm != null) p.push(`نوم ${hmEn(sm)}${sd ? DOUBT(sd) : ''}`);
   if (has(d.screen)) p.push(`شاشة ${toEn(d.screen)}`);
   if (has(d.mood)) p.push(`مزاج ${d.mood}/5`);
   const es = PERIODS.map(([k]) => +d[`${k}e`] || 0).filter(Boolean);
@@ -2873,7 +2922,8 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   if (has(d.sleep)) sleep.push(`نام ${toEn(d.sleep)}`);
   if (has(d.wake)) sleep.push(`صحي ${toEn(d.wake)}`);
   const sm = sleepMinutes(d.sleep, d.wake);
-  if (sm != null) sleep.push(`المدة ${hmEn(sm)}`);
+  const sd = sleepDoubt(d);
+  if (sm != null) sleep.push(`المدة ${hmEn(sm)}${sd ? DOUBT(sd) : ''}`);
   const sq = SLEEP_QUAL.find(([k]) => k === d.sleepq)?.[1];
   if (sq) sleep.push(`الجودة ${sq}`);
   if (has(d.nap) && +toEn(d.nap) > 0) {
@@ -2907,7 +2957,9 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
 
   const tb = timeByCat(d, cfg);
   if (tb.total) {
-    L.push(`توزيع الوقت (${tb.total} ساعة): ${tb.rows.map((r) => `${r.name} ${r.hours} ساعة`).join('، ')}`);
+    // ساعات النوم اللي اتملت لوحدها من «نمت/صحيت» مش تسجيل تاني: نفس الرقم، فمايتعدّش دليل لوحده
+    const autoSleep = Object.values(d.hrs || {}).some((x) => x?.c === 'sleep' && x.auto);
+    L.push(`توزيع الوقت (${tb.total} ساعة): ${tb.rows.map((r) => `${r.name} ${r.hours} ساعة`).join('، ')}${autoSleep ? ' (ساعات النوم هنا اتملت لوحدها من وقت النوم، مش تسجيل تاني)' : ''}`);
     const notes = hours
       .flatMap((h) => hourParts(d.hrs?.[String(h)]).map((x, i) => [i ? `${h}:30` : `${h}:00`, x]))
       .filter(([, x]) => has(x.t))
@@ -3139,6 +3191,54 @@ export function reportBlocks(text) {
     } else if (/[:：]$/.test(line) && line.length <= 40) out.push({ h: line.replace(/[:：]$/, '') });
     else out.push({ p: line });
   }
+  return out;
+}
+
+// «خطوة لبكرة» بنفس خانات أولوية بكرة: إيه، وأد إيه، وإمتى، وفين
+const NEXT_KEYS = [
+  ['amt', /^(أد|اد|قد|قدّ) ?إيه\s*[:：]\s*/],
+  ['what', /^(إيه|ايه)\s*[:：]\s*/],
+  ['at', /^(إمتى|امتى|إمتي)\s*[:：]\s*/],
+  ['where', /^فين\s*[:：]\s*/],
+];
+
+/** «٩ بالليل» أو «21:00» أو «٩:٣٠ الصبح» → "HH:MM" لخانة الوقت، أو '' لو مش واضح. */
+export function nextAt(txt) {
+  const s = toEn(txt);
+  const m = /(\d{1,2})(?:[:.](\d{2}))?/.exec(s);
+  if (!m) return '';
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0;
+  // \b مابيشتغلش مع الحروف العربي، فـ«م» لوحدها لازم مسافة أو آخر الكلام حواليها
+  if (h < 12 && /بالليل|مساء|المسا|العصر|المغرب|العشا|بعد الضهر|(^|\s)م(\s|$)/.test(s)) h += 12;
+  if (h > 23 || min > 59) return '';
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/**
+ * «خطوة لبكرة» من التقرير اليومي → { what, amt, at, where }، أو null.
+ * الشكل الجديد ٤ سطور بأسماء («- إيه: …»)، والقديم سطر واحد هو «إيه» بس. كده الزرار بيشتغل
+ * مع التقارير القديمة، ومع دالة report قبل وبعد ما تتحدّث على Supabase.
+ */
+export function reportNext(text) {
+  const blocks = reportBlocks(text);
+  const i = blocks.findIndex((b) => b.h && /خطوة لبكرة/.test(b.h));
+  if (i < 0) return null;
+  const lines = [];
+  for (const b of blocks.slice(i + 1)) {
+    if (b.h) break;
+    if (b.p) lines.push(b.p);
+    if (b.ul) lines.push(...b.ul);
+  }
+  const out = { what: '', amt: '', at: '', where: '' };
+  for (const l of lines) {
+    const k = NEXT_KEYS.find(([, re]) => re.test(l));
+    if (k) out[k[0]] = l.replace(k[1], '').trim();
+    else if (!out.what) out.what = l.trim();
+  }
+  if (!out.what) return null;
+  out.at = out.at ? nextAt(out.at) : '';
+  out.where = out.where.replace(/^في\s+/, ''); // decisionText بيزوّد «في» لوحده
   return out;
 }
 
