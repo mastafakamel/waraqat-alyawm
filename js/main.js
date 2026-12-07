@@ -13,7 +13,7 @@ import {
   addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, mergeCatHrs, applySpan, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
-  sleepHoursSplit, sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
+  sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
@@ -356,83 +356,6 @@ const updateView = () => {
   if (state.tab === 'tasks' || state.tab === 'dir') render();
   else TABS[state.tab]?.update($('#view'));
 };
-
-// ---------- ملء ساعات النوم التلقائي + إصلاح ساعات نص الليل ----------
-function mergeAutoSleep(hrsObj, targetHours) {
-  const next = { ...(hrsObj || {}) };
-  // شيل أي خانات نوم قديمة كانت auto عشان لو عدّل الوقت تتحدث نضيف
-  const wasAuto = new Set();
-  for (const [h, slot] of Object.entries(next)) {
-    if (slot?.c === 'sleep' && slot?.auto) {
-      if (slot.t) { next[h] = { c: '', t: slot.t }; wasAuto.add(h); } else delete next[h];
-    }
-  }
-  for (const h of targetHours) {
-    const k = String(h);
-    const cur = next[k];
-    // مابنلمسش: الساعة المقسومة (إنت اللي قسمتها)، ولا الساعة اللي كاتب فيها ملاحظة وهي مش نوم (يعني كنت صاحي فيها)
-    if (!cur || (!cur.c && !hourHalves(cur) && (!cur.t || wasAuto.has(k)))) {
-      next[k] = cur?.t ? { c: 'sleep', t: cur.t, auto: 1 } : { c: 'sleep', auto: 1 };
-    }
-  }
-  return Object.keys(next).length ? next : '';
-}
-
-async function autoFillSleepIfOn() {
-  if (!state.settings.autoFillSleep) return;
-  if (!state.day.sleep || !state.day.wake) return;
-  const { today: todayHrs, prev: prevHrs } = sleepHoursSplit(state.day.sleep, state.day.wake, state.settings.dayStart);
-  if (!todayHrs.length && !prevHrs.length) return;
-  const nextCur = mergeAutoSleep(state.day.hrs, todayHrs);
-  setK('hrs', nextCur);
-  if (prevHrs.length) {
-    const prevKey = addDays(state.cur, -1);
-    const prevDoc = await getDayData(prevKey);
-    const nextPrev = mergeAutoSleep(prevDoc.hrs, prevHrs);
-    await setKOn(prevKey, 'hrs', nextPrev);
-    refreshDaysCache();
-  }
-}
-
-async function fillSleepHours() {
-  const { today: todayHrs, prev: prevHrs } = sleepHoursSplit(state.day.sleep, state.day.wake, state.settings.dayStart);
-  if (!todayHrs.length && !prevHrs.length) return openNamed('sleep');
-  const curKey = state.cur;
-  const prevKey = addDays(curKey, -1);
-  const beforeCur = structuredClone(state.day.hrs || {});
-  const nextCur = { ...beforeCur };
-  for (const h of todayHrs) {
-    const old = nextCur[String(h)];
-    if (hourHalves(old) || (old?.t && old.c !== 'sleep')) continue; // الساعة المقسومة، أو اللي كاتب فيها ملاحظة وهي مش نوم: إنت كنت صاحي، فمابتتغطاش بالنوم
-    nextCur[String(h)] = old?.t ? { c: 'sleep', t: old.t, auto: 1 } : { c: 'sleep', auto: 1 };
-  }
-  // الساعات دي جاية من «نمت/صحيت»، فمابترجعش تغيّرهم (١١:٤٠ ماتتقلبش ١٢:٠٠)
-  saveHrs(nextCur, false);
-
-  let beforePrev = null;
-  if (prevHrs.length) {
-    const pData = await getDayData(prevKey);
-    beforePrev = structuredClone(pData.hrs || {});
-    const nextPrev = { ...beforePrev };
-    for (const h of prevHrs) {
-      const old = nextPrev[String(h)];
-      if (hourHalves(old) || (old?.t && old.c !== 'sleep')) continue;
-      nextPrev[String(h)] = old?.t ? { c: 'sleep', t: old.t, auto: 1 } : { c: 'sleep', auto: 1 };
-    }
-    await setKOn(prevKey, 'hrs', Object.keys(nextPrev).length ? nextPrev : '');
-    refreshDaysCache();
-  }
-
-  const msg = prevHrs.length && todayHrs.length
-    ? `اتملى ${fmtHours(todayHrs.length)} الصبح و${fmtHours(prevHrs.length)} ليلة امبارح`
-    : prevHrs.length ? `اتملى ${fmtHours(prevHrs.length)} في ليلة امبارح` : `اتملى ${fmtHours(todayHrs.length)} نوم`;
-  return toast(msg, 'رجّع', async () => {
-    if (state.cur === curKey) saveHrs(beforeCur, false);
-    else await setKOn(curKey, 'hrs', Object.keys(beforeCur).length ? beforeCur : '');
-    if (beforePrev !== null) await setKOn(prevKey, 'hrs', Object.keys(beforePrev).length ? beforePrev : '');
-    refreshDaysCache();
-  });
-}
 
 function withHistory() {
   ui.hist = [...win.days].map(([key, data]) => ({ key, data }));
@@ -1364,6 +1287,7 @@ function paintNow(hStr, c, halfStr) {
  * (الأحدث الأول)، وفي الشغل كمان تصنيفات شاشة «الشغل» والمشاريع اللي في الإعدادات.
  */
 function hourNames(c) {
+  if (!c) return []; // من غير مجال مفيش أسماء: catParts كانت هتجمع السطور الفاضية
   const past = [...win.days].filter(([k]) => k !== state.cur).sort((a, b) => b[0].localeCompare(a[0])).map(([, d]) => d);
   const wp = (d) => [1, 2, 3, 4].map((i) => d?.[`w${i}p`]);
   const extra = c === 'work' ? [...wp(state.day), ...past.flatMap(wp), ...(state.settings.projects || [])] : [];
@@ -1373,7 +1297,8 @@ function hourNames(c) {
 function openHourEdit(h, halfStr, note = '') {
   const half = readHalf(halfStr) ?? 0;
   const part = hourPartAt(state.day.hrs?.[String(h)], half);
-  ui.hf = { h, half, c: part.c || (ui.tbrush !== 'clear' ? ui.tbrush : 'work'), t: part.t || note || '', span: 1 };
+  // النص ساعة الفاضية بتفتح من غير مجال مختار (2026-12-08): كان بيختار «شغل» لوحده، فـ«احفظ» على طول كانت بتسجّل شغل
+  ui.hf = { h, half, c: part.c || '', t: part.t || note || '', span: 1 };
   openSheet({ ...hourSheet(h, ui.hf, state, tcatUse()), draft: `hour:${state.cur}:${h}:${half}`, onClose: () => { ui.hf = null; } });
   updateHourSheet(sheetEl(), ui.hf, state, hourNames(ui.hf.c));
   afterOpen();
@@ -1381,7 +1306,8 @@ function openHourEdit(h, halfStr, note = '') {
 function saveHourSheet() {
   if (!ui.hf) return undefined;
   const note = (sheetEl()?.querySelector('[data-role="hnote"]')?.value ?? ui.hf.t ?? '').trim();
-  const list = halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart);
+  // من غير مجال: الملاحظة بس على النص ساعة دي، عشان المدة مابتمسحش اللي بعدها
+  const list = ui.hf.c ? halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart) : [[ui.hf.h, ui.hf.half]];
   saveHrs(applySpan(state.day.hrs || {}, list, ui.hf.c, note, state.settings.dayStart));
   requestClose();
   if (list.length > 1) toast(`اتسجل ${fmtHours(list.length / 2)}`);
@@ -2181,7 +2107,6 @@ document.addEventListener('click', async (e) => {
     const k = b.dataset.set;
     const next = String(state.day[k] ?? '') === b.dataset.v ? '' : b.dataset.v;
     setK(k, next);
-    if (k === 'sleep' || k === 'wake') autoFillSleepIfOn();
     return undefined;
   }
   if (b.dataset.tri) {
@@ -2372,7 +2297,6 @@ document.addEventListener('click', async (e) => {
       ui.tlater = { [state.cur]: !ui.tlater?.[state.cur] };
       return render();
     case 'hnow': return paintNow(b.dataset.h, b.dataset.c, b.dataset.half);
-    case 'fillsleep': return fillSleepHours();
     case 'hset': return paintHour(b.dataset.h, b.dataset.half);
     case 'hedit': return openHourEdit(+b.dataset.h, b.dataset.half);
     case 'hcat':
@@ -3075,7 +2999,6 @@ document.addEventListener('input', (e) => {
     v = d;
   }
   setK(k, v);
-  if (k === 'sleep' || k === 'wake') autoFillSleepIfOn();
   return undefined;
 });
 

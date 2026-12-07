@@ -1,9 +1,10 @@
-// views/time.js — تاب «الوقت»: الساعة دي فوق، وملخص اليوم مقارن بعادتك، والفترات ساعة بساعة
-// (اللي خلص بيتقفل، واللي محتاج منك حاجة بيفضل باين).
+// views/time.js — تاب «الوقت»: الساعة دي فوق، وبعدها الفترات ساعة بساعة
+// (اللي خلص بيتقفل، واللي محتاج منك حاجة بيفضل باين)، والطاقة في الآخر.
+// النوم بيتسجّل هنا زي أي مجال، و«النوم» في «اليوم» بيتحسب من ساعاته (2026-12-08: اتشال «املا النوم»).
 
 import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
-  fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex, sleepHourList,
+  fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
   hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has, laterCut,
 } from '../logic.js';
@@ -17,7 +18,8 @@ function tnWhat(cat, note) {
 }
 
 /**
- * كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة، وطاقتك في الفترة دي. partName: اسم الجزء اللي النص ساعة دي فيه.
+ * كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة. partName: اسم الجزء اللي النص ساعة دي فيه.
+ * الطاقة مش هنا (2026-12-08): مكانها الوحيد «طاقتك على مدار اليوم» في آخر التاب.
  * np: أولوية النهارده لو ميعادها جه ولسه ماتعملتش ({ what })؛ ساعتها الكارت بيقولها، والزرار الأساسي بيبقى «ابدأ».
  * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير.
  */
@@ -30,7 +32,7 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = nul
   // الساعة الكاملة ملاحظتها في النص الأول، بس هي ملاحظة الساعة كلها فبتبان في النصين هنا.
   // ولو النص ساعة دي من غير ملاحظة بس بتكمّل جزء (زي «eCIR» من ساعة فاتت)، بيبان اسمه
   const note = (hourHalves(entry) ? part.t : entry?.t || '').trim() || (cat ? partName : '');
-  const [pk, plabel] = periodsFor(ds)[periodIndex(hour, ds)];
+  const [, plabel] = periodsFor(ds)[periodIndex(hour, ds)];
   // «كمّل»: آخر حاجة اتسجلت قبل النص ده (في النص التاني بيبص على النص الأول قبل اللي قبله)
   let prevCat = null;
   if (!cat) {
@@ -65,18 +67,12 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = nul
       ${np ? `<p class="tn-np"><small>ميعاد أولويتك دلوقتي</small><bdi>${esc(np.what)}</bdi></p>` : `<p class="tn-sub">${sub}</p>`}
       ${what}
       <div class="tn-acts">${acts}</div>
-      <div class="tn-en">
-        <span>طاقتك</span>
-        <div class="pseg amb" data-rate="${pk}e" role="group" aria-label="طاقة ${plabel}">
-          ${[1, 2, 3, 4, 5].map((n) => `<button class="ps" type="button" data-v="${n}" aria-label="${n} من ٥">${fmtNum(n)}</button>`).join('')}
-        </div>
-      </div>
     </section>`;
 }
 
 /**
  * «طاقتك على مدار اليوم»: عمود لكل فترة طوله على قد طاقتك فيها (١–٥)، والفترة اللي إنت فيها متعلّمة.
- * دوس على عمود تقيّمه في مكانه. ودي مع دواير «الساعة دي» المكان الوحيد للطاقة.
+ * دوس على عمود تقيّمه في مكانه. ودي المكان الوحيد للطاقة.
  * التوتر والإرهاق واللي رفع ووطّى في «التوتر والأسباب».
  * nowIdx: رقم الفترة اللي إنت فيها (النهارده بس)، و-١ لأي يوم تاني.
  */
@@ -144,10 +140,6 @@ export function renderTime(s, ui, ctx = {}) {
   const tb = timeByCat(s.day, cfg);
   const brush = (ui.tbrush === 'clear' || catMap.has(ui.tbrush)) ? ui.tbrush : (cats[0]?.id || 'work');
   const activeCat = catMap.get(brush);
-  const sleepHours = sleepHourList(s.day.sleep, s.day.wake);
-  const sleepBtn = sleepHours.length
-    ? `<button class="tfill" type="button" data-act="fillsleep">${ic(P.moon)}املا النوم من ${fmt12(s.day.sleep)} لـ ${fmt12(s.day.wake)}</button>`
-    : `<button class="tfill" type="button" data-act="sheet" data-sheet="sleep">${ic(P.moon)}سجّل وقت النوم</button>`;
 
   const brushBar = `<section class="panel tbrush" aria-label="اختيار مجال الوقت">
       <div class="tb-top">
@@ -159,7 +151,6 @@ export function renderTime(s, ui, ctx = {}) {
           <span class="bic">${ico(c.icon)}</span><span>${esc(c.name)}</span></button>`).join('')}
         <button class="bchip clear" type="button" data-act="tbrush" data-c="clear" aria-pressed="${brush === 'clear'}">${ic(P.eraser)}<span>مسح</span></button>
       </div>
-      ${sleepBtn}
       <div class="tb-prog">
         ${timeStackBar(tb)}
         <span class="tb-cnt">${loggedNum(tb.total)} من ٢٤ ساعة</span>
@@ -183,6 +174,8 @@ export function renderTime(s, ui, ctx = {}) {
     const oldTxt = (s.day[`${k}t`] || '').trim();
     const shortRange = range.replace(/^من /, '');
     const n = list.length;
+    // حالة الفترة («متسجلة كلها»، «٣ فاضية من ٧»…) مابقتش بتتكتب على الشاشة (2026-12-08، طلب مصطفى):
+    // شريط الألوان تحت العنوان بيقولها من غير كلام. فضلت لقارئ الشاشة بس (class="sr").
     // الفاصل "،" مش "·": الصفر العربي "٠" شكله نقطة، فالنقطة جنب رقم بتتقري صفر
     // "لسه" بدل "٠": الصفر العربي شكله نقطة
     const statusTxt = {
@@ -199,7 +192,7 @@ export function renderTime(s, ui, ctx = {}) {
         <span class="tper-r1">
           <b>${label}</b>
           <small>${shortRange}</small>
-          <span class="tper-st${ph === 'now' ? ' now' : ''}">${stTxt}</span>
+          <span class="sr">، ${stTxt}</span>
           <span class="tper-chev">${ic(P.chev)}</span>
         </span>
         ${!open && list.some((h) => hourParts(hrs[String(h)]).some((p) => p.c)) ? periodStrip(list, hrs, catMap) : ''}
@@ -344,7 +337,9 @@ export function updateHourSheet(sh, hf, s, names = []) {
     b.setAttribute('aria-pressed', on);
   }
   const info = sh.querySelector('[data-out="hspaninfo"]');
-  if (info) {
+  if (info && !hf.c) {
+    info.textContent = 'اختار المجال الأول، والمدة بتتسجّل بيه.';
+  } else if (info) {
     // لو المدة عدّت آخر اليوم بتقف عنده، فالكلام بيقول المدة الحقيقية
     const list = halfSpan(hf.h, hf.half, hf.span, s?.settings?.dayStart);
     const [lh, lhalf] = list[list.length - 1] || [hf.h, hf.half];

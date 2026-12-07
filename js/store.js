@@ -99,7 +99,7 @@ export function setMany(patch) {
   emit();
 }
 
-/** يعدّل في يوم معيّن حتى لو مش هو المفتوح (المصروف والسطر وملء النوم لليلة امبارح). */
+/** يعدّل في يوم معيّن حتى لو مش هو المفتوح (المصروف والسطر، والنوم اللي جاي من «الوقت» لليوم اللي جنبه). */
 export async function setKOn(key, k, v) {
   if (key === state.cur) return setK(k, v);
   await flush();

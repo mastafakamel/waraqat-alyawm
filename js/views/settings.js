@@ -472,10 +472,6 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
         <label class="f"><span class="lbl">ميعاد الصحيان</span><input class="fld" type="time" data-setcfg="sleepWake" value="${esc(cfg.sleepWake)}"></label>
       </div>
       <div data-out="cfgwarn-sleep">${conflictHtml(cfg, 'sleep')}</div>
-      <div class="card"><div class="srow">
-        <span class="m"><b>ملء النوم تلقائياً في «الوقت»</b><span>يملى الساعات الفاضية أول ما تسجّل نمت وصحيت</span></span>
-        <button class="sw" type="button" role="switch" data-act="settoggle" data-k="autoFillSleep" aria-checked="${!!cfg.autoFillSleep}" aria-label="ملء النوم تلقائياً"><i></i></button>
-      </div></div>
       <div class="g2">
         <label class="f"><span class="lbl">المطلوب من الشغل<small class="lbl-h">ساعات/يوم</small></span><input class="fld" data-setcfg="workTarget" inputmode="decimal" value="${esc(cfg.workTarget)}"></label>
         <label class="f"><span class="lbl">المطلوب من التركيز العميق<small class="lbl-h">س</small></span><input class="fld" data-setcfg="deepTarget" inputmode="decimal" value="${esc(cfg.deepTarget)}"></label>

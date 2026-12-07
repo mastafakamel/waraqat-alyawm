@@ -782,9 +782,6 @@ h3.blk-h { display: block; }
 .tn-b.pri { min-height: 48px; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; }
 .tn-b .ic { width: 16px; height: 16px; }
 .tn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px var(--on-pri); }
-.tn-en { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-.tn-en > span { flex: 1; font-size: 14px; color: var(--muted); }
-.tn-en .pseg { grid-template-columns: repeat(5, 40px); gap: 8px; }
 
 /* اختيار المجال: اختيارات نص، والمختار بس ليه خلفية */
 .tbrush { padding: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
@@ -819,8 +816,6 @@ h3.blk-h { display: block; }
 .tper-r1 { display: flex; align-items: center; gap: 8px; }
 .tper-r1 b { flex: none; font-size: 16px; font-weight: 600; }
 .tper-r1 small { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tper-st { flex: none; font-size: 12px; color: var(--muted); }
-.tper-st.now { color: var(--attn); }
 .tper-chev { flex: none; color: var(--muted); display: grid; place-items: center; transition: transform .18s ease; }
 .tper-chev .ic { width: 16px; height: 16px; }
 .tper-h[aria-expanded="true"] .tper-chev { transform: rotate(-90deg); }

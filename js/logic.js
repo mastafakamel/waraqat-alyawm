@@ -121,7 +121,6 @@ export const DEFAULT_SETTINGS = {
   sleepMax: 9,
   sleepBed: '23:00', // كان ٢٣:٣٠، ومع ٦:٣٠ يبقى ٧ ساعات بس والمطلوب ٧:٣٠ (settingsConflicts)
   sleepWake: '06:30',
-  autoFillSleep: true,
   workTarget: 7,
   deepTarget: 3,
   screenLimit: 3,
@@ -184,7 +183,6 @@ export function normalizeSettings(raw) {
     sleepMax: +s.sleepMax > sleepTarget ? +s.sleepMax : Math.max(DEFAULT_SETTINGS.sleepMax, sleepTarget + 1),
     sleepBed: typeof s.sleepBed === 'string' && HHMM_RE.test(s.sleepBed) ? s.sleepBed : DEFAULT_SETTINGS.sleepBed,
     sleepWake: typeof s.sleepWake === 'string' && HHMM_RE.test(s.sleepWake) ? s.sleepWake : DEFAULT_SETTINGS.sleepWake,
-    autoFillSleep: s.autoFillSleep !== undefined ? !!s.autoFillSleep : DEFAULT_SETTINGS.autoFillSleep,
     workTarget: +s.workTarget > 0 ? +s.workTarget : DEFAULT_SETTINGS.workTarget,
     deepTarget: +s.deepTarget > 0 ? +s.deepTarget : DEFAULT_SETTINGS.deepTarget,
     screenLimit: +s.screenLimit > 0 ? +s.screenLimit : DEFAULT_SETTINGS.screenLimit,
@@ -1514,32 +1512,6 @@ export function periodFold(phase, filled, total) {
   if (filled >= total) return { open: false, kind: 'full' };
   if (filled === 0) return { open: false, kind: 'empty' };
   return { open: true, kind: 'gaps' };
-}
-
-/** الساعات الخام اللي اتنام فيها من sleep و wake. */
-export function sleepHourList(sleep, wake) {
-  const s = mins(sleep);
-  const dur = sleepMinutes(sleep, wake);
-  if (s == null || dur == null || dur === 0) return [];
-  const start = Math.floor((s + 29) / 60) % 24;
-  const count = Math.max(1, Math.min(16, Math.round(dur / 60)));
-  return Array.from({ length: count }, (_, i) => (start + i) % 24);
-}
-
-/**
- * تقسيم ساعات النوم صح حسب بداية اليوم المنطقي (dayStart):
- * - prev: الساعات اللي قبل dayStart (ليلة امبارح — تتسجل في آخر يوم امبارح، مش آخر النهارده!).
- * - today: الساعات اللي من أول dayStart وطالع (صباح النهارده، أو لو النوم كله جوّه نفس اليوم المنطقي).
- */
-export function sleepHoursSplit(sleep, wake, dayStart = DAY_START) {
-  const ds = [3, 4, 5].includes(+dayStart) ? +dayStart : DAY_START;
-  const raw = sleepHourList(sleep, wake);
-  if (!raw.length) return { today: [], prev: [] };
-  const cut = raw.findIndex((h, i) => i > 0 && h === ds);
-  if (cut > 0) return { prev: raw.slice(0, cut), today: raw.slice(cut) };
-  const w = mins(wake);
-  if (w === ds * 60 && raw[0] !== ds) return { prev: raw, today: [] };
-  return { prev: [], today: raw };
 }
 
 /** أنصاص ساعات النوم في صفحة وقت واحدة كنص واحد ("4:0,4:1"): لو ماتغيّرش يبقى التعديل ماغيّرش النوم. */

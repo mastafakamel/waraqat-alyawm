@@ -12,7 +12,7 @@ import {
   weekKeys, satWeekKeys, weekNumber, HABITS, HABIT_GROUPS, habitGroupStats,
   dayStatus, dayProgress, starSplit, dayNums, avgOf, baselineFor, compareTo, fmtDiff,
   suggestTimes, lastWith, readDuration, recentValues,
-  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepHourList, sleepHoursSplit, sleepFromTime, sleepSlotsKey, sleepTotal,
+  fmtHour, hourSpan, hoursWord, fmtHours, timeByCat, sleepFromTime, sleepSlotsKey, sleepTotal,
   firstCatHour, lastCatBefore, timeBaseline, periodFold, timeCatUsage, sortTimeCats, durAr, dayBaselines, dayVerdict,
   hourHalves, hourParts, hourDone, packHour, setHalf, hourPartAt, fmtHalfHour, loggedNum, hourSlots, halfSpan,
   CORE_KEYS, coreMissing,
@@ -554,10 +554,6 @@ test('سجل الوقت: تجميع المجالات، وامتداد الساع
   assert.deepEqual(hourSpan(9, 3), [9, 10, 11]);
   assert.deepEqual(hourSpan(23, 3), [23, 0, 1]);
   assert.deepEqual(hourSpan(2, 4), [2, 3]); // مايلفش على ٤ الفجر بتاع بكرة
-  // ملء النوم من وقت النوم والصحيان
-  assert.deepEqual(sleepHourList('23:30', '06:30'), [23, 0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(sleepHourList('00:15', '06:40'), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(sleepHourList('', '06:40'), []);
   // تجميع ساعات كل مجال
   const d = {
     hrs: {
@@ -686,12 +682,6 @@ test('ترتيب المتغيرات (الأجزاء ١–٦): الإعدادات
   assert.equal(periodsFor(5)[0][2], 'من ٥ الفجر لـ ١٢ الضهر');
   assert.deepEqual(periodHoursFor(5)[0], [5, 6, 7, 8, 9, 10, 11]);
   assert.deepEqual(periodHoursFor(5)[3], [21, 22, 23, 0, 1, 2, 3, 4]);
-  // إصلاح لخبطة ساعات النوم بعد نص الليل: الساعات قبل ٤ الفجر تروح لليلة امبارح (prev) والصباح للنهارده (today)
-  assert.deepEqual(sleepHoursSplit('23:30', '06:30', 4), { prev: [23, 0, 1, 2, 3], today: [4, 5] });
-  assert.deepEqual(sleepHoursSplit('00:30', '07:30', 4), { prev: [0, 1, 2, 3], today: [4, 5, 6] });
-  assert.deepEqual(sleepHoursSplit('05:00', '12:00', 4), { prev: [], today: [5, 6, 7, 8, 9, 10, 11] });
-  assert.deepEqual(sleepHoursSplit('23:00', '04:00', 4), { prev: [23, 0, 1, 2, 3], today: [] });
-  assert.deepEqual(sleepHoursSplit('22:00', '03:30', 4), { prev: [], today: [22, 23, 0, 1, 2, 3] });
 
   // ٢. الصلوات الـ ٥ بالاسم والتزامن مع salah و fajr
   let d = {};
