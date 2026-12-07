@@ -17,7 +17,7 @@ import {
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext,
+  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, routeCapture,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -50,6 +50,7 @@ import {
 
 // حالة الواجهة بس (مش بتتحفظ)
 const ui = {
+  capKind: '', // الالتقاط الحر: النوع اللي اخترته بإيدك (فاضي = التطبيق يخمّن)
   cat: 'أكل', catManual: false, guide: null,
 
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
@@ -206,7 +207,7 @@ function winCtx() {
   };
 }
 const sx = () => ({ configured: configured(), ...syncInfo });
-const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein'];
+const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein', 'capin'];
 
 const theme = new URLSearchParams(location.search).get('theme');
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
@@ -268,6 +269,9 @@ function render() {
     restoreScroll(view, keep);
     const li = view.querySelector('[data-role="linein"]');
     if (li && li !== document.activeElement && ui.drafts.linein) li.value = ui.drafts.linein;
+    const ci = view.querySelector('[data-role="capin"]');
+    if (ci && ci !== document.activeElement && ui.drafts.capin) ci.value = ui.drafts.capin;
+    updateCapPreview();
     shown = 'day';
   }
   syncFields(view, state.day);
@@ -1398,6 +1402,66 @@ function clearHourSheet() {
   return requestClose();
 }
 
+// ---------- الالتقاط الحر: سطر «اليوم» اللي بيقبل أي حاجة ----------
+const CAP_KINDS = [['exp', 'مصروف'], ['task', 'مهمة'], ['idea', 'فكرة']];
+const capRoute = (v) => routeCapture(v, {
+  today: state.today, expCats: state.settings.expCats, ideaCats: state.settings.ideaCats, force: ui.capKind || '',
+});
+
+/** المعاينة تحت السطر: «هيتسجل …» + ٣ أزرار تغيّر النوع لو التخمين غلط. */
+function updateCapPreview() {
+  const box = $('#view [data-out="cappv"]');
+  const inp = $('#view [data-role="capin"]');
+  if (!box || !inp) return;
+  const v = inp.value.trim();
+  if (!v) {
+    ui.capKind = '';
+    setHtml(box, '');
+    return;
+  }
+  const r = capRoute(v);
+  const kind = r?.kind || ui.capKind;
+  let say;
+  if (!r) say = '<span class="cap-err">المصروف محتاج رقم، زي ٧٥ غدا</span>';
+  else if (r.kind === 'exp') say = `هيتسجل في الفلوس: <b>${fmtNum(r.a)} جنيه</b>${r.w ? `، ${esc(r.w)}` : ''}، ${esc(r.c)}`;
+  else if (r.kind === 'task') say = `هتتضاف مهمة ${r.due === state.today ? 'للنهارده' : 'لبكرة'}: «${esc(r.t)}»`;
+  else say = `هتتحفظ في الأفكار: «${esc(r.t)}»`;
+  setHtml(box, `<p class="cap-say">${say}</p>
+    <div class="cats cap-kinds" role="group" aria-label="يروح فين">${CAP_KINDS.map(([k, t]) => `<button class="cat" type="button" data-act="capkind" data-v="${k}" aria-pressed="${kind === k}">${t}</button>`).join('')}</div>`);
+}
+
+function saveCapture(form) {
+  const inp = form.querySelector('[data-role="capin"]');
+  const v = inp.value.trim();
+  if (!v) return inp.focus();
+  refreshToday();
+  if (state.cur !== state.today) return undefined;
+  const r = capRoute(v);
+  if (!r) {
+    toastErr('المصروف محتاج رقم، زي ٧٥ غدا');
+    return inp.focus();
+  }
+  // نفضّي السطر الأول، عشان الرسم اللي بعد الحفظ مايرجّعش الكلام
+  inp.value = '';
+  ui.drafts.capin = '';
+  ui.capKind = '';
+  if (r.kind === 'exp') {
+    const before = state.day.exp || [];
+    const hadNoSpend = state.day.noSpend || '';
+    setMany({ exp: [...before, { a: r.a, w: r.w, c: r.c }], noSpend: '' });
+    return toast(`اتسجل ${fmtNum(r.a)} جنيه في الفلوس، ${r.c}`, 'رجّع', () => setMany({ exp: before.length ? before : '', noSpend: hadNoSpend }));
+  }
+  if (r.kind === 'task') {
+    // حد الـ ٣ مهام: لو النهارده مليان، المهمة بتستنى في «بعدين» بدل ما تزوّد الحمل
+    const full = r.due === state.today && !canAddTodayTask(state.tasks, state.today).ok;
+    const id = addTask(r.t, { due: full ? '' : r.due });
+    const msg = full ? 'النهارده فيه ٣ مهام، فالمهمة اتحطت في «بعدين»' : r.due === state.today ? 'اتضافت مهمة للنهارده' : 'اتضافت مهمة لبكرة';
+    return toast(msg, 'رجّع', () => removeItem('tasks', id));
+  }
+  const id = addIdea(r.t, r.c);
+  return toast('الفكرة اتحفظت في الأفكار', 'رجّع', () => removeItem('ideas', id));
+}
+
 function addLine(form) {
   const inp = form.querySelector('[data-role="linein"]');
   const v = inp.value.trim();
@@ -2233,6 +2297,10 @@ document.addEventListener('click', async (e) => {
     case 'nospend':
       setK('noSpend', state.day.noSpend ? '' : true);
       return undefined;
+    case 'capkind':
+      ui.capKind = b.dataset.v;
+      updateCapPreview();
+      return $('#view [data-role="capin"]')?.focus();
     case 'editexp': return openExpEdit(+b.dataset.i);
     case 'eecat':
       if (ui.ee) {
@@ -2849,6 +2917,7 @@ const FORMS = {
   addmoney: addMoney,
   addinc: addIncome,
   addline: addLine,
+  capture: saveCapture,
   slogin: (f) => login(f, false),
   hsave: saveHourSheet,
   saveexp: saveExpEdit,
@@ -2980,6 +3049,7 @@ document.addEventListener('input', (e) => {
   if (DRAFTS.includes(role)) {
     ui.drafts[role] = el.value;
     if (role === 'iq') updateView();
+    if (role === 'capin') updateCapPreview();
     if (role === 'ideain') el.closest('form')?.classList.toggle('has-text', !!el.value.trim());
     // تخمين ذكي لتصنيف المصروف في تبويبة الفلوس
     if ((role === 'mdesc' || role === 'mamt') && !ui.catManual) {

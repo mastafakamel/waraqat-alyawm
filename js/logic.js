@@ -640,6 +640,45 @@ export function guessExpCat(text, cats = EXP_CATS) {
   return null;
 }
 
+// ---------- الالتقاط الحر: سطر واحد بيقبل أي حاجة، والتطبيق يحطها في بيتها ----------
+const CAP_EXP_LEAD = /^(صرفت|دفعت|اشتريت)\s+/;
+const CAP_TASK_WORDS = ['لازم', 'اعمل', 'هعمل', 'افتكر', 'فكرني', 'عايز', 'محتاج', 'كلم', 'اكلم', 'هكلم', 'ابعت', 'هبعت', 'اشتري', 'هشتري', 'روح', 'اروح', 'هروح', 'خلص', 'اخلص', 'ذاكر', 'اذاكر', 'راجع'];
+const CAP_TOMORROW = /(^|\s)(بكره|بكرة)(?=\s|$)/;
+
+/**
+ * بيقرر السطر ده يروح فين، من غير ما يسجّل حاجة:
+ * - بيبدأ برقم (أو «صرفت/دفعت/اشتريت» + رقم) ← مصروف: { kind: 'exp', a, w, c }
+ * - «مهمة:» أو بيبدأ بكلمة فعل («لازم»، «اعمل»، «افتكر»…) ← مهمة: { kind: 'task', t, due } (ولو فيه «بكرة» تبقى لبكرة)
+ * - «فكرة:» أو أي حاجة تانية ← فكرة: { kind: 'idea', t, c }
+ * force: 'exp' أو 'task' أو 'idea' لو المستخدم اختار النوع بإيده. مصروف من غير رقم ← null.
+ */
+export function routeCapture(text, { today = '', expCats = EXP_CATS, ideaCats = IDEA_CATS, force = '' } = {}) {
+  const raw = String(text ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return null;
+  const en = toEn(raw);
+  const expText = en.replace(CAP_EXP_LEAD, '');
+  const looksExp = /^\d/.test(expText);
+  const n = normAr(raw);
+  const labeled = /^(مهمه|فكره)\s*[:：]\s*/.exec(n);
+  const lead = n.split(' ')[0];
+  const kind = force || (looksExp ? 'exp' : labeled ? (labeled[1] === 'مهمه' ? 'task' : 'idea')
+    : CAP_TASK_WORDS.includes(lead) ? 'task' : 'idea');
+  if (kind === 'exp') {
+    const r = parseExpense(looksExp ? expText : en);
+    if (!r) return null;
+    const c = guessExpCat(r.w, expCats) || (expCats.includes('شخصي') ? 'شخصي' : expCats[0] || '');
+    return { kind, a: r.a, w: r.w, c };
+  }
+  // «مهمة:» و«فكرة:» بيتشالوا من النص نفسه
+  const body = raw.replace(/^(مهمة|مهمه|فكرة|فكره)\s*[:：]\s*/, '').trim() || raw;
+  if (kind === 'task') {
+    const tmr = CAP_TOMORROW.test(body);
+    const t = tmr ? body.replace(CAP_TOMORROW, ' ').replace(/\s+/g, ' ').trim() || body : body;
+    return { kind, t, due: tmr && today ? addDays(today, 1) : today };
+  }
+  return { kind: 'idea', t: body, c: ideaCats.includes('تاني') ? 'تاني' : ideaCats[ideaCats.length - 1] || '' };
+}
+
 // ---------- بنود اليوم (الـ ٨). والأساسي منهم ٥ بس: CORE_KEYS ----------
 export const STAR_ITEMS = [
   { k: 'sleep', t: 'النوم', q: 'نمت إمتى وصحيت إمتى؟', done: (d) => has(d.sleep) || has(d.wake) },

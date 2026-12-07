@@ -271,6 +271,18 @@ function nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb }) {
     </section>`;
 }
 
+/**
+ * الالتقاط الحر: سطر واحد فوق «اليوم» بيقبل أي حاجة («٧٥ غدا»، «لازم أكلم أحمد»، «فكرة: …»)،
+ * والتطبيق بيحطها في بيتها (فلوس، أو مهمة، أو فكرة). المعاينة والأزرار بتترسم من main.js وإنت بتكتب.
+ */
+function captureLine() {
+  return `<form class="addrow cap" data-act="capture" aria-label="التقاط سريع">
+      <input class="fld" data-role="capin" type="text" enterkeyhint="done" autocomplete="off" placeholder="اكتب أي حاجة: ٧٥ غدا، لازم أكلم أحمد…" aria-label="اكتب أي حاجة والتطبيق يحطها مكانها" aria-describedby="cappv">
+      <button class="addbtn" type="submit" aria-label="سجّل">${ic(P.plus)}</button>
+    </form>
+    <div class="cap-pv" id="cappv" data-out="cappv" aria-live="polite"></div>`;
+}
+
 /** مراجعة نهاية الفترة في «اليوم»: سطر واحد وزرار، بدل الكارت الكبير اللي في «الخطة». */
 function reviewMini(rev) {
   if (!rev?.due) return '';
@@ -565,7 +577,8 @@ export function renderToday(s, ctx = {}) {
   const log = `${prayersSection(s, ctx.prayPick)}${habitsSection(s, ctx.gsum?.linkedHabits)}`;
   // القفلة اللي اتقفلت بتنزل تحت، حتى بالليل: خلاص مش محتاجة منك حاجة
   const closeOnTop = evening && !has(s.day.closed);
-  return `${nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb })}
+  return `${isToday ? captureLine() : ''}
+    ${nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb })}
     ${isToday ? reviewMini(ctx.review) : ''}
     ${todaySection(s, minItems, v, ready, { moodLow })}
     <hr class="v-hr">

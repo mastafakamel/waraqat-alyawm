@@ -128,9 +128,12 @@ export function patchSettings(patch) {
   mark('list/settings', state.settings);
   emit();
 }
+/** بيضيف فكرة ويرجّع الـ id بتاعها (عشان «رجّع» يقدر يمسحها). */
 export function addIdea(t, c = 'تاني') {
-  state.ideas.push({ id: uid(), t, c, pin: false, at: Date.now() });
+  const id = uid();
+  state.ideas.push({ id, t, c, pin: false, at: Date.now() });
   saveList('ideas');
+  return id;
 }
 /** بيضيف مهمة ويرجّع الـ id بتاعها (عشان «رجّع» يقدر يمسحها). */
 export function addTask(t, { pri = false, due = state.today, goalId = '', cat = '' } = {}) {

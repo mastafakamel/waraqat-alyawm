@@ -1742,3 +1742,11 @@ body { overflow-wrap: break-word; }
 .bd { top: -2px; inset-inline-end: -4px; width: 8px; min-width: 0; height: 8px; padding: 0; border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--bg); font-size: 0; }
 /* «مزاج اليوم» والدواير الخمسة: لو مفيش مكان (٣٢٠) الدواير بتنزل سطر تحت العنوان على نفس الحافة، من غير ما تصغر عن ٤٠ */
 .eod-steps .eod-mood { flex-wrap: wrap; row-gap: 8px; padding-block: 8px; }
+
+/* الالتقاط الحر: سطر فوق «اليوم»، والمعاينة تحته بتظهر بس وإنت بتكتب */
+.cap-pv { display: flex; flex-direction: column; gap: 4px; margin-top: -4px; }
+.cap-pv:empty { display: none; }
+.cap-say { margin: 0 2px; font-size: 14px; color: var(--muted); }
+.cap-say b { color: var(--money); }
+.cap-err { color: var(--attn); font-weight: 600; }
+.cap-kinds .cat { min-height: 36px; padding: 0 12px; }
