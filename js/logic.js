@@ -344,6 +344,20 @@ export function fmtNum(n) {
   return r.toLocaleString('ar-EG', { maximumFractionDigits: 1 });
 }
 
+/**
+ * رقم مختصر للأعمدة الضيقة (ملخص الفلوس): لحد ٩٩٬٩٩٩ زي ما هو، وبعدها «١٥٠ ألف» و«١٫٤ مليون».
+ * الرقم عمره ما يتقص بـ «…»: «…٦١٬٣٨٢» كانت بتتقري ٦١ ألف وهي ١٫٣٦ مليون (2026-12-07).
+ */
+export function fmtShort(n) {
+  const v = +n || 0;
+  const a = Math.abs(v);
+  const sign = v < 0 ? '−' : '';
+  if (a < 100000) return sign + fmtNum(a);
+  if (a < 1e6) return `${sign}${fmtNum(Math.round(a / 1000))} ألف`;
+  if (a < 1e9) return `${sign}${fmtNum(a / 1e6)} مليون`;
+  return `${sign}${fmtNum(a / 1e9)} مليار`;
+}
+
 /** خانة رقم: يقبل عربي وإنجليزي ويرجّع رقم، أو '' لو مش رقم. */
 export function readNumber(s) {
   const t = toEn(s).trim();

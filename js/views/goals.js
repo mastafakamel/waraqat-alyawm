@@ -111,7 +111,7 @@ function trackedProjLine(p, ev) {
 
 /**
  * صف مشروع شغّال تاني (تحت «شغّال كمان»): اسمه ومجاله. ومشروع الخطوات بيقول كام خلص،
- * والخطوة الجاية، وجنبها «خلّصتها» عشان تعلّمها من غير ما تفتح التفاصيل (زي الكارت الكبير).
+ * والخطوة الجاية، وجنبها «خلصت» عشان تعلّمها من غير ما تفتح التفاصيل (زي الكارت الكبير).
  */
 function extraProjRow(ep, ea, eev, overLimit) {
   const steps = (!ep.m || ep.m === 'steps') && Array.isArray(ep.steps) ? ep.steps : [];
@@ -122,7 +122,7 @@ function extraProjRow(ep, ea, eev, overLimit) {
     : `${esc(ea.name)}${trackedProjLine(ep, eev) ? `، ${trackedProjLine(ep, eev)}` : ''}`;
   return `<div class="srow">
       <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${meta}</span>${next ? `<span class="srow-next">الجاية: <bdi>${esc(next.t)}</bdi></span>` : ''}</span></button>
-      ${next ? `<button class="g-act sm" type="button" data-act="gstog" data-gid="${esc(ep.id)}" data-sid="${esc(next.id)}" aria-label="خلّصت ${esc(next.t)}">${ic(P.check)}خلّصتها</button>` : ''}
+      ${next ? `<button class="g-act sm" type="button" data-act="gstog" data-gid="${esc(ep.id)}" data-sid="${esc(next.id)}" aria-label="خلّصت ${esc(next.t)}">${ic(P.check)}خلصت</button>` : ''}
       ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
     </div>`;
 }
@@ -231,13 +231,13 @@ function nextStepHtml(p, openTasks) {
   let body;
   if (next || nextTask) {
     const btn = next
-      ? `<button type="button" class="g-act attn now-next-btn" data-act="gstog" data-gid="${id}" data-sid="${esc(next.id)}">${ic(P.check)}خلّصتها</button>`
-      : `<button type="button" class="g-act attn now-next-btn" data-act="tdone" data-id="${esc(nextTask.id)}">${ic(P.check)}خلّصتها</button>`;
+      ? `<button type="button" class="g-act attn now-next-btn" data-act="gstog" data-gid="${id}" data-sid="${esc(next.id)}">${ic(P.check)}خلصت</button>`
+      : `<button type="button" class="g-act attn now-next-btn" data-act="tdone" data-id="${esc(nextTask.id)}">${ic(P.check)}خلصت</button>`;
     body = `<div class="now-next-row">
-        <span class="now-next-t"><bdi>${esc((next || nextTask).t)}</bdi></span>
+        <span class="now-next-t">${esc((next || nextTask).t)}</span>
         ${btn}
       </div>
-      ${after.length ? `<span class="now-next-after">بعدها: ${after.slice(0, 2).map((t) => `<bdi>${esc(t)}</bdi>`).join('، ')}${after.length > 2 ? ` و${fmtNum(after.length - 2)} كمان` : ''}</span>` : ''}`;
+      ${after.length ? `<div class="now-next-after"><span class="lbl-s">بعدها</span>${after.slice(0, 2).map((t) => `<span class="nn-a">${esc(t)}</span>`).join('')}${after.length > 2 ? `<span class="nn-more">و${fmtNum(after.length - 2)} كمان</span>` : ''}</div>` : ''}`;
   } else if (steps.length) {
     body = `<div class="now-next-row">
         <span class="now-next-t">كل الخطوات خلصت</span>
@@ -524,7 +524,7 @@ function renderFrozenView(s, ui, sys, rev) {
   }
 
   if (fGoals.length) {
-    sections += `<div class="sec"><b>أهداف مجمّدة (ليه؟)</b><span>${fmtNum(fGoals.length)}</span></div>
+    sections += `<div class="sec"><b>أهداف مجمّدة</b><span>${fmtNum(fGoals.length)}</span></div>
       <div class="pillars">${fGoals.map(({ goal: g, area }) => `<article class="gcard bkcard">
         <div class="gcard-h">
           <span class="g-med sm">${ico(area.icon)}</span>
@@ -542,12 +542,12 @@ function renderFrozenView(s, ui, sys, rev) {
   }
 
   if (fTasks.length) {
-    sections += `<div class="sec"><b>مهام مجمّدة / لبعدين</b><span>${fmtNum(fTasks.length)}</span></div>
+    sections += `<div class="sec"><b>مهام مجمّدة</b><span>${fmtNum(fTasks.length)}</span></div>
       <div class="list">${fTasks.map((t) => taskRowHtml(t, s.today, projMap, true)).join('')}</div>`;
   }
 
   if (fHabits.length) {
-    sections += `<div class="sec"><b>عادات مجمّدة (محفوظ تاريخها)</b><span>${fmtNum(fHabits.length)}</span></div>
+    sections += `<div class="sec"><b>عادات مجمّدة</b><span>${fmtNum(fHabits.length)}، تاريخها محفوظ</span></div>
       <div class="list">${fHabits.map(({ habit: h, area }) => `<div class="srow">
         <span class="g-med sm" style="margin-inline-end:8px">${ico(area.icon)}</span>
         <span class="m"><b>${esc(h.n)}</b><span>${esc(area.name)}، مجمّدة</span></span>
@@ -632,7 +632,7 @@ function renderAreaTree(entry, sys) {
     </section>`;
 
   // ١. العادات (تخدم المجال مباشرة من غير هدف تحتها)
-  const habBlock = `<div class="sec"><b>عادات المجال (مباشرة)</b><span>${fmtNum(activeHabits.length)} شغّالة</span></div>
+  const habBlock = `<div class="sec"><b>عادات المجال</b><span>${fmtNum(activeHabits.length)} شغّالة</span></div>
     <section class="panel hab-overview">
       ${activeHabits.length ? `<div class="hab-ov-chips">${activeHabits.map((h) => habitChipHtml(h)).join('')}</div>`
         : '<p class="hint" style="margin:0">مفيش عادات شغّالة في المجال ده لسه.</p>'}
@@ -658,7 +658,7 @@ function renderAreaTree(entry, sys) {
       </div>`;
   };
 
-  let goalsBlock = `<div class="sec"><b>الأهداف (ليه؟) ومشاريعها</b><span>${fmtNum(goals.length)}</span></div>`;
+  let goalsBlock = `<div class="sec"><b>الأهداف ومشاريعها</b><span>${fmtNum(goals.length)}</span></div>`;
   if (goals.length) {
     goalsBlock += `<div class="pillars">${goals.map(({ goal: g, projects }) => {
       const isFrz = itemStatus(g) === 'frozen';
@@ -957,7 +957,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
         </div>`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
       gHtml = `<div class="guard-box">
-          <b>قاعدة ٣ مهام للنهاردة (${fmtNum(sys.todayOpen.count)}/${fmtNum(TODAY_TASK_LIMIT)}):</b>
+          <b>قاعدة ٣ مهام للنهاردة (${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}):</b>
           <p>عشان النهاردة يفضل مركز، اختار «مجمّد» فوق أو اختار مهمة نجمّدها ونحط دي مكانها:</p>
           <div class="picks">
             ${sys.todayOpen.list.map((t) => `<button type="button" class="pk" data-act="fltswap" data-id="${esc(t.id)}" data-keep aria-pressed="${String(f.swapTaskId) === String(t.id)}">بدّل مكان: ${esc(t.t)}</button>`).join('')}
@@ -1054,7 +1054,7 @@ export function updateGoalDetail(sh, g, sys, s) {
   const isFrz = itemStatus(g) === 'frozen';
 
   const stepsBox = `<div class="blk">
-      <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(steps.filter((x) => x.done).length)}/${fmtNum(steps.length)}</span></div>
+      <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(steps.filter((x) => x.done).length)} من ${fmtNum(steps.length)}</span></div>
       ${steps.length ? `<div class="list">${steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
         <button class="tk-c" type="button" data-act="gstog" data-gid="${id}" data-sid="${esc(st.id)}" aria-pressed="${!!st.done}" aria-label="${esc(st.t)}"><i>${st.done ? ic(P.check) : ''}</i></button>
         <div class="tk-m"><span class="tk-t"><bdi>${esc(st.t)}</bdi></span></div>

@@ -94,11 +94,16 @@ const SYNC = {
   ok: ['اتزامن', 'check', 'ok'], busy: ['بيزامن…', '', 'wait'], offline: ['مستني النت', 'cloudOff', 'wait'],
   error: ['المزامنة واقفة', 'alert', 'warn'], capped: ['المزامنة واقفة', 'alert', 'warn'],
 };
+// الحالة بتظهر بس لما يكون فيه حاجة تتقال (2026-12-07): «مش بيتحفظ»، و«مستني النت»، و«المزامنة واقفة».
+// «على الجهاز ✓» الثابتة في كل تاب العين بتتعود عليها فمابقتش بتتشاف، و«بيحفظ…» كانت بترمش مع كل كتابة.
+const QUIET = new Set(['loading', 'saving', 'saved', 'ok', 'busy']);
 export function updateStatus(root, s) {
   const el = root.querySelector('[data-out="saved"]');
   if (!el) return;
+  const key = s.status !== 'saved' ? s.status : SYNC[s.sync] ? s.sync : 'saved';
   const [text, icon, kind] = s.status !== 'saved' ? SAVE[s.status] : SYNC[s.sync] || SAVE.saved;
-  setHtml(el, `${icon ? ic(P[icon]) : ''}${text}`);
+  el.hidden = QUIET.has(key);
+  setHtml(el, el.hidden ? '' : `${icon ? ic(P[icon]) : ''}${text}`);
   el.classList.toggle('busy', kind === 'wait');
   el.classList.toggle('warn', kind === 'warn');
 }
@@ -114,7 +119,7 @@ export function salahRow(day = {}, activePick = null) {
     const on = ps.prayed[k];
     const isPick = activePick === k;
     const lvCls = sc ? ` lv-${sc}` : on ? ' lv-3' : '';
-    const valTxt = sc ? `${fmtNum(sc)}/٥` : on ? '✓' : '—';
+    const valTxt = sc ? `${fmtNum(sc)} من ٥` : on ? '✓' : '—';
     const pct = sc ? (sc / 5) * 100 : on ? 60 : 0;
     return `<button class="ps5${lvCls}${isPick ? ' picking' : ''}" type="button" data-act="praypick" data-p="${k}" aria-expanded="${isPick}" aria-label="${l}: ${sc ? `${sc} من ٥` : on ? 'اتصلّت' : 'مش متسجلة'}">
       <span class="ps5-n">${l}</span>
@@ -233,7 +238,7 @@ function focusBlock(s, ctx, focus) {
   const what = tg.custom || (tg.step || tg.task)?.t || '';
   return `<div class="nb-focus">
       <div class="nb-k"><span>الحد الأدنى في <button class="nb-proj" type="button" data-act="gopen" data-id="${esc(p.id)}">${esc(p.t)}</button></span>${st.missed ? `<span class="v-tag warn">${missedWord(st.missed)}</span>` : ''}</div>
-      <p class="nb-what">${what ? `<bdi>${esc(what)}</bdi>` : 'مفيش خطوة جاية، حدّدها من الخطة'}</p>
+      <p class="nb-what">${what ? esc(what) : 'مفيش خطوة جاية، حدّدها من الخطة'}</p>
       <div class="nb-acts">
         <button class="nb-done" type="button" data-act="mindo" data-gid="${esc(p.id)}" aria-label="خلصت الحد الأدنى في ${esc(p.t)}">${ic(P.check)}خلصت</button>
       </div>
@@ -308,7 +313,7 @@ function minRow({ ch, st, tg }) {
     : `<button class="g-act sm" type="button" data-act="mindo" data-gid="${esc(p.id)}" aria-label="خلصت الحد الأدنى في ${esc(p.t)}">${ic(P.check)}خلصت</button>`;
   const tag = st.done ? '' : st.missed ? `<span class="v-tag warn">${missedWord(st.missed)}</span>` : `<span class="v-tag wait">${weekTag}</span>`;
   return `<div class="v-row v-min">
-      <button class="v-n v-mn" type="button" data-act="gopen" data-id="${esc(p.id)}">${esc(p.t)}</button>
+      <button class="v-n v-mn" type="button" data-act="gopen" data-id="${esc(p.id)}"><span class="cl2">${esc(p.t)}</span></button>
       ${act}
       <span class="v-ref">${st.done ? week : what}</span>
       ${tag}
@@ -386,7 +391,7 @@ function todaySection(s, items, v, ready, { moodLow }) {
 function prayersSection(s, activePick) {
   const ps = prayerSummary(s.day);
   const stat = ps.count
-    ? `${fmtNum(ps.count)}/٥${ps.avg != null ? `، خشوع ${fmtNum(ps.avg)}` : ''}`
+    ? `${fmtNum(ps.count)} من ٥${ps.avg != null ? `، خشوع ${fmtNum(ps.avg)}` : ''}`
     : 'اضغط على أي صلاة لتقييم خشوعك';
   return `<div class="sec" id="prayers-sec"><b>الصلوات والخشوع</b><span class="${ps.count ? '' : 'mut'}">${stat}</span></div>
     <section class="panel pblock" aria-label="الصلوات والخشوع">
@@ -571,6 +576,7 @@ export function renderToday(s, ctx = {}) {
 export function renderTabs(s) {
   const open = todayTasks(s.tasks, s.today, s.settings?.dayStart).filter((t) => !t.done).length;
   // كل تاب ليه مدة زمنية واحدة: الساعة، والنهارده، وآخر كام يوم (اتجاهي)، والمشاريع. و«الأفكار» جوه «الخطة».
+  // على «الخطة» نقطة مش رقم (2026-12-07): الرقم حلقة مفتوحة بتشد العين في كل تاب، والعدد نفسه جوه الخطة.
   const tabs = [
     ['time', 'الوقت', 'clock', 0],
     ['day', 'اليوم', 'sun', 0],
@@ -580,6 +586,6 @@ export function renderTabs(s) {
   ];
   const cur = s.tab === 'ideas' ? 'tasks' : s.tab;
   return tabs.map(([k, l, icon, n]) => `<button class="tab" type="button" data-act="tab" data-tab="${k}"${cur === k ? ' aria-current="page"' : ''}>
-    <span class="tab-ic">${ico(icon)}${n ? `<span class="bd">${fmtNum(n)}</span>` : ''}</span>
-    <span class="tab-l">${l}</span></button>`).join('');
+    <span class="tab-ic">${ico(icon)}${n ? '<span class="bd" aria-hidden="true"></span>' : ''}</span>
+    <span class="tab-l">${l}</span>${n ? `<span class="sr">، فيه ${fmtNum(n)} مهام مفتوحة النهارده</span>` : ''}</button>`).join('');
 }

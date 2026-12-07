@@ -1,7 +1,7 @@
 // views/money.js — تبويبة الفلوس: مصاريف اليوم، «ماصرفتش»، الدخل كبنود، وملخص الفترة (الصافي + المتوسط + الميزانية).
 
 import {
-  INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, addDays,
+  INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, fmtShort, addDays,
   allowanceToday, monthEnd,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
@@ -30,7 +30,7 @@ export function moneyShell(s, ui) {
       </form>
     </div>
     <div data-out="mnospend"></div>
-    <div class="sec"><b data-out="mlisth"></b></div>
+    <div class="sec"><b data-out="mlisth"></b><span data-out="mlistm">دوس على بند تعدّله</span></div>
     <div data-out="mlist"></div>
     <div class="sec" data-out="inchead"><b>دخل اليوم</b><span class="mut" data-out="inctot"></span></div>
     <div data-out="inclist"></div>
@@ -103,7 +103,7 @@ export function updateMoney(root, s, ui, loadDays) {
   }
 
   const lh = root.querySelector('[data-out="mlisth"]');
-  lh.textContent = isToday ? 'مصاريف النهارده (دوس على بند لتعديله)' : 'مصاريف اليوم ده';
+  lh.textContent = isToday ? 'مصاريف النهارده' : 'مصاريف اليوم ده';
   lh.parentElement.hidden = !expCount;
   setHtml(root.querySelector('[data-out="mlist"]'), expCount ? expListHtml(s.day, { total: false }) : '');
 
@@ -197,18 +197,18 @@ export function updateMoney(root, s, ui, loadDays) {
 
     // من غير دخل، "الصافي" بالسالب كان بيبان مصيبة، فبنعرض متوسط اليوم مكانه
     const third = sum.income
-      ? `<div class="${netCls}"><span>الصافي</span><b>${netSign}${fmtNum(Math.abs(sum.net))}<small>ج</small></b></div>`
-      : `<div><span>في اليوم</span><b>${sum.avgPerDay ? `${fmtNum(sum.avgPerDay)}<small>ج</small>` : '—'}</b></div>`;
+      ? `<div class="${netCls}"><span>الصافي</span><b>${netSign}${fmtShort(Math.abs(sum.net))}<small>ج</small></b></div>`
+      : `<div><span>في اليوم</span><b>${sum.avgPerDay ? `${fmtShort(sum.avgPerDay)}<small>ج</small>` : '—'}</b></div>`;
     setHtml(box, `${head}
       <p class="sum-sub">على مدار ${fmtNum(sum.daysElapsed)} يوم</p>
       <div class="sum-tot3">
-        <div class="out"><span>صرفت</span><b>${sum.spent ? `${fmtNum(sum.spent)}<small>ج</small>` : '—'}</b></div>
-        <div class="in"><span>دخل</span><b class="${sum.income ? '' : 'mut'}">${sum.income ? `${fmtNum(sum.income)}<small>ج</small>` : 'لسه'}</b></div>
+        <div class="out"><span>صرفت</span><b>${sum.spent ? `${fmtShort(sum.spent)}<small>ج</small>` : '—'}</b></div>
+        <div class="in"><span>دخل</span><b class="${sum.income ? '' : 'mut'}">${sum.income ? `${fmtShort(sum.income)}<small>ج</small>` : 'لسه'}</b></div>
         ${third}
       </div>
       ${budgetHtml}
       ${sum.cats.length
-        ? `<div class="sum-bars">${sum.cats.map(([c, v]) => `<div class="br"><span>${esc(c)}</span><span class="br-t"><i style="width:${Math.max(3, Math.round((v / max) * 100))}%"></i></span><span class="br-v">${fmtNum(v)}</span></div>`).join('')}</div>`
+        ? `<div class="sum-bars">${sum.cats.map(([c, v]) => `<div class="br"><span>${esc(c)}</span><span class="br-t"><i style="width:${Math.max(3, Math.round((v / max) * 100))}%"></i></span><span class="br-v">${fmtShort(v)}</span></div>`).join('')}</div>`
         : '<p class="empty-s" style="padding:0;text-align:right">لسه مفيش مصاريف.</p>'}`);
   });
 }

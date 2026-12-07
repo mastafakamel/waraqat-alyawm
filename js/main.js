@@ -38,6 +38,7 @@ import {
   habitFormSheet, timeCatFormSheet, pastPeriodsSheet,
 } from './views/settings.js';
 import { requestReport, aiError, AI_FIELD } from './ai.js';
+import { initBidi } from './bidi.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
 import { patchReview, cycleRule, patchRuleTick } from './week.js';
@@ -3089,6 +3090,8 @@ if ('serviceWorker' in navigator && !devHost) {
 }
 
 // ---------- التشغيل ----------
+// اتجاه الكلام (عربي وإنجليزي ومخلوط) بيتظبط في مكان واحد لأي حاجة بتظهر في الصفحة: js/bidi.js
+initBidi(document.body);
 // زرار "+ سجّل" العايم في «اليوم»: بيسأل على الأساسيين الناقصين سؤال بسؤال، والرقم عليه = كام فاضل
 document.body.insertAdjacentHTML('beforeend', `<button class="qfab" id="qfab" type="button" data-act="coreguide" hidden>${ic(P.plus)}<span>سجّل</span><b class="qfab-n" data-n></b></button>`);
 (async () => {

@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '18bc08587c';
+const VERSION = 'a7510f799b';
 const FILES = [
   './',
   'index.html',
@@ -19,6 +19,7 @@ const FILES = [
   'fonts/rubik-latin.woff2',
   'js/ai.js',
   'js/backup.js',
+  'js/bidi.js',
   'js/config.js',
   'js/db.js',
   'js/direction.js',

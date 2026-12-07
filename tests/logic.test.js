@@ -1513,3 +1513,13 @@ test('تقرير اليوم للـ AI فيه القرار بأجزائه، و«�
   assert.match(txt, /الحد الأدنى للمشاريع: حفظ جزء اتعمل، eCIR ماتعملش \(وماتعملش 1 يوم قبله\)/);
   assert.doesNotMatch(txt, /مشروع مجمّد/);
 });
+
+test('fmtShort: المبالغ الكبيرة بتتكتب قصيرة ومن غير ما تتقص', async () => {
+  const { fmtShort, fmtNum } = await import('../js/logic.js');
+  assert.equal(fmtShort(99999), fmtNum(99999));
+  assert.equal(fmtShort(250000), fmtNum(250) + ' ألف');
+  assert.equal(fmtShort(1361382), fmtNum(1.4) + ' مليون');
+  assert.equal(fmtShort(2.5e9), fmtNum(2.5) + ' مليار');
+  assert.equal(fmtShort(-1250000), '−' + fmtNum(1.3) + ' مليون');
+  assert.equal(fmtShort(0), fmtNum(0));
+});
