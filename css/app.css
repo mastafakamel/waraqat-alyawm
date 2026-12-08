@@ -1104,17 +1104,11 @@ h3.blk-h { display: block; }
 /* خريطة جوانب الحياة */
 .area-sub { font-size: 12px; color: var(--muted); }
 .area-empty-line { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
-.acard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.acard-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
 .apill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--r-sm); background: var(--surf2); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .apill .ico { width: 16px; height: 16px; }
 .apill.on { color: var(--ink); }
 .apill.done { background: var(--done-w); color: var(--done); }
 .apill.attn { background: var(--attn-w); color: var(--ink); }
-.acard-open { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.acard-open .ic { width: 16px; height: 16px; }
-.acard-open.done { color: var(--done); }
-.acard-open.attn { color: var(--attn); }
 
 /* شاشة تفاصيل جانب الحياة */
 .adet-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1158,8 +1152,6 @@ h3.blk-h { display: block; }
 .now-next-t.mut { font-size: 16px; color: var(--muted); }
 .tk-s.mut { color: var(--muted); font-weight: 400; }
 .plan-h-sub { font-size: 12px; color: var(--muted); }
-.acard-go { width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
-.acard-go .ic { width: 16px; height: 16px; flex: none; }
 .now-empty-card { padding: 12px 16px; }
 .extra-warn { display: flex; flex-direction: column; gap: 8px; background: var(--attn-w); border-color: rgba(216, 178, 110, .34); color: var(--ink); }
 .extra-warn b, .extra-warn .hint { color: var(--ink); }
@@ -1182,6 +1174,9 @@ h3.blk-h { display: block; }
 .hab-frz-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 .acard.has-now { border-color: rgba(91, 192, 156, .34); }
+button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink); font: inherit; text-align: right; }
+.acard-m { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.acard .gcard-h > .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .area-now-strip { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--done-w); font-size: 12px; color: var(--ink); }
 .tree-children { display: flex; flex-direction: column; gap: 8px; }
 .tree-proj { display: flex; align-items: center; gap: 8px; padding: 8px 8px; border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--line); }

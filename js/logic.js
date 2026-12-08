@@ -2781,7 +2781,6 @@ export function systemState(goals, tasks, settings, ctx = {}) {
     .filter((p) => itemStatus(p) === 'active')
     .sort((a, b) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (b.f ? 1 : 0) - (a.f ? 1 : 0) || (b.at || 0) - (a.at || 0));
   const activeProject = activeProjects[0] || null;
-  const extraActiveProjects = activeProjects.slice(1);
 
   const frozenProjects = allProjects
     .filter((p) => itemStatus(p) === 'frozen')
@@ -2825,7 +2824,9 @@ export function systemState(goals, tasks, settings, ctx = {}) {
     return { project: proj, goal: parentGoal, area, ev, tasks: linkedTasks, openTasks: openLinked, nextStep };
   };
 
-  const activeChain = activeProject ? enrichProject(activeProject) : null;
+  // كل المشاريع الشغّالة (لحد ٣)، والأول هو activeChain
+  const activeChains = activeProjects.map(enrichProject);
+  const activeChain = activeChains[0] || null;
 
   const areas = areasList.map((area) => {
     const aActiveHabits = actHabits.filter((h) => resolveArea(h.g) === area.id);
@@ -2850,7 +2851,9 @@ export function systemState(goals, tasks, settings, ctx = {}) {
       .filter((p) => !p.parentId || !goalIds.has(String(p.parentId)))
       .map(enrichProject);
     const areaCompleted = completedProjects.filter((p) => resolveArea(p.p) === area.id).map(enrichProject);
-    const hasActiveProj = activeChain?.area?.id === area.id;
+    // كل مشروع شغّال بيظهر في مجاله، مش الأول بس
+    const areaActive = activeChains.filter((ch) => ch.area?.id === area.id);
+    const hasActiveProj = areaActive.length > 0;
     const frozenCount = aFrozenHabits.length
       + aGoals.filter((g) => itemStatus(g) === 'frozen').length
       + aProjects.filter((p) => itemStatus(p) === 'frozen').length;
@@ -2862,7 +2865,8 @@ export function systemState(goals, tasks, settings, ctx = {}) {
       standaloneProjects,
       completedProjects: areaCompleted,
       hasActiveProject: hasActiveProj,
-      activeProject: hasActiveProj ? activeChain : null,
+      activeProject: areaActive[0] || null,
+      activeProjects: areaActive,
       frozenCount,
     };
   });
@@ -2873,7 +2877,7 @@ export function systemState(goals, tasks, settings, ctx = {}) {
     today,
     activeProject,
     activeChain,
-    extraActiveProjects: extraActiveProjects.map(enrichProject),
+    extraActiveProjects: activeChains.slice(1),
     activeGoals,
     trackedGoals,
     frozenProjects: frozenProjects.map(enrichProject),

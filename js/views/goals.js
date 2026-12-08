@@ -516,31 +516,32 @@ function renderAreasMap(sys) {
   const sorted = [...sys.areas].sort((a, b) =>
     (b.hasActiveProject ? 1 : 0) - (a.hasActiveProject ? 1 : 0) || (areaWeight(b) > 0) - (areaWeight(a) > 0));
   const cards = sorted.map((entry) => {
-    const { area, activeHabits, goals, standaloneProjects, hasActiveProject, activeProject } = entry;
+    const { area, activeHabits, goals, standaloneProjects } = entry;
+    const actives = entry.activeProjects || [];
     const aid = esc(area.id);
     const totalProjects = goals.reduce((a, x) => a + x.projects.length, 0) + standaloneProjects.length;
-    // سطر واحد للأعداد بدل ٣ pills، والصفر مابيتكتبش
+    // سطر واحد للأعداد تحت الاسم، والصفر مابيتكتبش
     const counts = [
       activeHabits.length ? countWord(activeHabits.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة') : '',
       goals.length ? countWord(goals.length, 'هدف واحد', 'هدفين', 'أهداف', 'هدف') : '',
       totalProjects ? countWord(totalProjects, 'مشروع واحد', 'مشروعين', 'مشاريع', 'مشروع') : '',
     ].filter(Boolean).join('، ') || 'لسه فاضي';
-    return `<article class="gcard acard${hasActiveProject ? ' has-now' : ''}">
-        <div class="gcard-h">
-          <span class="g-med${hasActiveProject ? ' ok' : ''}">${ico(area.icon)}</span>
-          <button type="button" class="g-main" data-act="planview" data-v="area:${aid}" aria-label="افتح مجال ${esc(area.name)}">
+    // الكارت كله زرار واحد بيفتح المجال، وتحته شريط لكل مشروع شغّال فيه.
+    // التعديل بقى جوه صفحة المجال («تعديل المجال»)، فمفيش قلم هنا.
+    const strips = actives.map((ch) =>
+      `<span class="area-now-strip"><i class="f-dot" aria-hidden="true"></i><span>شغّال دلوقتي: <b>${esc(ch.project.t)}</b></span></span>`).join('');
+    return `<button type="button" class="gcard acard${actives.length ? ' has-now' : ''}" data-act="planview" data-v="area:${aid}">
+        <span class="gcard-h">
+          <span class="g-med${actives.length ? ' ok' : ''}">${ico(area.icon)}</span>
+          <span class="acard-m">
             <span class="g-title">${esc(area.name)}</span>
             ${area.note ? `<span class="g-src">${esc(area.note)}</span>` : ''}
-          </button>
-          <button type="button" class="ib" data-act="laform" data-id="${aid}" aria-label="عدّل مجال ${esc(area.name)}">${ic(P.edit)}</button>
-        </div>
-        ${hasActiveProject && activeProject
-          ? `<div class="area-now-strip"><i class="f-dot" aria-hidden="true"></i><span>شغّال دلوقتي: <b>${esc(activeProject.project.t)}</b></span></div>`
-          : ''}
-        <button type="button" class="acard-foot acard-go" data-act="planview" data-v="area:${aid}">
-          <span>${counts}</span>${ic(P.chev)}
-        </button>
-      </article>`;
+            <span class="g-src">${counts}</span>
+          </span>
+          ${ic(P.chev)}
+        </span>
+        ${strips}
+      </button>`;
   }).join('');
 
   return `<div class="sec"><b>خريطة مجالات حياتك</b><span>${fmtNum(sys.areas.length)} مجالات</span></div>

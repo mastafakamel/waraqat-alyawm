@@ -893,6 +893,27 @@ test('نظام الفلتر والربط الموحّد: المجال ← هدف
   assert.equal(lifeArea.activeHabits.some((h) => h.k === 'h_rel1'), true);
 });
 
+test('خريطة المجالات: كل مشروع شغّال بيظهر في مجاله، مش الأول بس', () => {
+  const settings = normalizeSettings({});
+  const items = [
+    { id: 'pWork', kind: 'project', p: 'work', t: 'كورس eCIR', st: 'active', pri: true, done: false, at: 30 },
+    { id: 'pDeen', kind: 'project', p: 'deen', t: 'حفظ صفحة', st: 'active', done: false, at: 20 },
+    { id: 'pGrow', kind: 'project', p: 'growth', t: 'خطة الإنجليزي', st: 'active', done: false, at: 10 },
+    { id: 'pGrow2', kind: 'project', p: 'growth', t: 'مشروع مجمّد', st: 'frozen', done: false, at: 5 },
+  ];
+  const sys = systemState(items, [], settings, { today: '2026-12-08' });
+  const byId = (id) => sys.areas.find((x) => x.area.id === id);
+  assert.equal(sys.activeChain.project.id, 'pWork'); // الأول زي ما هو
+  assert.deepEqual(sys.extraActiveProjects.map((c) => c.project.id), ['pDeen', 'pGrow']);
+  assert.deepEqual(byId('work').activeProjects.map((c) => c.project.id), ['pWork']);
+  assert.deepEqual(byId('deen').activeProjects.map((c) => c.project.id), ['pDeen']);
+  assert.deepEqual(byId('growth').activeProjects.map((c) => c.project.id), ['pGrow']); // المجمّد مش منهم
+  assert.equal(byId('deen').hasActiveProject, true);
+  assert.equal(byId('deen').activeProject.project.id, 'pDeen');
+  assert.equal(byId('health').hasActiveProject, false);
+  assert.deepEqual(byId('health').activeProjects, []);
+});
+
 test('تقييم الصلوات الخمس (١–٥ خشوع واستعداد) + التوافق مع الأيام القديمة وملخص AI', () => {
   let d = {};
   d = { ...d, ...setPrayerScore(d, 'fajr', 5) };
