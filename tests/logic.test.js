@@ -18,7 +18,7 @@ import {
   CORE_KEYS, coreMissing,
   goalRange, goalTimeProgress, evalGoal, goalsSummary, goalDigestLines,
   DEFAULT_LIFE_AREAS, TODAY_TASK_LIMIT, activeLifeAreas, lifeAreaMap, isBacklogGoal, backlogAgeText, periodReviewState,
-  itemKind, itemStatus, hasGoalTarget, fmtRemTime, todayOpenTasks, canAddTodayTask, systemState, activeHabitGroups, dueReminders,
+  itemKind, itemStatus, hasGoalTarget, fmtRemTime, todayOpenTasks, canAddTodayTask, systemState, activeHabitGroups, habitAreaGroups, dueReminders,
   DEFAULT_SETTINGS, normalizeSettings, periodsFor, periodHoursFor,
   prayersState, togglePrayer, prayerSummary, setPrayerScore, guessExpCat, incomeTotal, evalPeriodGoal, periodGoalDigestLines,
   HABIT_NO, cycleHabit, habitsUnlogged, habitsNo, mergeCatHrs, settingsConflicts,
@@ -1583,4 +1583,33 @@ test('تحدّي الفترة = مشروع من «الخطة»: التقدّم �
   const line = periodGoalDigestLines([per], { goals: [proj], tasks, today: '2026-12-08' })[0];
   assert.match(line, /أخلّص الكورس/);
   assert.match(line, /33% \(2\/6 خطوة/);
+});
+
+test('العادات في «اليوم» على حسب المجال: اسم المجال وترتيبه، والمجموعة اللي مش مجال في الآخر', () => {
+  const settings = {
+    lifeAreas: [
+      { id: 'growth', name: 'تعلم', icon: 'book' },
+      { id: 'deen', name: 'ديني', icon: 'star' },
+      { id: 'health', name: 'صحة', icon: 'heart' },
+    ],
+    habitGroups: [
+      { id: 'deen', name: 'الدين والروح', icon: 'star', withSalah: true },
+      { id: 'side', name: 'جانبي', icon: 'check' },
+      { id: 'growth', name: 'التعلم والتطوير', icon: 'book' },
+      { id: 'health', name: 'الصحة والجسم', icon: 'heart' },
+    ],
+    habits: [
+      { k: 'wird', n: 'الورد', g: 'deen', on: true },
+      { k: 'eng', n: 'إنجليزي', g: 'growth', on: true },
+      { k: 'x1', n: 'حاجة جانبية', g: 'side', on: true },
+      { k: 'ex', n: 'تمارين', g: 'health', on: false },
+    ],
+  };
+  const gs = habitAreaGroups(settings);
+  // ترتيب «المجالات» (تعلم قبل ديني)، والمجموعة اللي مش مجال في الآخر باسمها
+  assert.deepEqual(gs.map((g) => g.id), ['growth', 'deen', 'side']);
+  assert.deepEqual(gs.map((g) => g.name), ['تعلم', 'ديني', 'جانبي']);
+  // المجال اللي عاداته كلها مقفولة مابيظهرش (صحة)
+  assert.equal(gs.some((g) => g.id === 'health'), false);
+  assert.deepEqual(gs.find((g) => g.id === 'deen').keys, ['wird']);
 });

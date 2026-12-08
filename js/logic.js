@@ -31,7 +31,8 @@ export const NAP_OPTS = [
   ['45', '٤٥د'],
   ['60', 'ساعة+'],
 ];
-export const MOOD_TAGS = ['هادي', 'مركّز', 'متحمس', 'مضغوط', 'مشتت'];
+// كلمة المزاج في «قفلة اليوم»: صفين، الكويس الأول وبعده التقيل، كل صف ٥ تحت أرقام المزاج (2026-12-08: كانوا ٥ بس)
+export const MOOD_TAGS = ['مبسوط', 'هادي', 'مركّز', 'متحمس', 'راضي', 'تعبان', 'زهقان', 'مضغوط', 'مشتت', 'متضايق'];
 export const STRESS_OPTS = [
   ['none', 'لا'],
   ['mild', 'خفيف'],
@@ -293,6 +294,22 @@ export function activeHabitGroups(settings) {
     }
   }
   return base.filter((g) => g.keys.length || g.withSalah);
+}
+/**
+ * مجموعات العادات في «اليوم» على حسب المجال (2026-12-08): g بتاع العادة هو رقم مجالها،
+ * فالمجموعة بتاخد اسم المجال وأيقونته وترتيبه من «الخطة ← المجالات». والمجموعة اللي مش مجال بتفضل باسمها وفي الآخر.
+ */
+export function habitAreaGroups(settings) {
+  const cfg = normalizeSettings(settings);
+  const areas = cfg.lifeAreas || [];
+  const at = (id) => { const i = areas.findIndex((a) => a.id === id); return i < 0 ? areas.length : i; };
+  return activeHabitGroups(cfg)
+    .filter((g) => g.items.length)
+    .map((g) => {
+      const a = areas.find((x) => x.id === g.id);
+      return a ? { ...g, name: a.name, icon: a.icon || g.icon } : g;
+    })
+    .sort((x, y) => at(x.id) - at(y.id));
 }
 export function allHabitLabel(k, settings) {
   const found = normalizeSettings(settings).habits.find((h) => h.k === k);
@@ -651,45 +668,6 @@ export function guessExpCat(text, cats = EXP_CATS) {
     if (words.some((w) => n.includes(w))) return cat;
   }
   return null;
-}
-
-// ---------- الالتقاط الحر: سطر واحد بيقبل أي حاجة، والتطبيق يحطها في بيتها ----------
-const CAP_EXP_LEAD = /^(صرفت|دفعت|اشتريت)\s+/;
-const CAP_TASK_WORDS = ['لازم', 'اعمل', 'هعمل', 'افتكر', 'فكرني', 'عايز', 'محتاج', 'كلم', 'اكلم', 'هكلم', 'ابعت', 'هبعت', 'اشتري', 'هشتري', 'روح', 'اروح', 'هروح', 'خلص', 'اخلص', 'ذاكر', 'اذاكر', 'راجع'];
-const CAP_TOMORROW = /(^|\s)(بكره|بكرة)(?=\s|$)/;
-
-/**
- * بيقرر السطر ده يروح فين، من غير ما يسجّل حاجة:
- * - بيبدأ برقم (أو «صرفت/دفعت/اشتريت» + رقم) ← مصروف: { kind: 'exp', a, w, c }
- * - «مهمة:» أو بيبدأ بكلمة فعل («لازم»، «اعمل»، «افتكر»…) ← مهمة: { kind: 'task', t, due } (ولو فيه «بكرة» تبقى لبكرة)
- * - «فكرة:» أو أي حاجة تانية ← فكرة: { kind: 'idea', t, c }
- * force: 'exp' أو 'task' أو 'idea' لو المستخدم اختار النوع بإيده. مصروف من غير رقم ← null.
- */
-export function routeCapture(text, { today = '', expCats = EXP_CATS, ideaCats = IDEA_CATS, force = '' } = {}) {
-  const raw = String(text ?? '').trim().replace(/\s+/g, ' ');
-  if (!raw) return null;
-  const en = toEn(raw);
-  const expText = en.replace(CAP_EXP_LEAD, '');
-  const looksExp = /^\d/.test(expText);
-  const n = normAr(raw);
-  const labeled = /^(مهمه|فكره)\s*[:：]\s*/.exec(n);
-  const lead = n.split(' ')[0];
-  const kind = force || (looksExp ? 'exp' : labeled ? (labeled[1] === 'مهمه' ? 'task' : 'idea')
-    : CAP_TASK_WORDS.includes(lead) ? 'task' : 'idea');
-  if (kind === 'exp') {
-    const r = parseExpense(looksExp ? expText : en);
-    if (!r) return null;
-    const c = guessExpCat(r.w, expCats) || (expCats.includes('شخصي') ? 'شخصي' : expCats[0] || '');
-    return { kind, a: r.a, w: r.w, c };
-  }
-  // «مهمة:» و«فكرة:» بيتشالوا من النص نفسه
-  const body = raw.replace(/^(مهمة|مهمه|فكرة|فكره)\s*[:：]\s*/, '').trim() || raw;
-  if (kind === 'task') {
-    const tmr = CAP_TOMORROW.test(body);
-    const t = tmr ? body.replace(CAP_TOMORROW, ' ').replace(/\s+/g, ' ').trim() || body : body;
-    return { kind, t, due: tmr && today ? addDays(today, 1) : today };
-  }
-  return { kind: 'idea', t: body, c: ideaCats.includes('تاني') ? 'تاني' : ideaCats[ideaCats.length - 1] || '' };
 }
 
 // ---------- بنود اليوم (الـ ٨). والأساسي منهم ٥ بس: CORE_KEYS ----------

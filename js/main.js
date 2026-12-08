@@ -10,14 +10,14 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, mergeCatHrs, applySpan, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, routeCapture, periodsFor,
+  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -53,7 +53,6 @@ import {
 
 // حالة الواجهة بس (مش بتتحفظ)
 const ui = {
-  capKind: '', // الالتقاط الحر: النوع اللي اخترته بإيدك (فاضي = التطبيق يخمّن)
   cat: 'أكل', catManual: false, guide: null,
 
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
@@ -213,7 +212,7 @@ function winCtx() {
   };
 }
 const sx = () => ({ configured: configured(), ...syncInfo });
-const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein', 'capin'];
+const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein'];
 
 const theme = new URLSearchParams(location.search).get('theme');
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
@@ -275,25 +274,10 @@ function render() {
     restoreScroll(view, keep);
     const li = view.querySelector('[data-role="linein"]');
     if (li && li !== document.activeElement && ui.drafts.linein) li.value = ui.drafts.linein;
-    const ci = view.querySelector('[data-role="capin"]');
-    if (ci && ci !== document.activeElement && ui.drafts.capin) ci.value = ui.drafts.capin;
-    updateCapPreview();
     shown = 'day';
   }
   syncFields(view, state.day);
   setHtml($('#tabs'), renderTabs(state));
-  // الشريط السريع اتشال (٢٨ نوفمبر، والكود اتمسح ٢٩ نوفمبر): زرار "+ سجّل" بيسأل على الـ ٥ الأساسيين الناقصين بس،
-  // والأفكار والمهام والفلوس بتتسجل من تبويباتهم
-  const fab = $('#qfab');
-  // في «اليوم باظ؟» مفيش «سجّل الأساسي»: اليوم على الحد الأدنى والصلاة والنوم بس
-  const fabOn = state.tab === 'day' && !(state.day.rescue && state.cur === state.today);
-  if (fab) {
-    fab.hidden = !fabOn;
-    const n = fabOn ? coreMissing(state.day, state.settings).length : 0;
-    setHtml(fab.querySelector('[data-n]'), n ? fmtNum(n) : '');
-    fab.setAttribute('aria-label', n ? `سجّل الأساسي: فاضل ${fmtNum(n)} من ٥` : 'الأساسي متسجل كله');
-  }
-  document.documentElement.classList.toggle('has-fab', fabOn);
   const sh = sheetEl();
   if (sh) {
     syncFields(sh, state.day);
@@ -1444,66 +1428,6 @@ function clearHourSheet() {
   return requestClose();
 }
 
-// ---------- الالتقاط الحر: سطر «اليوم» اللي بيقبل أي حاجة ----------
-const CAP_KINDS = [['exp', 'مصروف'], ['task', 'مهمة'], ['idea', 'فكرة']];
-const capRoute = (v) => routeCapture(v, {
-  today: state.today, expCats: state.settings.expCats, ideaCats: state.settings.ideaCats, force: ui.capKind || '',
-});
-
-/** المعاينة تحت السطر: «هيتسجل …» + ٣ أزرار تغيّر النوع لو التخمين غلط. */
-function updateCapPreview() {
-  const box = $('#view [data-out="cappv"]');
-  const inp = $('#view [data-role="capin"]');
-  if (!box || !inp) return;
-  const v = inp.value.trim();
-  if (!v) {
-    ui.capKind = '';
-    setHtml(box, '');
-    return;
-  }
-  const r = capRoute(v);
-  const kind = r?.kind || ui.capKind;
-  let say;
-  if (!r) say = '<span class="cap-err">المصروف محتاج رقم، زي ٧٥ غدا</span>';
-  else if (r.kind === 'exp') say = `هيتسجل في الفلوس: <b>${fmtNum(r.a)} جنيه</b>${r.w ? `، ${esc(r.w)}` : ''}، ${esc(r.c)}`;
-  else if (r.kind === 'task') say = `هتتضاف مهمة ${r.due === state.today ? 'للنهارده' : 'لبكرة'}: «${esc(r.t)}»`;
-  else say = `هتتحفظ في الأفكار: «${esc(r.t)}»`;
-  setHtml(box, `<p class="cap-say">${say}</p>
-    <div class="cats cap-kinds" role="group" aria-label="يروح فين">${CAP_KINDS.map(([k, t]) => `<button class="cat" type="button" data-act="capkind" data-v="${k}" aria-pressed="${kind === k}">${t}</button>`).join('')}</div>`);
-}
-
-function saveCapture(form) {
-  const inp = form.querySelector('[data-role="capin"]');
-  const v = inp.value.trim();
-  if (!v) return inp.focus();
-  refreshToday();
-  if (state.cur !== state.today) return undefined;
-  const r = capRoute(v);
-  if (!r) {
-    toastErr('المصروف محتاج رقم، زي ٧٥ غدا');
-    return inp.focus();
-  }
-  // نفضّي السطر الأول، عشان الرسم اللي بعد الحفظ مايرجّعش الكلام
-  inp.value = '';
-  ui.drafts.capin = '';
-  ui.capKind = '';
-  if (r.kind === 'exp') {
-    const before = state.day.exp || [];
-    const hadNoSpend = state.day.noSpend || '';
-    setMany({ exp: [...before, { a: r.a, w: r.w, c: r.c }], noSpend: '' });
-    return toast(`اتسجل ${fmtNum(r.a)} جنيه في الفلوس، ${r.c}`, 'رجّع', () => setMany({ exp: before.length ? before : '', noSpend: hadNoSpend }));
-  }
-  if (r.kind === 'task') {
-    // حد الـ ٣ مهام: لو النهارده مليان، المهمة بتستنى في «بعدين» بدل ما تزوّد الحمل
-    const full = r.due === state.today && !canAddTodayTask(state.tasks, state.today).ok;
-    const id = addTask(r.t, { due: full ? '' : r.due });
-    const msg = full ? 'النهارده فيه ٣ مهام، فالمهمة اتحطت في «بعدين»' : r.due === state.today ? 'اتضافت مهمة للنهارده' : 'اتضافت مهمة لبكرة';
-    return toast(msg, 'رجّع', () => removeItem('tasks', id));
-  }
-  const id = addIdea(r.t, r.c);
-  return toast('الفكرة اتحفظت في الأفكار', 'رجّع', () => removeItem('ideas', id));
-}
-
 function addLine(form) {
   const inp = form.querySelector('[data-role="linein"]');
   const v = inp.value.trim();
@@ -2229,6 +2153,7 @@ document.addEventListener('click', async (e) => {
     return undefined;
   }
   if (b.dataset.tri) {
+    if (hold?.fired && hold.b === b) { hold = null; return undefined; }
     // العادة فيها «لأ» (فاضية ← تم ← جزئي ← لأ)، والباقي (زي الإرهاق) من غيرها
     const k = b.dataset.tri;
     const habit = b.classList.contains('ht');
@@ -2237,7 +2162,7 @@ document.addEventListener('click', async (e) => {
     haptic(next === 2 ? 'done' : 'tap');
     setK(k, next);
     // أول «تم» على عادة ليها تفاصيل (زي دقايق التمرين) وتفاصيلها فاضية: شاشتها بتفتح عشان تسجّلها بالمرة.
-    // جوه شاشة (زي «عادات لسه فاضية») لأ: الشاشة اللي إنت فيها ماتتقفلش، والتفاصيل ليها سطر في «اليوم»
+    // جوه شاشة (زي «عادات لسه فاضية») لأ: الشاشة اللي إنت فيها ماتتقفلش. وبعد كده التفاصيل بدوسة طويلة على البلاطة
     const h = habit && !b.closest('#ov') ? activeHabits(state.settings).find((x) => x.k === k) : null;
     if (h && habitAsksDetail(state.day, h, before, next)) openNamed(`hd:${k}`);
     return undefined;
@@ -2414,10 +2339,6 @@ document.addEventListener('click', async (e) => {
     case 'nospend':
       setK('noSpend', state.day.noSpend ? '' : true);
       return undefined;
-    case 'capkind':
-      ui.capKind = b.dataset.v;
-      updateCapPreview();
-      return $('#view [data-role="capin"]')?.focus();
     case 'editexp': return openExpEdit(+b.dataset.i);
     case 'eecat':
       if (ui.ee) {
@@ -2472,6 +2393,8 @@ document.addEventListener('click', async (e) => {
     case 'scroll': return document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // تاب «الوقت»
     case 'timecat':
+      // من جوه شاشة (زي «سجّله في الوقت» في شاشة النوم): الشاشة بتتقفل الأول
+      if (isSheetOpen()) requestClose();
       ui.tbrush = b.dataset.c;
       state.tab = 'time';
       render();
@@ -3033,7 +2956,6 @@ const FORMS = {
   addmoney: addMoney,
   addinc: addIncome,
   addline: addLine,
-  capture: saveCapture,
   slogin: (f) => login(f, false),
   hsave: saveHourSheet,
   saveexp: saveExpEdit,
@@ -3058,6 +2980,44 @@ document.addEventListener('pointerdown', (e) => {
   if (!b) return;
   const typing = document.activeElement?.matches?.('input, textarea');
   if (typing && 'keep' in b.dataset) e.preventDefault();
+});
+
+// ---------- دوسة طويلة على بلاطة عادة ليها تفاصيل: بتفتح شاشة تفاصيلها ----------
+// (2026-12-08) سطر «التفاصيل» اتشال من «اليوم»، والتفاصيل باينة جوه البلاطة. الدوسة العادية لسه بتلفّ تم ← جزئي ← لأ.
+// على الكمبيوتر الكليك اليمين (أو زرار القايمة في الكيبورد) بيعمل نفس الحاجة. وجوه شاشة («عادات لسه فاضية») لأ.
+const HOLD_MS = 450;
+let hold = null;
+function detailTile(el) {
+  const b = el?.closest?.('.ht[data-tri]');
+  if (!b || b.closest('#ov')) return null;
+  const h = activeHabits(state.settings).find((x) => x.k === b.dataset.tri);
+  return h && habitHasDetail(h) ? b : null;
+}
+function openHold(b) {
+  if (hold?.t) clearTimeout(hold.t);
+  hold = { b, fired: true };
+  haptic('tap');
+  openNamed(`hd:${b.dataset.tri}`);
+}
+const dropHold = () => {
+  if (hold && !hold.fired) { clearTimeout(hold.t); hold = null; }
+};
+document.addEventListener('pointerdown', (e) => {
+  if (hold?.t) clearTimeout(hold.t);
+  hold = null;
+  const b = e.button === 0 ? detailTile(e.target) : null;
+  if (b) hold = { b, x: e.clientX, y: e.clientY, t: setTimeout(() => openHold(b), HOLD_MS) };
+});
+document.addEventListener('pointermove', (e) => {
+  if (hold && !hold.fired && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold();
+});
+document.addEventListener('pointerup', dropHold);
+document.addEventListener('pointercancel', dropHold);
+document.addEventListener('contextmenu', (e) => {
+  const b = detailTile(e.target);
+  if (!b) return;
+  e.preventDefault();
+  if (!hold?.fired) openHold(b);
 });
 const typingClass = (el) => {
   if (el.matches?.('input, textarea') && el.closest('#view')) return 'typing-page';
@@ -3168,7 +3128,6 @@ document.addEventListener('input', (e) => {
   if (DRAFTS.includes(role)) {
     ui.drafts[role] = el.value;
     if (role === 'iq') updateView();
-    if (role === 'capin') updateCapPreview();
     if (role === 'ideain') el.closest('form')?.classList.toggle('has-text', !!el.value.trim());
     // تخمين ذكي لتصنيف المصروف في تبويبة الفلوس
     if ((role === 'mdesc' || role === 'mamt') && !ui.catManual) {
@@ -3281,8 +3240,6 @@ if ('serviceWorker' in navigator && !devHost) {
 // ---------- التشغيل ----------
 // اتجاه الكلام (عربي وإنجليزي ومخلوط) بيتظبط في مكان واحد لأي حاجة بتظهر في الصفحة: js/bidi.js
 initBidi(document.body);
-// زرار "+ سجّل" العايم في «اليوم»: بيسأل على الأساسيين الناقصين سؤال بسؤال، والرقم عليه = كام فاضل
-document.body.insertAdjacentHTML('beforeend', `<button class="qfab" id="qfab" type="button" data-act="coreguide" hidden>${ic(P.plus)}<span>سجّل</span><b class="qfab-n" data-n></b></button>`);
 (async () => {
   await askPersist();
   await loadLists();

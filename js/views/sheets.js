@@ -1,14 +1,14 @@
 // views/sheets.js — الشاشات اللي بتطلع من تحت، وأسئلة "سؤال بسؤال"، وشاشات التعديل (مصروف، مهمة، فكرة).
 
 import {
-  SLEEP_QUAL, NAP_OPTS, POST_REASONS, TASK_CATS,
+  SLEEP_QUAL, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
-  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN,
+  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN, fmtRemTime,
 } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
-import { HINTS, salahRow, habitTile } from './today.js';
+import { HINTS, salahRow, habitTile, habitTiles } from './today.js';
 import { stateBody, playsEditor, momentFoot } from './state.js';
 
 // ---------- قطع صغيرة ----------
@@ -42,21 +42,34 @@ const done = '<button class="b-pri" type="button" data-close>تمام</button>';
 
 // ---------- الشاشات ----------
 /**
- * النوم: chips نمت/صحيت (من الإعدادات) + جودة النوم + القيلولة.
- * مفيش «زي امبارح» هنا: النوم بيختلف كل يوم، والنسخ كان بيدخّل نوم محصلش في «الوقت» وفي تقرير الذكاء الاصطناعي.
+ * النوم بيتقري من «الوقت» بس (2026-12-08): من الساعات اللي متلوّنة نوم هناك (syncSleepFromTime)،
+ * فهنا ملخصه وزرار يوديك تعدّله، و«صحيت إزاي؟» هي الحاجة الوحيدة اللي بتتسجل هنا.
+ * نمت/صحيت والقيلولة بالإيد اتشالوا، عشان مايبقاش فيه نسختين للنوم ممكن يختلفوا.
  */
-function sleepBody(s, ui) {
+function sleepBody(s) {
   const cfg = s.settings;
-  // النوم التاني اللي جاي من «الوقت» (بعد الفجر مثلاً) ممكن يبقى أي رقم، فبيظهر chip بقيمته عشان يبان متختار
-  const nap = String(s.day.nap ?? '');
-  const naps = +nap > 0 && !NAP_OPTS.some(([v]) => v === nap) ? [...NAP_OPTS, [nap, `${fmtHM(+nap)} من الوقت`]] : NAP_OPTS;
-  return `${timeChips('sleep', 'نمت', ui, s, cfg.sleepBed || '23:00')}
-    ${timeChips('wake', 'صحيت', ui, s, cfg.sleepWake || '06:30')}
-    <p class="note" data-out="sleepdur"></p>
-    <div><span class="lbl">صحيت إزاي؟<small class="lbl-h">جودة النوم</small></span>${seg('sleepq', SLEEP_QUAL, 3)}</div>
-    <div><span class="lbl">قيلولة أو نوم تاني في اليوم<small class="lbl-h">اختياري</small></span>
-      <div class="chs">${naps.map(([v, l]) => chip('nap', v, l)).join('')}</div>
-    </div>`;
+  const d = s.day;
+  const m = sleepMinutes(d.sleep, d.wake);
+  const goal = `المطلوب من ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)} س`;
+  const go = (t) => `<button class="b-sec full" type="button" data-act="timecat" data-c="sleep">${t}${ic(P.chev)}</button>`;
+  let sum;
+  if (m == null) {
+    sum = `<p class="sl-t">لسه مفيش نوم متسجل</p>
+      <p class="note">لوّن ساعات النوم في «الوقت»، والمدة هتتحسب لوحدها (${goal}).</p>
+      ${go('سجّله في «الوقت»')}`;
+  } else {
+    // المجموع (الليل + النوم التاني) هو اللي بيتقارن بالحد، زي «اليوم» بالظبط
+    const all = sleepTotal(d);
+    const over = all - Math.round(cfg.sleepMax * 60);
+    const dur = all > m
+      ? `نوم الليل <b>${fmtHM(m)}</b> + نوم تاني <b>${fmtHM(all - m)}</b> = <b>${fmtHM(all)}</b>`
+      : `المدة <b>${fmtHM(m)}</b>`;
+    sum = `<p class="sl-t">نمت <b>${fmtRemTime(d.sleep)}</b> وصحيت <b>${fmtRemTime(d.wake)}</b></p>
+      <p class="note${over > 0 ? ' err' : ''}">${dur} (${goal})${over > 0 ? `. ده أكتر من الحد ب${durAr(over)}.` : ''}</p>
+      ${go('عدّل في «الوقت»')}`;
+  }
+  return `<div class="sl-sum">${sum}</div>
+    <div><span class="lbl">صحيت إزاي؟<small class="lbl-h">جودة النوم</small></span>${seg('sleepq', SLEEP_QUAL, 3)}</div>`;
 }
 
 /** الشاشة: زي امبارح + Screen time + آخر استخدام + وقت بدون موبايل (من الجزء ٤). */
@@ -375,11 +388,10 @@ export function habitsLeftBody(s) {
   if (!left.size) return '<p class="gsub">كل العادات متسجلة.</p>';
   // نفس بلاطات «اليوم» بالظبط (نفس الدوسة ونفس الألوان)، بس للي لسه فاضية
   const tiles = activeHabitGroups(s.settings)
-    .flatMap((g) => g.items.filter((h) => left.has(h.k)).map((h) => habitTile(h, g, s.day)))
-    .join('');
+    .flatMap((g) => g.items.filter((h) => left.has(h.k)).map((h) => habitTile(h, g, s.day)));
   return `<div class="hleft">
     <p class="gsub">دوس: تم ← جزئي ← لأ</p>
-    <div class="htiles">${tiles}</div>
+    ${habitTiles(tiles)}
     <button class="hl-rest" type="button" data-act="hrestno">الباقي كله «لأ»</button>
   </div>`;
 }
@@ -444,21 +456,6 @@ export function updateOutputs(root, s, ui) {
   const cfg = s.settings;
   const sb = root.querySelector('[data-out="salahbox"]');
   if (sb) sb.innerHTML = salahRow(s.day, ui?.prayPick);
-  const dur = root.querySelector('[data-out="sleepdur"]');
-  if (dur) {
-    const m = sleepMinutes(s.day.sleep, s.day.wake);
-    const all = sleepTotal(s.day);
-    const goal = `المطلوب من ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)} س`;
-    // المجموع (الليل + النوم التاني) هو اللي بيتقارن بالحد، زي «اليوم» بالظبط
-    const over = m == null ? 0 : all - Math.round(cfg.sleepMax * 60);
-    dur.classList.toggle('err', over > 0);
-    dur.innerHTML = m == null
-      ? `اكتب الوقتين والمدة هتتحسب لوحدها (${goal}).`
-      : (all > m
-        ? `نوم الليل <b>${fmtHM(m)}</b> + نوم تاني في اليوم <b>${fmtHM(all - m)}</b> = <b>${fmtHM(all)}</b> (${goal})`
-        : `مدة النوم: <b>${fmtHM(m)}</b> (${goal})`)
-        + (over > 0 ? `. ده أكتر من الحد ب${durAr(over)}.` : '');
-  }
   const npw = root.querySelector('[data-out="npwarn"]');
   if (npw) {
     const w = allOrNothingWord(s.day.nextp, s.day.npAmt);
