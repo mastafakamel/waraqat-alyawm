@@ -1,6 +1,6 @@
 // views/direction.js — تاب «اتجاهي»: ماشي صح ولا لأ؟
 // الصندوق الوحيد بإطار هو الحكم. بعده: المشاريع وتوقّع كل واحد، واللي بيحرّكهم، واعمل إيه، وقواعدك،
-// وفي الآخر التفاصيل مقفولة تحت سطر (يومك بالنص ساعة، والتلفون في اليوم، ومتوسط يومك، والعادات).
+// وفي الآخر التفاصيل مقفولة تحت سطر (يومك بالنص ساعة، والتلفون في اليوم، وباقي يومك، والعادات).
 // كل ده بيتحسب من جديد كل رسمة (direction.js و week.js)، فمفيش حاجة هنا ثابتة.
 
 import {
@@ -10,6 +10,7 @@ import { TIME_GROUPS, NEXT_RULES, groupNames, weekMap, phoneWeek, weekTime, week
 import {
   RANGES, rangeKeys, projectsPace, drivers, driverOrder, directionVerdict, suggestions, rulesNow, dueDate,
 } from '../direction.js';
+import { energyPeak } from '../state.js';
 import { esc, ic, P } from '../ui.js';
 
 const WEEK_DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -21,12 +22,15 @@ const hrs = (n) => (!n ? 'صفر' : n < 1 ? durAr(Math.round(n * 60)) : `${fmtNu
 const numTxt = (n) => (!n ? 'صفر' : n < 1 ? 'أقل من ١' : fmtNum(n));
 const daysWord = (n) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : `${fmtNum(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
 
-/** هيدر التاب: العنوان وسطر بيقول إنه بيتحسب لوحده. */
-export function directionHeader(s, label) {
+/**
+ * هيدر التاب: العنوان وسطر بيقول إنه بيتحسب لوحده. label بيتبعت بس لما يقول حاجة الأزرار مابتقولهاش
+ * («من أول الفترة (٢٤ يوم)»)، لأن «آخر ٧ أيام» مكتوبة على الزرار المختار تحته.
+ */
+export function directionHeader(s, label = '') {
   return `<div class="top-hero plan-h">
       <div class="top-dt">
         <h1 class="date">اتجاهي</h1>
-        <span class="plan-h-sub">${esc(label)}، وبيتحسب مع كل تسجيل</span>
+        <span class="plan-h-sub">${label ? `${esc(label)}، و` : ''}بيتحسب مع كل تسجيل</span>
       </div>
       <span class="saved" data-out="saved"></span>
       <button class="wk-nav hdr-gear" type="button" data-act="settings" aria-label="الإعدادات">${ic(P.tune)}</button>
@@ -38,16 +42,13 @@ function sec(title, sub = '', id = '') {
 }
 
 // ---------- الحكم ----------
-// بيبدأ باللي ماشي («أحسن حاجة: النوم بيتحسن»)، وبعده الجملة الكبيرة، وبعدها اللي بيشدّك لورا
-function hero(v, projects) {
-  const late = projects.filter((p) => p.state === 'late' || p.state === 'stopped').length;
-  const cnt = (k, n, word) => (n ? `<span class="v-cnt ${k}"><i aria-hidden="true"></i><b>${fmtNum(n)}</b>${word}</span>` : '');
-  const counts = projects.length ? `<div class="v-counts">${cnt('ok', v.ok, 'في معاده')}${cnt('warn', late, 'ورا')}</div>` : '';
+// بيبدأ باللي ماشي («أحسن حاجة: النوم بيتحسن»)، وبعده الجملة الكبيرة، وبعدها اللي بيشدّك لورا.
+// عدّاد «١ في معاده / ٢ ورا» اتشال (2026-12-08): الجملة الكبيرة بتقول نفس الرقم، واللي ورا متسمّيين تحتها.
+function hero(v) {
   return `<section class="panel v-hero dir-hero" aria-label="اتجاهك">
       ${v.good ? `<p class="v-good">${ic(P.check)}<span>${esc(v.good)}</span></p>` : ''}
       <p class="v-big"><small class="v-lbl">اتجاهك</small>${esc(v.head)}</p>
       ${v.sub ? `<p class="dir-sub">${esc(v.sub)}</p>` : ''}
-      ${counts}
     </section>`;
 }
 
@@ -59,7 +60,8 @@ function etaLine(p, today) {
   const speed = p.rateWhy === 'recent' ? `بسرعة آخر ${daysWord(p.winDays)}` : 'بسرعتك من أول المشروع';
   const need = p.dueWhy === 'daily' ? '، والمفروض ٧' : '';
   const rate = `${speed}: ${!p.rate ? 'صفر' : p.rate < 1 ? 'أقل من خطوة في الأسبوع' : `${fmtNum(p.rate)} في الأسبوع`}${need}`;
-  if (!p.eta) return `<p class="dir-eta attn">مفيش توقّع: مفيش خطوات ${p.rateWhy === 'recent' ? `في آخر ${daysWord(p.winDays)}` : 'لسه'}</p><p class="rv-pm">${esc(rate)}</p>`;
+  // من غير توقّع، السرعة دايماً صفر، فسطر السرعة كان بيعيد نفس الكلام
+  if (!p.eta) return `<p class="dir-eta attn">مفيش توقّع: مفيش خطوات ${p.rateWhy === 'recent' ? `في آخر ${daysWord(p.winDays)}` : 'لسه'}</p>`;
   let when;
   let cls;
   if (p.lateDays == null) { when = ''; cls = ''; }
@@ -92,6 +94,7 @@ const TREND = { better: ['بيتحسن', 'ok'], worse: ['بيبعد', 'warn'], s
 function drvVal(r) {
   if (r.v == null) return '—';
   if (r.unit === 'n') return `${numTxt(r.v)} <small>${esc(r.tlabel)}</small>`;
+  if (!r.v) return 'صفر'; // «٠ س» كانت بتبان نقطة لوحدها
   return r.v < 1 && r.v > 0 ? esc(durAr(Math.round(r.v * 60))) : `${fmtNum(r.v)} <small>س</small>`;
 }
 function driversHtml(rows) {
@@ -142,7 +145,7 @@ function rulesHtml(rn, today, editing) {
     </div>`).join('');
   const open = editing || !rn.rules.length;
   const inputs = open ? `<div class="dir-rin">
-      ${!rn.rules.length ? '<p class="hint">٣ حاجات صغيرة ليها ميعاد ومكان. بتعلّم عليها كل يوم، وبتفضل شغالة لحد ما تغيّرها.</p>' : ''}
+      ${!rn.rules.length ? '<p class="hint">٣ حاجات صغيرة ليها ميعاد ومكان. بتعلّم عليها كل يوم في «اليوم»، وبتفضل شغالة لحد ما تغيّرها.</p>' : ''}
       ${Array.from({ length: NEXT_RULES }, (_, i) => `<label class="rv-in"><span>${fmtNum(i + 1)}</span><input class="fld" data-rvr="${i}" data-sat="${rn.src}" placeholder="${esc(RULE_PH[i])}" maxlength="80"></label>`).join('')}
     </div>` : '';
   const toggle = rn.rules.length ? `<button type="button" class="gh dir-edit" data-act="diredit">${editing ? 'خلصت' : 'عدّل القواعد'}</button>` : '';
@@ -198,17 +201,21 @@ function phoneHtml(ph, names, cfg) {
     <div class="rv-lines">${per}</div>`;
 }
 
-function timeHtml(t) {
+/**
+ * «باقي يومك» (كان «يومك في المتوسط» لحد 2026-12-08): النوم والتشتيت والشغل والتعلم أرقامهم في «اللي بيحرّكهم»
+ * فوق، فكانوا بيتكرروا هنا. فاضل المجالات التانية بس (مواصلات، ودين، وراحة…) في متوسط اليوم الكامل.
+ */
+const DRIVER_CATS = new Set(['sleep', 'phone', 'work', 'learn']);
+function restHtml(t) {
   if (!t.n) return '<p class="rv-key">مفيش يوم كامل في الوقت في المدة دي. اليوم الكامل فيه ٤ ساعات أو أكتر متسجلة غير النوم.</p>';
-  const max = Math.max(...t.rows.map((r) => Math.max(r.hours, r.max || r.target || 0)));
-  const rows = t.rows.map((r) => {
-    const tg = r.kind ? `<b class="rv-tg" style="inset-inline-start:${(r.target / max) * 100}%"><span>${esc(r.tlabel)}</span></b>` : '';
-    return `<span class="rv-k">${esc(r.name)}</span>
-      <div class="rv-tr"><i style="width:${(r.hours / max) * 100}%;background:var(--c-${esc(r.color)})"></i>${tg}</div>
-      <span class="rv-v ${r.state || ''}">${hrs(r.hours)}</span>`;
-  }).join('');
-  return `<p class="rv-key">متوسط ${daysWord(t.n)} ${t.n === 1 ? 'كامل' : 'كاملين'}. وصلت المطلوب في ${t.met ? fmtNum(t.met) : 'صفر'} من ${fmtNum(t.withTarget)}.</p>
-    <div class="rv-hb${t.rows.some((r) => r.kind) ? ' tall' : ''}">${rows}</div>`;
+  const full = `${daysWord(t.n)} ${t.n === 1 ? 'كامل' : 'كاملين'}`;
+  const rest = t.rows.filter((r) => !DRIVER_CATS.has(r.id) && r.hours > 0).sort((a, b) => b.hours - a.hours);
+  if (!rest.length) return `<p class="rv-key">في ${full}، مفيش وقت متسجل غير اللي فوق.</p>`;
+  const max = Math.max(...rest.map((r) => r.hours));
+  const rows = rest.map((r) => `<span class="rv-k">${esc(r.name)}</span>
+      <div class="rv-tr"><i style="width:${(r.hours / max) * 100}%;background:var(--c-${esc(r.color)})"></i></div>
+      <span class="rv-v">${hrs(r.hours)}</span>`).join('');
+  return `<p class="rv-key">متوسط ${full}.</p><div class="rv-hb">${rows}</div>`;
 }
 
 function habitsHtml(h) {
@@ -240,7 +247,7 @@ export function renderDirection(s, dc) {
   const ph = phoneWeek(days, null, cfg, wmAll);
   const hb = weekHabits(days, null, cfg, today, rk.keys);
   const tm = weekTime(days, null, cfg, rk.keys);
-  const sg = suggestions(ps, rows, ph, cfg, hb);
+  const sg = suggestions(ps, rows, ph, cfg, hb, energyPeak(days, { today, settings: cfg }));
   const rn = rulesNow(days, today);
   // الخريطة ١٤ صف بالكتير عشان تفضل مقروءة على الموبايل
   const mapKeys = rk.keys.slice(-14);
@@ -248,7 +255,7 @@ export function renderDirection(s, dc) {
   const logged = wm.rows.filter((r) => r.logged).length;
   const group = (body, cls = '') => `<section class="panel rv-grp${cls}">${body}</section>`;
   return `${seg}
-    ${hero(v, ps)}
+    ${hero(v)}
     ${sec('مشاريعك', ps.length ? 'وصلت فين، وهتخلص إمتى بالسرعة دي' : '')}
     ${group(projectsHtml(ps, today))}
     ${sec('اللي بيحرّكهم', `${rk.label} قدام اللي قبلها`)}
@@ -262,19 +269,19 @@ export function renderDirection(s, dc) {
     ${group(mapHtml(wm, names, cfg, dc.cell))}
     ${sec(names.p, ph.total ? `${hrs(ph.total)} في المدة كلها` : '')}
     ${group(phoneHtml(ph, names, cfg))}
-    ${sec('يومك في المتوسط', 'قدام المطلوب')}
-    ${group(timeHtml(tm))}
+    ${sec('باقي يومك', 'غير اللي في «اللي بيحرّكهم»')}
+    ${group(restHtml(tm))}
     ${sec('العادات', hb.total ? `${fmtNum(hb.total)} عادة شغّالة` : '')}
     ${group(habitsHtml(hb))}`)}`;
 }
 
 /**
- * التفاصيل (يومك بالنص ساعة، والتلفون، والمتوسط، والعادات) مقفولة تحت سطر واحد: الحكم والمشاريع والقواعد
+ * التفاصيل (يومك بالنص ساعة، والتلفون، وباقي يومك، والعادات) مقفولة تحت سطر واحد: الحكم والمشاريع والقواعد
  * هما اللي بتفتح الصفحة علشانهم، والتفاصيل للي عايز يدوّر. ui.dirMore بيفضل مفتوح وإنت بتدوس على الخريطة.
  */
 function detailsHtml(open, names, body) {
   const btn = `<button class="eod-more dir-more" type="button" data-act="dirmore" aria-expanded="${!!open}">
-      <span>التفاصيل<small>يومك بالنص ساعة، و${esc(names.p)}، والمتوسط، والعادات</small></span>${ic(P.chev)}
+      <span>التفاصيل<small>يومك بالنص ساعة، و${esc(names.p)}، وباقي يومك، والعادات</small></span>${ic(P.chev)}
     </button>`;
   return open ? `${btn}${body()}` : btn;
 }

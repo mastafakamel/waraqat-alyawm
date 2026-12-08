@@ -1207,10 +1207,14 @@ export function coreMissing(day = {}, settings) {
   return coreItemsFor(cfg).filter((k) => !STAR_ITEMS.find((x) => x.k === k)?.done(day || {}, cfg));
 }
 
-/** مدة بالعامية للفروق: ٢٠ دقيقة، ساعة، ساعة ونص، ساعتين، ٣ ساعات. */
+/** مدة بالعامية للفروق: ٥ دقايق، ٢٠ دقيقة، ساعة، ساعة ونص، ساعتين، ٣ ساعات. */
 export function durAr(min) {
   const m = Math.round(Math.abs(+min || 0));
-  if (m < 55) return `${fmtNum(Math.max(5, Math.round(m / 5) * 5))} دقيقة`;
+  if (m < 55) {
+    // من ٣ لـ ١٠ بييجي بعدها جمع («١٠ دقايق»)، ومن ١١ وطالع مفرد («٢٠ دقيقة»)، زي «مرات/مرة»
+    const n = Math.max(5, Math.round(m / 5) * 5);
+    return `${fmtNum(n)} ${n <= 10 ? 'دقايق' : 'دقيقة'}`;
+  }
   const halves = Math.round(m / 30);
   const h = Math.floor(halves / 2);
   const whole = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${fmtNum(h)} ${h <= 10 ? 'ساعات' : 'ساعة'}`;

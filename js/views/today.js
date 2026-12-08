@@ -392,6 +392,30 @@ function todaySection(s, items, v, ready, { moodLow, focus }) {
 
 /** زيادة: الفلوس. بتتعرض بس، ومابتدخلش في حكم اليوم. (الشاشة بقت من «تشتيت» في تاب الوقت، فهي جوه «وقتك».) */
 // ---------- قسم الصلوات المستقل (تقييم الخشوع والاستعداد ١–٥) ----------
+// ---------- قواعدك: الـ ٣ اللي اخترتهم في «اتجاهي»، وبتتعلّم هنا كل يوم (2026-12-08) ----------
+/**
+ * كانت بتتعلّم في «اتجاهي» بس، وده تاب بتفتحه تشوف الاتجاه مش تسجّل. هنا السطر كله زرار:
+ * فاضية ← اتعملت ← لأ ← فاضية (cycleRule، نفس خانات الأسبوع في «اتجاهي»). القواعد نفسها بتتكتب في «اتجاهي» بس،
+ * ولو مفيش قواعد القسم مابيظهرش.
+ */
+const RULE_ST = { 2: ['done', 'اتعملت'], '-1': ['no', 'لأ'] };
+function rulesSection(s, rn) {
+  if (!rn?.rules?.length) return '';
+  const rvt = s.day.rvt || {};
+  const rows = rn.rules.map((r) => {
+    const [cls, word] = RULE_ST[rvt[r.i]] || ['none', 'ماتسجلتش'];
+    return `<button type="button" class="tr-rule" data-act="rvtick" data-k="${esc(s.cur)}" data-i="${r.i}" aria-label="${esc(`${r.t}: ${word}. دوس تغيّر`)}">
+        <span class="tr-rule-t">${esc(r.t)}</span>
+        <span class="rv-rc ${cls}" aria-hidden="true">${cls === 'done' ? ic(P.check) : cls === 'no' ? 'لأ' : ''}</span>
+      </button>`;
+  }).join('');
+  const n = rn.rules.filter((r) => rvt[r.i] === 2).length;
+  // نفس شكل تلميح العادات («دوس: تم ← جزئي ← لأ») عشان «لأ» تبان إنها موجودة
+  const stat = n ? `${fmtNum(n)} من ${fmtNum(rn.rules.length)}` : 'دوس: اتعملت ← لأ';
+  return `<div class="sec" id="rules-sec"><b>قواعدك</b><span class="${n ? '' : 'mut'}">${stat}</span></div>
+    <section class="panel tr-rules" aria-label="قواعدك">${rows}</section>`;
+}
+
 function prayersSection(s, activePick) {
   const ps = prayerSummary(s.day);
   const stat = ps.count
@@ -589,7 +613,7 @@ export function renderToday(s, ctx = {}) {
   const moodLow = isToday && mood > 0 && mood <= 2;
   const evening = closeFirst(s.cur, s.today, ctx.hour ?? new Date().getHours(), s.settings.dayStart);
   const close = `${closeCard(s, ctx.closeOpen, evening)}${ctx.closeOpen ? aiSection(s) : ''}`;
-  const log = `${prayersSection(s, ctx.prayPick)}${habitsSection(s, ctx.gsum?.linkedHabits)}`;
+  const log = `${rulesSection(s, ctx.rules)}${prayersSection(s, ctx.prayPick)}${habitsSection(s, ctx.gsum?.linkedHabits)}`;
   // القفلة اللي اتقفلت بتنزل تحت، حتى بالليل: خلاص مش محتاجة منك حاجة
   const closeOnTop = evening && !has(s.day.closed);
   return `${nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb })}

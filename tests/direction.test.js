@@ -135,3 +135,25 @@ test('اتجاهي: القواعد بتفضل شغالة لحد ما تتغيّ�
   assert.equal(r2.inherited, false);
   assert.deepEqual(r2.rules.map((x) => x.t), ['قراية']);
 });
+
+test('اتجاهي: «اعمل إيه» بيحط خطوة المشروع والتعلم في أعلى فترة طاقة، ورقمها بيتقال مرة واحدة', () => {
+  const ps = [{ id: 'b', state: 'late', gap: 4, short: 'الإنجليزي', next: 'اليوم ٢', kind: 'steps' }];
+  const rows = [{ id: 'learn', state: 'attn', v: 1 }];
+  const s = suggestions(ps, rows, null, cfg, null, { k: 'p1', label: 'بعد الفجر', a: 3.6 });
+  assert.equal(s[0].act, 'الحد الأدنى كل يوم بعد الفجر: «اليوم ٢»');
+  assert.equal(s[0].rule, 'خطوة الإنجليزي بعد الفجر');
+  assert.match(s[0].why, /وطاقتك أعلى بعد الفجر \(٣٫٦ من ٥\)/);
+  assert.equal(s[1].act, 'ساعة تعلم ثابتة بعد الفجر');
+  assert.doesNotMatch(s[1].why, /طاقتك/);
+  // من غير فترة طاقة: زي الأول
+  const s0 = suggestions(ps, rows, null, cfg);
+  assert.equal(s0[0].rule, 'خطوة الإنجليزي قبل الضهر');
+  assert.equal(s0[1].act, 'ساعة تعلم ثابتة الصبح وإنت فايق');
+});
+
+test('اتجاهي: «أحسن حاجة» للتلفون والتشتيت «تحت الحد» مش «في المطلوب»', () => {
+  const late = { state: 'late', gap: 2, short: 'eCIR', kind: 'steps' };
+  const row = (id, name) => ({ id, name, trend: 'same', state: 'ok', v: 1, prev: 1 });
+  assert.equal(directionVerdict([late], [row('phone', 'تشتيت')]).good, 'أحسن حاجة: تشتيت تحت الحد');
+  assert.equal(directionVerdict([late], [row('sleep', 'النوم')]).good, 'أحسن حاجة: النوم في المطلوب');
+});

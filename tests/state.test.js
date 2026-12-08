@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   newMoment, setMomentRes, removeMoment, dayMoments, momentPeriod, momentWhen, pendingFollowUp, whyChips,
   playsFor, playsPatch, playStats, works, statePatterns, momentDigestLines, DEFAULT_PLAYS, FOLLOW_MIN,
-  momentAgo, nMoments,
+  momentAgo, nMoments, energyPeak,
 } from '../js/state.js';
 import { normalizeSettings, addDays } from '../js/logic.js';
 
@@ -169,4 +169,14 @@ test('حالتي: «من ساعتين» و«٣ لحظات» بالعدّ الع�
   assert.equal(momentAgo(m, T0 + 2 * FOLLOW_MIN), 'من ساعتين');
   assert.equal(momentAgo(m, T0 + 5 * FOLLOW_MIN), 'من ٥ ساعات');
   assert.deepEqual([1, 2, 3, 10, 11].map(nMoments), ['لحظة', 'لحظتين', '٣ لحظات', '١٠ لحظات', '١١ لحظة']);
+});
+
+test('حالتي: أعلى فترة طاقة (لـ «اعمل إيه» في «اتجاهي»)، ومن غير بيانات كفاية أو فرق واضح null', () => {
+  const { today, days } = fakeMonth();
+  const settings = normalizeSettings({});
+  // بعد الفجر: ١٠ أيام ٣ و١٨ يوم ٤ = ٣٫٦
+  assert.deepEqual(energyPeak(days, { today, settings }), { k: 'p1', label: 'بعد الفجر', a: 3.6 });
+  assert.equal(energyPeak(days.slice(0, 4), { today, settings }), null);
+  const flat = days.map(({ key }) => ({ key, data: { p1e: 3, p2e: 3, p3e: 3, p4e: 3 } }));
+  assert.equal(energyPeak(flat, { today, settings }), null);
 });

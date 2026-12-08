@@ -282,7 +282,8 @@ function pickGood(projects, rows, allOk) {
   const okP = projects.find((p) => p.state === 'ok' || p.state === 'done');
   if (okP && !allOk && okP.short) return `أحسن حاجة: ${okP.short} ${okP.state === 'done' ? 'خلص' : 'في معاده'}`;
   const inRange = rows.filter((r) => r.v != null && r.state === 'ok').sort((a, b) => goodRank(a) - goodRank(b))[0];
-  if (inRange) return `أحسن حاجة: ${inRange.name} في المطلوب`;
+  // التلفون والتشتيت ليهم حد مش مطلوب: «تشتيت في المطلوب» كانت بتقول إن التشتيت حاجة مطلوبة
+  if (inRange) return `أحسن حاجة: ${inRange.name} ${inRange.id === 'phone' ? 'تحت الحد' : 'في المطلوب'}`;
   return '';
 }
 
@@ -312,19 +313,28 @@ export function valTxt(r) {
 /**
  * ٣ اقتراحات بالكتير، الأهم الأول: المشروع اللي ورا أكتر، وبعدين النوم والتلفون لو بره المطلوب، وبعدين الشغل والتعلم والعادات.
  * كل اقتراح { id, why, act } — why السبب بالأرقام، act تعمل إيه (جملة قصيرة تنفع قاعدة).
+ * peak = أعلى فترة طاقة من «حالتي» (energyPeak) أو null: لو موجودة، خطوة المشروع والتعلم بيتحطوا فيها
+ * بدل «قبل الضهر» و«الصبح» الثابتين، ورقم الطاقة بيتقال مرة واحدة في أول اقتراح بيستخدمها.
  */
-export function suggestions(projects, rows, phone, settings, habits = null) {
+export function suggestions(projects, rows, phone, settings, habits = null, peak = null) {
   const cfg = normalizeSettings(settings);
   const out = [];
   const get = (id) => rows.find((r) => r.id === id);
+  let peakSaid = false;
+  const peakWhy = () => {
+    if (!peak || peakSaid) return '';
+    peakSaid = true;
+    return `. وطاقتك أعلى ${peak.label} (${fmtNum(peak.a)} من ٥)`;
+  };
   const late = projects.filter((p) => p.state === 'late' || p.state === 'stopped').sort((a, b) => (b.gap || 0) - (a.gap || 0));
   if (late[0]) {
     const p = late[0];
+    const when = peak ? ` ${peak.label}` : '';
     out.push({
       id: `p:${p.id}`,
-      why: p.state === 'stopped' ? `${p.short} مافيهوش ولا خطوة من فترة` : `${p.short} ورا ${STEP_WORD(p.gap)}`,
-      act: p.next ? `الحد الأدنى كل يوم: «${p.next.length > 40 ? `${p.next.slice(0, 40)}…` : p.next}»` : `خطوة واحدة في ${p.short} كل يوم`,
-      rule: `خطوة ${p.short} قبل الضهر`,
+      why: `${p.state === 'stopped' ? `${p.short} مافيهوش ولا خطوة من فترة` : `${p.short} ورا ${STEP_WORD(p.gap)}`}${peakWhy()}`,
+      act: p.next ? `الحد الأدنى كل يوم${when}: «${p.next.length > 40 ? `${p.next.slice(0, 40)}…` : p.next}»` : `خطوة واحدة في ${p.short} كل يوم${when}`,
+      rule: `خطوة ${p.short} ${peak ? peak.label : 'قبل الضهر'}`,
     });
   }
   const sl = get('sleep');
@@ -345,7 +355,11 @@ export function suggestions(projects, rows, phone, settings, habits = null) {
   const wk = get('work');
   if (wk?.state === 'attn') out.push({ id: 'work', why: `الشغل ${hTxt(wk.v)} في اليوم، والمطلوب ${fmtNum(cfg.workTarget)}`, act: 'ابدأ بساعة شغل قبل الضهر', rule: 'ساعة شغل قبل الضهر' });
   const ln = get('learn');
-  if (ln?.state === 'attn') out.push({ id: 'learn', why: `التعلم ${hTxt(ln.v)} في اليوم، والتركيز ${fmtNum(cfg.deepTarget)}`, act: 'ساعة تعلم ثابتة الصبح وإنت فايق', rule: 'ساعة تعلم الصبح' });
+  if (ln?.state === 'attn') {
+    out.push(peak
+      ? { id: 'learn', why: `التعلم ${hTxt(ln.v)} في اليوم، والتركيز ${fmtNum(cfg.deepTarget)}${peakWhy()}`, act: `ساعة تعلم ثابتة ${peak.label}`, rule: `ساعة تعلم ${peak.label}` }
+      : { id: 'learn', why: `التعلم ${hTxt(ln.v)} في اليوم، والتركيز ${fmtNum(cfg.deepTarget)}`, act: 'ساعة تعلم ثابتة الصبح وإنت فايق', rule: 'ساعة تعلم الصبح' });
+  }
   const hb = get('habits');
   if (habits && hb?.v != null && habits.total && hb.v < habits.total * 0.4) {
     const top = [...habits.rows].sort((a, b) => b.done - a.done).slice(0, 3).map((r) => r.n);

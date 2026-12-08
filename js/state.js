@@ -191,6 +191,36 @@ function whyLine(id, lead, list, min = 3) {
 }
 
 /**
+ * أعلى وأوطى فترة في الطاقة: كل فترة فيها ٣ تقييمات على الأقل، والفرق بينهم نص درجة أو أكتر، وإلا null.
+ * { hi, lo } وكل واحد { k, label, a (المتوسط), low (مرات نزلت لـ ٢ أو أقل) }.
+ */
+function periodPeak(W, pers) {
+  const rows = pers.map(([k, label]) => {
+    const vals = W.map(({ data }) => energyOf(data, k)).filter((v) => v != null);
+    return { k, label, vals, a: avg(vals), low: vals.filter((v) => v <= 2).length };
+  }).filter((x) => x.vals.length >= 3);
+  if (rows.length < 2) return null;
+  const lo = rows.reduce((m, x) => (x.a < m.a ? x : m));
+  const hi = rows.reduce((m, x) => (x.a > m.a ? x : m));
+  return hi.a - lo.a >= 0.5 ? { hi, lo } : null;
+}
+
+/**
+ * أعلى فترة طاقة من آخر ٤ أسابيع، لـ «اعمل إيه» في «اتجاهي» (2026-12-08): بدل «ساعة تعلم الصبح» الثابتة،
+ * الاقتراح بيقول الفترة اللي طاقتك فيها أعلى فعلاً. نفس شروط سطر «طاقتك بتوطى» في «حالتي» (٥ أيام فيهم طاقة)،
+ * فالاتنين مايقولوش كلام مختلف. { k, label, a } أو null لو البيانات مش كفاية أو مفيش فرق واضح.
+ */
+export function energyPeak(days, { today, settings } = {}) {
+  const ds = [3, 4, 5].includes(+settings?.dayStart) ? +settings.dayStart : 4;
+  const pers = periodsFor(ds);
+  const W = windowDays(days, today);
+  const rated = W.filter(({ data }) => pers.some(([k]) => energyOf(data, k) != null));
+  if (rated.length < 5) return null;
+  const pk = periodPeak(W, pers);
+  return pk ? { k: pk.hi.k, label: pk.hi.label, a: Math.round(pk.hi.a * 10) / 10 } : null;
+}
+
+/**
  * الأنماط من آخر ٤ أسابيع لحد today. بيرجّع { lines, need }:
  * lines = [{ id, lead, text }] بترتيب أسئلتك (إمتى الطاقة بتوطى وليه، وإمتى بتتشتت وليه، وإيه اللي بيضايقك
  * وبتبقى إزاي بعده، وإيه اللي بيفرق معاك). كل سطر بيطلع بس لما الأيام كفاية والفرق واضح.
@@ -209,20 +239,14 @@ export function statePatterns(days, { today, settings } = {}) {
   // ١. إمتى الطاقة بتوطى: بالفترة، وباليوم في الأسبوع
   const energyDays = W.filter(({ data }) => dayAvg(data) != null);
   if (energyDays.length >= 5) {
-    const rows = pers.map(([k, label]) => {
-      const vals = W.map(({ data }) => energyOf(data, k)).filter((v) => v != null);
-      return { label, vals, a: avg(vals), low: vals.filter((v) => v <= 2).length };
-    }).filter((x) => x.vals.length >= 3);
-    if (rows.length >= 2) {
-      const lo = rows.reduce((m, x) => (x.a < m.a ? x : m));
-      const hi = rows.reduce((m, x) => (x.a > m.a ? x : m));
-      if (hi.a - lo.a >= 0.5) {
-        push({
-          id: 'lowWhen',
-          lead: `طاقتك بتوطى ${lo.label}`,
-          text: `متوسطها ${r1(lo.a)} من ٥، وأعلاها ${hi.label} (${r1(hi.a)})${lo.low ? `. ونزلت لـ ٢ أو أقل ${times(lo.low)}` : ''}`,
-        });
-      }
+    const pk = periodPeak(W, pers);
+    if (pk) {
+      const { lo, hi } = pk;
+      push({
+        id: 'lowWhen',
+        lead: `طاقتك بتوطى ${lo.label}`,
+        text: `متوسطها ${r1(lo.a)} من ٥، وأعلاها ${hi.label} (${r1(hi.a)})${lo.low ? `. ونزلت لـ ٢ أو أقل ${times(lo.low)}` : ''}`,
+      });
     }
     if (energyDays.length >= 14) {
       const byWd = new Map();

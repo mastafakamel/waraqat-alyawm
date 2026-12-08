@@ -209,6 +209,8 @@ function winCtx() {
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
     prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen,
+    // «قواعدك» بتتعلّم في «اليوم» (2026-12-08)، فقواعد أسبوع اليوم المفتوح بتتحسب هنا بس وإنت على «اليوم»
+    rules: state.tab === 'day' && state.cur <= state.today ? rulesNow(allDaysSync(), state.cur) : null,
   };
 }
 const sx = () => ({ configured: configured(), ...syncInfo });
@@ -236,7 +238,8 @@ function restoreScroll(view, keep) {
 function render() {
   const ctx = winCtx();
   const onDir = state.tab === 'dir';
-  const top = onDir ? directionHeader(state, rangeKeys(state.today, ui.dirRange, state.periods).label)
+  // «آخر ٧ أيام» مكتوبة على الزرار المختار، فالهيدر بيقول المدة بس لـ «من أول الفترة» (فيها عدد الأيام)
+  const top = onDir ? directionHeader(state, ui.dirRange === 'p' ? rangeKeys(state.today, 'p', state.periods).label : '')
     : state.tab === 'tasks' ? planHeader(state) : state.tab === 'ideas' ? ideasHeader(state) : renderHeader(state, ctx);
   setHtml($('#top'), top);
   updateStatus($('#top'), state);

@@ -1088,6 +1088,8 @@ test('تاب الوقت: المجالات بتترتب بالأكتر استخد
 
 test('حكم اليوم: الهدف الأول وبعده عادتك، والنهارده "فاضل" مش "ناقص"', () => {
   assert.equal(durAr(20), '٢٠ دقيقة');
+  assert.equal(durAr(10), '١٠ دقايق'); // من ٣ لـ ١٠ جمع
+  assert.equal(durAr(3), '٥ دقايق');
   assert.equal(durAr(60), 'ساعة');
   assert.equal(durAr(90), 'ساعة ونص');
   assert.equal(durAr(120), 'ساعتين');
