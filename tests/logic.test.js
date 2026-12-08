@@ -1523,3 +1523,53 @@ test('fmtShort: المبالغ الكبيرة بتتكتب قصيرة ومن غ�
   assert.equal(fmtShort(-1250000), '−' + fmtNum(1.3) + ' مليون');
   assert.equal(fmtShort(0), fmtNum(0));
 });
+
+test('تحدّي الفترة = مشروع من «الخطة»: التقدّم من خطوات المشروع نفسه (goal:<id>)', () => {
+  const proj = {
+    id: 'p1', kind: 'project', t: 'أخلّص الكورس', steps: [
+      { id: 's1', t: 'درس ١', done: true, doneOn: '2026-11-28' }, // قبل الفترة
+      { id: 's2', t: 'درس ٢', done: true }, // قديمة من غير يوم: بتتحسب قبل الفترة
+      { id: 's3', t: 'درس ٣', done: true, doneOn: '2026-12-03' }, // جوه الفترة
+      { id: 's4', t: 'درس ٤', done: false },
+      { id: 's5', t: 'درس ٥', done: false },
+      { id: 's6', t: 'درس ٦', done: false },
+    ],
+  };
+  const tasks = [
+    { id: 't1', t: 'ملخص', goalId: 'p1', done: true, dAt: new Date('2026-12-05T12:00:00').getTime() }, // جوه الفترة
+    { id: 't2', t: 'مراجعة', goalId: 'p1', done: false },
+    { id: 't3', t: 'مش تبعه', goalId: 'p9', done: true, dAt: new Date('2026-12-05T12:00:00').getTime() },
+  ];
+  const per = { id: 'per1', name: 'دفعة ديسمبر', from: '2026-12-01', to: '2026-12-31', goal: { title: 'اسم قديم', kind: 'project', source: 'goal:p1' } };
+
+  const ev = evalPeriodGoal(per, { goals: [proj], tasks, today: '2026-12-08' });
+  assert.equal(ev.projectId, 'p1');
+  assert.equal(ev.title, 'أخلّص الكورس'); // الاسم الحي للمشروع، مش المتسجل في الفترة
+  assert.equal(ev.target, 6); // اللي كان فاضل يوم ما الفترة بدأت (٨ − ٢)
+  assert.equal(ev.cur, 2); // درس ٣ + المهمة
+  assert.equal(ev.left, 4);
+  assert.equal(ev.pct, 33);
+  assert.equal(ev.nextStep, 'درس ٤');
+  assert.equal(ev.isBehind, false); // ٣٣٪ والوقت ٢٦٪
+
+  const late = evalPeriodGoal(per, { goals: [proj], tasks, today: '2026-12-25' });
+  assert.equal(late.isBehind, true); // ٣٣٪ والوقت ٨١٪
+  assert.equal(late.status, 'attn');
+
+  // كل الخطوات خلصت جوه الفترة
+  const doneProj = { ...proj, steps: proj.steps.map((s) => (s.done ? s : { ...s, done: true, doneOn: '2026-12-10' })) };
+  const doneTasks = tasks.map((t) => (t.id === 't2' ? { ...t, done: true, dAt: new Date('2026-12-10T12:00:00').getTime() } : t));
+  const evDone = evalPeriodGoal(per, { goals: [doneProj], tasks: doneTasks, today: '2026-12-12' });
+  assert.equal(evDone.left, 0);
+  assert.equal(evDone.succeeded, true);
+
+  // المشروع اتمسح: الفترة مابتكسرش
+  const gone = evalPeriodGoal(per, { goals: [], tasks: [], today: '2026-12-08' });
+  assert.equal(gone.title, 'اسم قديم');
+  assert.equal(gone.sourceLabel, 'المشروع ده اتمسح');
+
+  // ملخص الذكاء الاصطناعي بيشوف نفس الأرقام
+  const line = periodGoalDigestLines([per], { goals: [proj], tasks, today: '2026-12-08' })[0];
+  assert.match(line, /أخلّص الكورس/);
+  assert.match(line, /33% \(2\/6 خطوة/);
+});

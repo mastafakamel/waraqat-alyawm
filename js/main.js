@@ -188,7 +188,7 @@ function winCtx() {
   const hb = onDay && win.ready ? dayBaselines(days, state.cur, state.settings) : undefined;
   const curPeriod = periodOf(state.periods, state.cur);
   const periodEv = curPeriod
-    ? evalPeriodGoal(curPeriod, { days: allDaysSync(), metrics: state.metrics, today: state.today, settings: state.settings })
+    ? evalPeriodGoal(curPeriod, { days: allDaysSync(), metrics: state.metrics, goals: state.goals, tasks: state.tasks, today: state.today, settings: state.settings })
     : null;
   const prevDay = win.days.get(addDays(state.today, -1)) || {};
   const prevNextp = (prevDay.nextp || '').trim();
@@ -294,7 +294,7 @@ function render() {
     if (ui.pdet) {
       const p = state.periods.find((x) => String(x.id) === String(ui.pdet));
       if (p) {
-        const pev = evalPeriodGoal(p, { days: allDaysSync(), metrics: state.metrics, today: state.today, settings: state.settings });
+        const pev = evalPeriodGoal(p, { days: allDaysSync(), metrics: state.metrics, goals: state.goals, tasks: state.tasks, today: state.today, settings: state.settings });
         updatePeriodDetail(sh, p, pev, state);
       }
     }
@@ -981,18 +981,27 @@ function openPeriodDetail(id) {
   ui.pdet = p.id;
   ui.pf = null;
   openSheet({ ...periodDetailSheet(p), onClose: () => { ui.pdet = null; } });
-  const ev = evalPeriodGoal(p, { days: allDaysSync(), metrics: state.metrics, today: state.today, settings: state.settings });
+  const ev = evalPeriodGoal(p, { days: allDaysSync(), metrics: state.metrics, goals: state.goals, tasks: state.tasks, today: state.today, settings: state.settings });
   updatePeriodDetail(sheetEl(), p, ev, state);
 }
 
+/** المشاريع الشغّالة بنفس ترتيب «الخطة»: اختيارات تحدّي الفترة من نوع «مشروع». */
+function activeProjectOpts() {
+  const sys = sysNow();
+  return (sys.activeChain ? [sys.activeChain, ...sys.extraActiveProjects] : []).map(({ project: p }) => ({ id: String(p.id), t: p.t }));
+}
 function defaultPeriodSource(kind) {
-  if (kind === 'project') return 'steps';
+  // المشروع بيتقاس من مشروع شغّال في «الخطة» (2026-12-08)، ولو مفيش: ساعات الشغل
+  if (kind === 'project') {
+    const first = activeProjectOpts()[0];
+    return first ? `goal:${first.id}` : 'work';
+  }
   return 'manual';
 }
 function defaultPeriodUnit(kind, src) {
   if (kind === 'build') return 'يوم';
   if (kind === 'quit') return 'يوم نضيف';
-  if (kind === 'project') return src === 'steps' ? 'خطوة' : src === 'work' || src.startsWith('proj:') ? 'ساعة' : 'وحدة';
+  if (kind === 'project') return src === 'steps' || src.startsWith('goal:') ? 'خطوة' : src === 'work' || src.startsWith('proj:') ? 'ساعة' : 'وحدة';
   if (src === 'spend' || src === 'income') return 'ج';
   if (src === 'work') return 'ساعة';
   return '';
@@ -1005,7 +1014,9 @@ function openPeriodForm(id, prefill = null) {
   const len = p ? 0 : 11;
   const from = p ? p.from : state.today;
   const to = p ? p.to : addDays(state.today, len - 1);
-  const gKind = g?.kind || prefill?.gKind || 'build';
+  const projOpts = activeProjectOpts();
+  // فترة جديدة: التحدّي الافتراضي مشروع من الشغّالين، ولو مفيش مشاريع: عادة زي الأول
+  const gKind = g?.kind || prefill?.gKind || (projOpts.length ? 'project' : 'build');
   const gSource = g?.source || defaultPeriodSource(gKind);
   const daysLen = Math.max(1, Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 864e5) + 1);
   ui.pdet = null;
@@ -1022,6 +1033,9 @@ function openPeriodForm(id, prefill = null) {
     gTarget: g?.target != null ? String(g.target) : String(Math.max(1, Math.round(daysLen * 0.8))),
     gUnit: g?.unit ?? defaultPeriodUnit(gKind, gSource),
     gStepsText: Array.isArray(g?.steps) ? g.steps.map((x) => x.t).join('\n') : '',
+    // فترة قديمة ليها خطوات خاصة بيها: الاختيار ده بيفضل ظاهر ليها بس
+    hadSteps: g?.source === 'steps',
+    projOpts,
     fromBacklogId: prefill?.fromBacklogId || null,
     fromReview: !!prefill?.fromReview,
   };
@@ -1047,14 +1061,20 @@ function savePeriodForm() {
     return;
   }
   const name = (sh?.querySelector('[data-role="pfname"]')?.value ?? f.name ?? '').trim();
-  const gTitle = (sh?.querySelector('[data-role="pgtitle"]')?.value ?? f.gTitle ?? '').trim();
+  // تحدّي «مشروع»: اسمه هو اسم المشروع، ومالوش رقم مستهدف (بيتقاس من خطوات المشروع نفسه)
+  const isProj = f.gKind === 'project' && String(f.gSource || '').startsWith('goal:');
+  const proj = isProj ? (state.goals || []).find((x) => String(x.id) === f.gSource.slice(5)) : null;
+  const gTitle = isProj
+    ? (proj?.t || '').trim()
+    : (sh?.querySelector('[data-role="pgtitle"]')?.value ?? f.gTitle ?? '').trim();
 
   let goal;
   if (gTitle) {
     const old = f.id ? findPeriod(f.id)?.goal : null;
     const isSteps = f.gKind === 'project' && f.gSource === 'steps';
-    const tVal = isSteps ? 0 : readNumber(sh?.querySelector('[data-role="pgtarget"]')?.value ?? f.gTarget);
-    if (!isSteps && (!tVal || tVal <= 0)) {
+    const noNums = isSteps || isProj;
+    const tVal = noNums ? 0 : readNumber(sh?.querySelector('[data-role="pgtarget"]')?.value ?? f.gTarget);
+    if (!noNums && (!tVal || tVal <= 0)) {
       toastErr('اكتب الرقم المستهدف لنجاح الفترة');
       sh?.querySelector('[data-role="pgtarget"]')?.focus();
       return;
@@ -1070,7 +1090,7 @@ function savePeriodForm() {
       kind: f.gKind,
       source: f.gSource,
       ...(f.gKind === 'target' ? { dir: f.gDir === 'max' ? 'max' : 'min' } : {}),
-      ...(isSteps ? { steps } : { target: tVal, unit }),
+      ...(isSteps ? { steps } : isProj ? {} : { target: tVal, unit }),
       ...(old?.log ? { log: old.log } : {}),
       ...(old?.val != null ? { val: old.val } : {}),
     };
@@ -1470,6 +1490,7 @@ function openFilterSheet(prefill = {}) {
     linkActive: !!sys.activeProject,
     swapTaskId: '',
     fromReview: !!prefill.fromReview,
+    fromArea: !!prefill.fromArea && areas.some((a) => a.id === prefill.p),
   };
   openSheet({
     ...filterSheet(ui.flt, sys, state),
@@ -2389,7 +2410,6 @@ document.addEventListener('click', async (e) => {
     case 'planview':
       ui.planView = b.dataset.v;
       return render();
-    case 'planhab': ui.planHab = !ui.planHab; return render();
     // «اتجاهي»
     case 'dirrange':
       ui.dirRange = b.dataset.v;
@@ -2437,6 +2457,7 @@ document.addEventListener('click', async (e) => {
         p: b.dataset.p || undefined,
         st: b.dataset.st || undefined,
         parentId: b.dataset.parent || undefined,
+        fromArea: b.dataset.from === 'area',
       });
     case 'fltedit': return openFilterEdit(id);
     case 'fltp':

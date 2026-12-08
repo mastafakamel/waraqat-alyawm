@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = 'a7510f799b';
+const VERSION = 'a2fb21fda5';
 const FILES = [
   './',
   'index.html',
@@ -38,7 +38,6 @@ const FILES = [
   'js/views/month.js',
   'js/views/settings.js',
   'js/views/sheets.js',
-  'js/views/tasks.js',
   'js/views/time.js',
   'js/views/today.js',
   'js/week.js',

@@ -44,11 +44,13 @@ export function periodCardToday(p, ev, s) {
     }
   }
 
-  const valHtml = ev.kind === 'project' && ev.source === 'steps'
+  // تحدّي مشروع (خطوات الفترة القديمة، أو مشروع من «الخطة»): «X من Y خطوة» والجاية
+  const stepsLike = ev.kind === 'project' && (ev.source === 'steps' || !!ev.projectId);
+  const valHtml = stepsLike
     ? `${fmtNum(ev.cur)} <small>من ${fmtNum(ev.target)} خطوة</small>`
     : `${fmtNum(ev.cur)} <small>/ ${fmtNum(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}</small>`;
 
-  const footText = ev.kind === 'project' && ev.source === 'steps' && ev.nextStep
+  const footText = stepsLike && ev.nextStep
     ? `الجاية: <b>${esc(ev.nextStep)}</b>`
     : `${esc(ev.paceText)}`;
 
@@ -122,6 +124,11 @@ export function updatePeriodDetail(sh, p, ev, s) {
       }
     }
 
+    // تحدّي مشروع من «الخطة»: خطواته بتتعلّم في المشروع نفسه، فهنا باب ليه بس (مكان واحد لكل حاجة)
+    if (ev.projectId) {
+      controls = `<button type="button" class="gh full" data-act="gopen" data-id="${esc(ev.projectId)}">${ico('target')}<span>افتح المشروع وخطواته</span>${ic(P.chev)}</button>`;
+    }
+
     const stepsBox = ev.kind === 'project' && ev.source === 'steps' ? `<div class="blk">
         <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(ev.cur)} من ${fmtNum(ev.target)}</span></div>
         ${ev.steps?.length ? `<div class="list">${ev.steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
@@ -172,6 +179,10 @@ export function updatePeriodDetail(sh, p, ev, s) {
 }
 
 // ---------- فورم فترة جديدة / تعديل فترة وتحدّيها ----------
+/** «مشروع» أول اختيار في الفورم (2026-12-08). الترتيب في العرض بس: PERIOD_GOAL_KINDS[0] هو الافتراضي للبيانات القديمة. */
+const PERIOD_KINDS_VIEW = [...PERIOD_GOAL_KINDS].sort(([a], [b]) => (b === 'project') - (a === 'project'));
+const pgPick = (pf, v, l) => `<button class="pk" type="button" data-act="pgsrc" data-v="${esc(v)}" data-keep aria-pressed="${pf.gSource === v}">${esc(l)}</button>`;
+
 export function periodFormSheet(pf) {
   const editing = !!pf.id;
   return {
@@ -190,11 +201,12 @@ export function periodFormSheet(pf) {
       </label>
       <div class="per">
         <span class="lbl">التحدّي الواحد للفترة دي</span>
-        <input class="fld" data-role="pgtitle" autocomplete="off" placeholder="مثلاً: أنام قبل ١٢، أخلّص موقع، أبطل سوشيال بالليل…" value="${esc(pf.gTitle || '')}">
-        <span class="lbl" style="margin-top:6px">نوع التحدّي</span>
         <div class="mode-grid2" role="group" aria-label="نوع تحدّي الفترة">
-          ${PERIOD_GOAL_KINDS.map(([k, l, icon]) => `<button class="mopt" type="button" data-act="pgkind" data-v="${k}" data-keep aria-pressed="false">${ico(icon)}<span>${l}</span></button>`).join('')}
+          ${PERIOD_KINDS_VIEW.map(([k, l, icon]) => `<button class="mopt" type="button" data-act="pgkind" data-v="${k}" data-keep aria-pressed="false">${ico(icon)}<span>${l}</span></button>`).join('')}
         </div>
+        <label class="f" data-out="pgtitlebox" style="margin-top:8px"><span class="lbl">اسم التحدّي</span>
+          <input class="fld" data-role="pgtitle" autocomplete="off" placeholder="مثلاً: أنام قبل ١٢، أبطل سوشيال بالليل…" value="${esc(pf.gTitle || '')}">
+        </label>
         <div class="blk" data-out="pgsrc" style="margin-top:8px"></div>
         <div data-out="pgnums" style="margin-top:8px"></div>
       </div>
@@ -241,17 +253,18 @@ export function updatePeriodForm(sh, pf, s) {
     ];
     srcHtml = `<div><span class="lbl">طريقة القياس</span><div class="picks">${opts.map(([v, l]) => `<button class="pk" type="button" data-act="pgsrc" data-v="${esc(v)}" data-keep aria-pressed="${pf.gSource === v}">${esc(l)}</button>`).join('')}</div></div>`;
   } else if (pf.gKind === 'project') {
-    const opts = [
-      ['steps', 'خطوات فرعية (Checklist)'],
-      ['work', 'تلقائي: ساعات الشغل'],
+    // مشروع من «الخطة» (تقدّمه من خطواته نفسها)، والطرق التانية تحت. «خطوات فرعية» للفترات القديمة اللي كانت بيها بس
+    const projs = pf.projOpts || [];
+    const others = [
+      ...(pf.hadSteps ? [['steps', 'خطوات الفترة القديمة']] : []),
+      ['work', 'ساعات الشغل'],
       ...(s.settings.projects || []).map((p) => [`proj:${p}`, `تصنيف الشغل: ${p}`]),
-      ['manual_num', 'رقم / وحدات يدوي'],
+      ['manual_num', 'رقم يدوي'],
     ];
-    srcHtml = `<div><span class="lbl">طريقة القياس</span><div class="picks">${opts.map(([v, l]) => `<button class="pk" type="button" data-act="pgsrc" data-v="${esc(v)}" data-keep aria-pressed="${pf.gSource === v}">${esc(l)}</button>`).join('')}</div></div>`;
-    if (pf.gSource === 'steps' && !pf.id) {
-      srcHtml += `<label class="f" style="margin-top:8px"><span class="lbl">خطوات المشروع<small class="lbl-h">كل خطوة في سطر</small></span>
-        <textarea class="fld" rows="3" data-role="pgsteps" placeholder="الخطوة الأولى&#10;الخطوة التانية&#10;الخطوة التالتة">${esc(pf.gStepsText || '')}</textarea></label>`;
-    }
+    srcHtml = `${projs.length
+      ? `<div><span class="lbl">أنهي مشروع تخلّصه في الفترة دي؟<small class="lbl-h">التقدّم من خطواته نفسها</small></span><div class="picks">${projs.map((p) => pgPick(pf, `goal:${p.id}`, p.t)).join('')}</div></div>`
+      : '<p class="hint" style="margin:0">مفيش مشاريع شغّالة. شغّل مشروع من «المجمّد» الأول، أو قيس بطريقة من دول.</p>'}
+      <div style="margin-top:8px"><span class="lbl">${projs.length ? 'أو قيس بـ' : 'طريقة القياس'}</span><div class="picks">${others.map(([v, l]) => pgPick(pf, v, l)).join('')}</div></div>`;
   } else {
     // target
     const opts = [
@@ -270,8 +283,12 @@ export function updatePeriodForm(sh, pf, s) {
   }
   setHtml(srcBox, srcHtml);
 
+  // تحدّي المشروع اسمه اسم المشروع، ومالوش رقم ولا وحدة
+  const isProj = pf.gKind === 'project' && String(pf.gSource || '').startsWith('goal:');
+  const titleBox = sh.querySelector('[data-out="pgtitlebox"]');
+  if (titleBox) titleBox.hidden = isProj;
   const numBox = sh.querySelector('[data-out="pgnums"]');
-  if (pf.gKind === 'project' && pf.gSource === 'steps') {
+  if (pf.gKind === 'project' && (pf.gSource === 'steps' || isProj)) {
     setHtml(numBox, '');
   } else {
     const lbl = pf.gKind === 'build' ? 'عدد الأيام للنجاح' : pf.gKind === 'quit' ? 'عدد الأيام النضيفة للنجاح' : pf.gDir === 'max' ? 'السقف الأقصى' : 'الرقم المستهدف';
@@ -345,7 +362,7 @@ export function pastPeriodsSheet(s, days = []) {
   const curP = periodOf(s.periods, s.today);
   const past = (s.periods || []).filter((p) => p.id !== curP?.id).sort((a, b) => b.from.localeCompare(a.from));
   const rows = past.map((p) => {
-    const ev = evalPeriodGoal(p, { days, metrics: s.metrics, today: s.today, settings: s.settings });
+    const ev = evalPeriodGoal(p, { days, metrics: s.metrics, goals: s.goals, tasks: s.tasks, today: s.today, settings: s.settings });
     const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : `${fmtNum(ev.pct)}٪`}</span>` : '';
     return `<button class="srow srow-b" type="button" data-act="pdetail" data-id="${esc(p.id)}" style="width:100%;padding-inline:14px">
         <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? `، ${esc(ev.title)}` : ''}</span></span>

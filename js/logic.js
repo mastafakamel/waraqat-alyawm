@@ -45,7 +45,7 @@ export const TIME_CAT_COLORS = ['sleep', 'work', 'learn', 'move', 'health', 'dee
 export const PERIOD_GOAL_KINDS = [
   ['build', 'اكتساب عادة', 'check'],
   ['quit', 'إزالة عادة', 'alert'],
-  ['project', 'خطوات تخلّصها', 'tasks'],
+  ['project', 'مشروع تخلّصه', 'tasks'],
   ['target', 'رقم توصله أو سقف', 'target'],
 ];
 
@@ -1859,8 +1859,9 @@ export function summaryStart(periods, today) {
 /**
  * تقييم تحدّي الفترة (اكتساب عادة / إزالة عادة / خطوات تخلّصها / رقم توصله أو سقف).
  * period.goal = { title, kind, source, target, unit?, dir?, steps?, log?, val? }
+ * source = 'goal:<id>': التحدّي مشروع من «الخطة»، وتقدّمه من خطواته ومهامه المربوطة (محتاج goals وtasks).
  */
-export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKeyAt(), settings } = {}) {
+export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], tasks = [], today = dayKeyAt(), settings } = {}) {
   const g = period?.goal;
   if (!period || !g || !g.title) return null;
   const cfg = normalizeSettings(settings);
@@ -1883,6 +1884,9 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
   let sourceLabel = 'تسجيل يدوي';
   let steps = null;
   let nextStep = '';
+  let projectId = '';
+  let title = g.title;
+  let left = 0;
   const todayVal = g.log?.[today];
 
   // مساعدة لحساب أطول سلسلة متواصلة جوه الفترة
@@ -1976,7 +1980,27 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
     }
     pct = Math.min(100, Math.max(0, Math.round((cur / target) * 100)));
   } else if (kind === 'project') {
-    if (src === 'steps') {
+    if (src.startsWith('goal:')) {
+      // مشروع من «الخطة»: مفيش خطوات خاصة بالفترة، بنعدّ خطوات المشروع نفسه ومهامه المربوطة.
+      // اللي خلص قبل أول الفترة مش من شغلها: المطلوب من الفترة هو اللي كان فاضل يوم ما بدأت (والخطوة القديمة من غير يوم بتتحسب قبلها).
+      projectId = src.slice(5);
+      const proj = (goals || []).find((x) => String(x.id) === projectId) || null;
+      const pSteps = Array.isArray(proj?.steps) ? proj.steps : [];
+      const linked = (tasks || []).filter((t) => String(t.goalId || '') === projectId);
+      const total = pSteps.length + linked.length;
+      const doneAll = pSteps.filter((x) => x.done).length + linked.filter((t) => t.done).length;
+      const before = pSteps.filter((x) => x.done && (!x.doneOn || x.doneOn < period.from)).length
+        + linked.filter((t) => t.done && (!t.dAt || dayKeyAt(t.dAt, cfg.dayStart) < period.from)).length;
+      left = total - doneAll;
+      cur = doneAll - before;
+      target = total - before;
+      if (total && !target) { cur = total; target = total; }
+      unit = 'خطوة';
+      pct = target ? Math.min(100, Math.round((cur / target) * 100)) : 0;
+      nextStep = pSteps.find((x) => !x.done)?.t || linked.find((t) => !t.done)?.t || '';
+      sourceLabel = proj ? 'من خطوات المشروع ومهامه' : 'المشروع ده اتمسح';
+      if (proj?.t) title = proj.t;
+    } else if (src === 'steps') {
       steps = Array.isArray(g.steps) ? g.steps : [];
       cur = steps.filter((x) => x.done).length;
       target = steps.length;
@@ -2080,9 +2104,9 @@ export function evalPeriodGoal(period, { days = [], metrics = [], today = dayKey
   }
 
   return {
-    title: g.title, kind, kindLabel: kindMeta[1], kindIcon: kindMeta[2], source: src, sourceLabel,
+    title, kind, kindLabel: kindMeta[1], kindIcon: kindMeta[2], source: src, sourceLabel,
     cur, target, unit, pct, streak, slipped, isCap, succeeded, ended, status, isBehind,
-    statusText, paceText, steps, nextStep, todayVal,
+    statusText, paceText, steps, nextStep, todayVal, projectId, left,
     daysTotal: tp.daysTotal, daysPassed: tp.daysPassed, daysLeft: tp.daysLeft, timePct: tp.timePct,
   };
 }
@@ -3075,7 +3099,7 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   }
 
   const gDays = days || [{ key, data: d }, ...(prev ? [prev] : [])];
-  const pLines = periodGoalDigestLines(periods, { days: gDays, metrics, today: key, settings: cfg });
+  const pLines = periodGoalDigestLines(periods, { days: gDays, metrics, goals, tasks, today: key, settings: cfg });
   if (pLines.length) L.push(...pLines);
   const gLines = goalDigestLines(goals, { days: gDays, tasks, metrics, today: key, settings: cfg });
   if (gLines.length) L.push(...gLines);
@@ -3179,7 +3203,7 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
     const c = (k, v) => decs.filter((d) => d[k] === v).length;
     L.push(`القرارات: ${c('decs', 'fast')} بسرعة و${c('decs', 'slow')} بعد تفكير، و${c('deci', 'part')} بمعلومات ناقصة`);
   }
-  const pLines = periodGoalDigestLines(periods, { days, metrics, today: endKey, settings: cfg });
+  const pLines = periodGoalDigestLines(periods, { days, metrics, goals, tasks, today: endKey, settings: cfg });
   if (pLines.length) L.push(...pLines);
   const gLines = goalDigestLines(goals, { days, tasks, metrics, today: endKey, settings: cfg });
   if (gLines.length) L.push(...gLines);

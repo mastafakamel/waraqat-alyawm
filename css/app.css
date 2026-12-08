@@ -872,8 +872,6 @@ h3.blk-h { display: block; }
 .seg-top button.on { background: var(--surf2); color: var(--ink); font-weight: 600; box-shadow: var(--sheen); }
 .seg-cnt { font: 600 12px/1 var(--disp); padding: 4px 8px; border-radius: var(--r-ctl); background: var(--bg); color: var(--muted); }
 .seg-top button.on .seg-cnt { background: var(--attn-w); color: var(--attn); }
-.g-newbtn { flex: none; min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--pri); color: var(--on-pri); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.g-newbtn .ic { width: 16px; height: 16px; stroke-width: 2.2; }
 
 .gp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gp-cell { display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; border-inline-start: 1px solid var(--line); text-align: right; }
@@ -1149,7 +1147,6 @@ h3.blk-h { display: block; }
 .seg-top3 button { padding: 0 4px; font-size: 12px; gap: 4px; }
 .seg-top3 .seg-cnt { padding: 2px 4px; }
 .gp-v small { font: 400 14px var(--sans); color: var(--muted); }
-.chain-card { border-color: rgba(91, 192, 156, .34); }
 .chain-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .chain-arr { color: var(--muted); font-size: 14px; font-weight: 600; }
 .chain-gbtn { border: 0; min-height: 44px; padding: 0 8px; margin: -6px 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
@@ -1162,12 +1159,8 @@ h3.blk-h { display: block; }
 /* الخطة: «الخطوة الجاية» أكبر خط في كارت المشروع، وجنبها فعل واحد بس */
 .now-next { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .now-next-k { font-size: 12px; font-weight: 600; color: var(--muted); }
-.now-next-row { display: flex; align-items: center; gap: 8px; }
 .now-next-t { flex: 1; min-width: 0; font: 600 20px/1.4 var(--disp); color: var(--ink); }
 .now-next-t.mut { font-size: 16px; color: var(--muted); }
-.now-next-after { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.chain-more { margin: -2px -16px -13px; width: calc(100% + 32px); min-height: 44px; color: var(--muted); font-size: 14px; }
-.chain-more .ic { width: 16px; height: 16px; }
 .tk-s.mut { color: var(--muted); font-weight: 400; }
 .plan-h-sub { font-size: 12px; color: var(--muted); }
 .acard-go { width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
@@ -1176,7 +1169,6 @@ h3.blk-h { display: block; }
 .extra-warn { display: flex; flex-direction: column; gap: 8px; background: var(--attn-w); border-color: rgba(216, 178, 110, .34); color: var(--ink); }
 .extra-warn b, .extra-warn .hint { color: var(--ink); }
 
-.now-tacts { margin-top: -2px; }
 .done-det { border: 1px solid var(--line); border-radius: var(--r-grp); background: var(--surf); overflow: hidden; }
 .done-det summary { min-height: 44px; display: flex; align-items: center; padding: 0 var(--edge-box); font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .today-tfoot { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
@@ -1313,12 +1305,30 @@ h3.blk-h { display: block; }
 .seg-top button { min-height: 38px; border-radius: var(--r-in); font-weight: 400; }
 .seg-top button.on { background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); font-weight: 600; }
 .seg-cnt, .seg-top button.on .seg-cnt { padding: 0; background: none; color: var(--muted); font: 400 12px/1 var(--sans); }
-.g-newbtn { min-height: 44px; padding: 0 16px; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-weight: 600; }
-/* الخطة: كارت المشروع هو الصندوق الوحيد، وجواه نص مش صناديق، و«خلّصتها» هو الزرار الأساسي */
-.chain-card { border-color: var(--line2); border-radius: var(--r-grp); box-shadow: none; }
-.chain-card .apill { padding: 0; background: none; font-weight: 400; }
-.chain-card .chain-gbtn { padding: 0 4px; font-weight: 400; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
-.g-act.now-next-btn { border: 0; border-radius: var(--r-ctl); background: var(--pri); color: var(--on-pri); font-size: 14px; }
+/* الخطة (2026-12-08): المشاريع الشغّالة (لحد ٣) ورا بعض بنفس الكارت، وعليها توهّج أخضر هادي (لون «ماشي»).
+   الكارت كله زرار للتفاصيل، و«الجاية» صندوق ملوّن جواه من غير إطار. و«خلصت» بإطار مش بلون كامل،
+   عشان ٣ كروت = ٣ أزرار، وممنوع أكتر من زرار بلون كامل في الشاشة */
+:root { --glow: color-mix(in srgb, var(--mint) 18%, transparent); --glow-line: color-mix(in srgb, var(--mint) 38%, transparent); }
+.proj-stack { display: flex; flex-direction: column; gap: 16px; }
+.chain-card { gap: 12px; border-color: var(--glow-line); border-radius: var(--r-grp); box-shadow: 0 0 0 1px var(--glow-line), 0 0 24px var(--glow); }
+.chain-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; }
+.chain-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.chain-ctx { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.chain-ctx .ic { flex: none; width: 16px; height: 16px; }
+.chain-ctx bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chain-go { flex: none; display: inline-flex; color: var(--muted); }
+.chain-go .ic { width: 20px; height: 20px; }
+.chain-card .now-next { flex-direction: row; align-items: center; gap: 12px; padding: 12px; border-top: 0; border-radius: var(--r-ctl); background: var(--surf2); }
+.now-next-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chain-card .now-next-t { font-size: 16px; }
+.g-act.now-next-btn { min-height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--surf); color: var(--ink); font-size: 14px; }
+.g-act.now-next-btn.done { border-color: var(--glow-line); color: var(--done); }
+/* سطر «مشروع الفترة» على كارت المشروع (2026-12-08): نص رمادي، وأصفر لو ورا المعدّل بس */
+.proj-per { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; line-height: 1.5; text-align: right; }
+.proj-per .ic { flex: none; width: 16px; height: 16px; }
+.proj-per b { font-weight: 600; color: var(--ink); }
+.proj-per.attn, .proj-per.attn b { color: var(--attn); }
+.proj-per.done, .proj-per.done b { color: var(--done); }
 .hab-ov-h .apill { padding: 0; background: none; color: var(--muted); font-weight: 400; }
 .hab-ov-chips { gap: 8px; }
 .hchip { border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1px var(--line2); font-weight: 400; }
@@ -1723,9 +1733,6 @@ body { overflow-wrap: break-word; }
 .rv-pt b, .srow .m b, .srow .m .srow-next, .chain-title, .ex .w { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .now-next-t, .nb-what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 /* «بعدها»: كل خطوة في سطرها، وكل سطر بيتقص لوحده (الإنجليزي من آخره) */
-.now-next-after { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.now-next-after .lbl-s { font-weight: 600; }
-.now-next-after .nn-a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 
 /* ---------- تبديل واحد (2026-12-07) ----------
    أي «اختار واحد من ٢ أو ٣» بنفس الشكل: أقسام الخطة، والمدة في اتجاهي، ومصروف ودخل، والنوع والحالة في الفورم.

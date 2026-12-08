@@ -5,7 +5,7 @@
 import {
   TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
-  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, dateTitle, lateTasks, lateLine,
+  fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, lateTasks, lateLine,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { periodCardToday } from './settings.js';
@@ -41,7 +41,8 @@ function countWord(n, one, two, few, many) {
   return `${fmtNum(n)} ${n <= 10 ? few : many}`;
 }
 
-/** شريط التنقل فوق تبويبة «الخطة»: دلوقتي | المجمّد | المجالات + زرار «+ الفلتر» */
+/** شريط التنقل فوق تبويبة «الخطة»: دلوقتي | المجمّد | المجالات.
+ *  مفيش زرار إضافة هنا (2026-12-08): أي حاجة جديدة بتتضاف من صفحة مجالها بس («+ ضيف في …»). */
 export function planSwitch(sys, ui) {
   const cur = String(ui.planView || 'now');
   const tabCur = cur.startsWith('area:') ? 'areas' : cur;
@@ -51,17 +52,17 @@ export function planSwitch(sys, ui) {
         <button type="button" role="tab" class="${tabCur === 'frozen' ? 'on' : ''}" data-act="planview" data-v="frozen" aria-selected="${tabCur === 'frozen'}">المجمّد<span class="seg-cnt">${fmtNum(sys.frozenTotal)}</span></button>
         <button type="button" role="tab" class="${tabCur === 'areas' ? 'on' : ''}" data-act="planview" data-v="areas" aria-selected="${tabCur === 'areas'}">المجالات</button>
       </div>
-      <button type="button" class="g-newbtn" data-act="fltform">${ic(P.plus)}<span>الفلتر</span></button>
     </div>`;
 }
 
-/** هيدر تبويبة «الخطة»: الخطة بتتحسب من النهارده دايماً، فمفيش شريط أسبوع ولا اختيار يوم. */
+/** هيدر تبويبة «الخطة»: الخطة بتتحسب من النهارده دايماً، فمفيش شريط أسبوع ولا اختيار يوم.
+ *  وهو بيت الفترة (2026-12-08): «يوم ٨ من ٣١» بيفتح تفاصيلها، ومن غير فترة «ابدأ فترة». */
 export function planHeader(s) {
   const curP = periodOf(s.periods, s.today);
   const pd = periodDay(curP, s.today);
   const sub = pd
     ? `<button class="pday-btn" type="button" data-act="pdetail" data-id="${esc(curP.id)}">يوم ${fmtNum(pd.n)} من ${fmtNum(pd.of)}${curP.name ? `، ${esc(curP.name)}` : ' في الفترة'}</button>`
-    : `<span class="plan-h-sub">${esc(dateTitle(s.today))}</span>`;
+    : `<button class="pday-btn" type="button" data-act="pform">مفيش فترة شغّالة، ابدأ فترة</button>`;
   return `<div class="top-hero plan-h">
       <div class="top-dt">
         <h1 class="date">الخطة</h1>
@@ -110,21 +111,51 @@ function trackedProjLine(p, ev) {
 }
 
 /**
- * صف مشروع شغّال تاني (تحت «شغّال كمان»): اسمه ومجاله. ومشروع الخطوات بيقول كام خلص،
- * والخطوة الجاية، وجنبها «خلصت» عشان تعلّمها من غير ما تفتح التفاصيل (زي الكارت الكبير).
+ * كارت مشروع شغّال (2026-12-08). المشاريع الشغّالة (لحد ٣) كلها بنفس الكارت ورا بعض، وعليها توهّج.
+ * فوق: الهدف (أو المجال لو مفيش هدف) سطر صغير، والاسم، والنتيجة. والجزء ده كله زرار بيفتح التفاصيل.
+ * تحت: الشريط و«X من Y»، و«الجاية» في صندوق لوحدها وجنبها «خلصت».
  */
-function extraProjRow(ep, ea, eev, overLimit) {
-  const steps = (!ep.m || ep.m === 'steps') && Array.isArray(ep.steps) ? ep.steps : [];
-  const next = steps.find((x) => !x.done) || null;
-  const doneCnt = steps.filter((x) => x.done).length;
-  const meta = steps.length
-    ? `${esc(ea.name)}، ${doneCnt ? fmtNum(doneCnt) : 'لسه'} من ${fmtNum(steps.length)}`
-    : `${esc(ea.name)}${trackedProjLine(ep, eev) ? `، ${trackedProjLine(ep, eev)}` : ''}`;
-  return `<div class="srow">
-      <button class="srow-b" type="button" data-act="gopen" data-id="${esc(ep.id)}"><span class="m"><b>${esc(ep.t)}</b><span>${meta}</span>${next ? `<span class="srow-next">الجاية: <bdi>${esc(next.t)}</bdi></span>` : ''}</span></button>
-      ${next ? `<button class="g-act sm" type="button" data-act="gstog" data-gid="${esc(ep.id)}" data-sid="${esc(next.id)}" aria-label="خلّصت ${esc(next.t)}">${ic(P.check)}خلصت</button>` : ''}
-      ${overLimit ? `<button class="g-act sm attn" type="button" data-act="gfreeze" data-id="${esc(ep.id)}">جمّده</button>` : ''}
-    </div>`;
+function projectCardHtml({ project: p, goal, area, ev, openTasks }, periodLine = '') {
+  const id = esc(p.id);
+  return `<article class="gcard chain-card">
+      <button type="button" class="chain-head" data-act="gopen" data-id="${id}">
+        <span class="chain-txt">
+          <span class="chain-ctx">${ico(area.icon)}<bdi>${esc(goal ? goal.t : area.name)}</bdi></span>
+          <span class="chain-title">${esc(p.t)}</span>
+          ${p.outcome ? `<span class="chain-out">النتيجة: ${esc(p.outcome)}</span>` : ''}
+        </span>
+        <span class="chain-go" aria-hidden="true">${ic(P.chev)}</span>
+        <span class="sr">، كل الخطوات والتفاصيل</span>
+      </button>
+      ${projectProgressHtml(p, ev)}
+      ${periodLine}
+      ${nextStepHtml(p, openTasks)}
+    </article>`;
+}
+
+/**
+ * سطر «مشروع الفترة» على كارت المشروع اللي متختار تحدّي للفترة الشغّالة (2026-12-08):
+ * «مشروع «دفعة ديسمبر»: فاضل ٢٨ خطوة في ٢٣ يوم». أصفر لو ورا المعدّل (الأصفر معناه انتباه بس).
+ * دوسة بتفتح تفاصيل الفترة: ده بقى مكانها في «دلوقتي» بدل صف لوحده.
+ */
+function periodLineHtml(period, pev) {
+  if (!period || !pev) return '';
+  const name = period.name ? `مشروع «${esc(period.name)}»` : 'مشروع الفترة';
+  let txt;
+  let cls = '';
+  if (pev.left === 0 && pev.target > 0) {
+    txt = 'خلّصته في الفترة ✓';
+    cls = ' done';
+  } else {
+    txt = pev.daysLeft > 0
+      ? `فاضل ${fmtNum(pev.left)} خطوة في ${fmtDays(pev.daysLeft)}`
+      : `فاضل ${fmtNum(pev.left)} خطوة، والنهارده آخر يوم`;
+    if (pev.isBehind) {
+      txt += '، ورا المعدّل';
+      cls = ' attn';
+    }
+  }
+  return `<button type="button" class="proj-per${cls}" data-act="pdetail" data-id="${esc(period.id)}">${ic(P.clock)}<span><b>${name}:</b> ${txt}</span></button>`;
 }
 
 function projectProgressHtml(project, ev) {
@@ -141,58 +172,16 @@ function projectProgressHtml(project, ev) {
   const doneCnt = steps.filter((x) => x.done).length + (ev?.linked?.filter((t) => t.done).length || 0);
   const total = steps.length + (ev?.linked?.length || 0);
   if (!total) return '';
-  const pct = Math.round((doneCnt / total) * 100);
+  // «٢٠ من ٤٩» بس: النسبة كانت بتقول نفس المعلومة مرة تانية (2026-12-08)
   return `<div class="pace-wrap">
       <div class="m-segs" style="grid-template-columns:repeat(${Math.min(total, 12)},1fr)" aria-hidden="true">
         ${Array.from({ length: Math.min(total, 12) }, (_, i) => `<i class="${i < Math.round((doneCnt / total) * Math.min(total, 12)) ? 'on' : ''}"></i>`).join('')}
       </div>
       <div class="pace-meta">
-        <span class="pace-val">${fmtNum(doneCnt)} <small>من ${fmtNum(total)} خطوة ومهمة</small></span>
-        <span class="pace-tag done">${fmtNum(pct)}٪</span>
+        <span class="pace-val">${fmtNum(doneCnt)} <small>من ${fmtNum(total)}</small></span>
       </div>
     </div>`;
 }
-
-/** كارت «المشروع الواحد الشغّال دلوقتي» (يظهر في اليوم والخطة). */
-export function activeProjectToday(s, sys) {
-  const ch = sys?.activeChain;
-  if (!ch) {
-    if (!sys?.frozenProjects?.length) return '';
-    return `<section class="panel now-empty-card" aria-label="المشروع الشغّال">
-        <div class="gcard-h">
-          <span class="g-med sm">${ico('target')}</span>
-          <div class="g-main">
-            <span class="g-title">مفيش مشروع شغّال دلوقتي</span>
-            <span class="g-src">عندك ${countWord(sys.frozenProjects.length, 'مشروع واحد مجمّد', 'مشروعين مجمّدين', 'مشاريع مجمّدة', 'مشروع مجمّد')} مستني دوره</span>
-          </div>
-          <button type="button" class="g-act attn" data-act="planfrozen">افتح واحد${ic(P.chev)}</button>
-        </div>
-      </section>`;
-  }
-  const { project: p, goal, area, ev, nextStep } = ch;
-  const id = esc(p.id);
-  const firstOpenStep = Array.isArray(p.steps) ? p.steps.find((x) => !x.done) : null;
-  const actBtn = firstOpenStep
-    ? `<button type="button" class="g-act attn" data-act="gstog" data-gid="${id}" data-sid="${esc(firstOpenStep.id)}">${ic(P.check)}خلّصت الخطوة</button>`
-    : `<button type="button" class="g-act" data-act="gopen" data-id="${id}">التفاصيل${ic(P.chev)}</button>`;
-
-  return `<div class="sec"><b>المشروع الشغّال دلوقتي</b><span class="mut">١ فقط للتركيز</span></div>
-    <article class="gcard chain-card" aria-label="المشروع الشغّال دلوقتي">
-      ${chainCrumbs(area, goal)}
-      <button type="button" class="g-main chain-head" data-act="gopen" data-id="${id}">
-        <span class="chain-title">${esc(p.t)}</span>
-        ${p.outcome ? `<span class="chain-out">النتيجة: ${esc(p.outcome)}</span>` : ''}
-      </button>
-      ${projectProgressHtml(p, ev)}
-      <div class="g-foot">
-        <div class="g-next">${nextStep ? `الجاية: <b>${esc(nextStep)}</b>` : 'ضيف خطوات أو مهام للنهاردة'}</div>
-        ${actBtn}
-      </div>
-    </article>`;
-}
-
-/** التوافق مع الاستيراد القديم في today.js إن وُجد. */
-export const focusGoalsToday = activeProjectToday;
 
 /** صف مهمة في الخطة. «جمّد لبعدين» و«امسح» موجودين في شاشة تعديل المهمة (بعدين / امسح)،
  *  فمش بيتكرروا على كل صف. والتأخير بيتكتب رمادي: معلومة، مش إنذار (درس ١٧).
@@ -217,39 +206,34 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
     </div>`;
 }
 
-/** «الخطوة الجاية» في كارت المشروع: أكبر خط في الكارت وجنبها فعل واحد بس.
+/** «الجاية» في كارت المشروع: صندوق لوحدها وجنبها فعل واحد بس.
+ *  «بعدها…» اتشالت (2026-12-08): الخطوات كلها في التفاصيل، والعدد في «X من Y».
  *  «خلّصت المشروع» مابيظهرش هنا غير لما كل الخطوات تخلص؛ غير كده مكانه شاشة التفاصيل مع «جمّده». */
 function nextStepHtml(p, openTasks) {
   const id = esc(p.id);
   const steps = Array.isArray(p.steps) ? p.steps : [];
-  const openSteps = steps.filter((x) => !x.done);
-  const openLinked = openTasks || [];
-  const next = openSteps[0] || null;
-  const nextTask = next ? null : openLinked[0] || null;
-  const after = [...openSteps.slice(1), ...(next ? openLinked : openLinked.slice(1))].map((x) => x.t);
+  const next = steps.find((x) => !x.done) || null;
+  const nextTask = next ? null : (openTasks || [])[0] || null;
 
-  let body;
+  let label = 'الجاية';
+  let text = '';
+  let btn = '';
   if (next || nextTask) {
-    const btn = next
-      ? `<button type="button" class="g-act attn now-next-btn" data-act="gstog" data-gid="${id}" data-sid="${esc(next.id)}">${ic(P.check)}خلصت</button>`
-      : `<button type="button" class="g-act attn now-next-btn" data-act="tdone" data-id="${esc(nextTask.id)}">${ic(P.check)}خلصت</button>`;
-    body = `<div class="now-next-row">
-        <span class="now-next-t">${esc((next || nextTask).t)}</span>
-        ${btn}
-      </div>
-      ${after.length ? `<div class="now-next-after"><span class="lbl-s">بعدها</span>${after.slice(0, 2).map((t) => `<span class="nn-a">${esc(t)}</span>`).join('')}${after.length > 2 ? `<span class="nn-more">و${fmtNum(after.length - 2)} كمان</span>` : ''}</div>` : ''}`;
+    text = `<span class="now-next-t"><bdi>${esc((next || nextTask).t)}</bdi></span>`;
+    btn = next
+      ? `<button type="button" class="g-act now-next-btn" data-act="gstog" data-gid="${id}" data-sid="${esc(next.id)}" aria-label="خلّصت ${esc(next.t)}">${ic(P.check)}خلصت</button>`
+      : `<button type="button" class="g-act now-next-btn" data-act="tdone" data-id="${esc(nextTask.id)}" aria-label="خلّصت ${esc(nextTask.t)}">${ic(P.check)}خلصت</button>`;
   } else if (steps.length) {
-    body = `<div class="now-next-row">
-        <span class="now-next-t">كل الخطوات خلصت</span>
-        <button type="button" class="g-act done now-next-btn" data-act="garchopen" data-id="${id}">${ic(P.check)}خلّصت المشروع</button>
-      </div>`;
+    label = 'كل الخطوات خلصت';
+    btn = `<button type="button" class="g-act done now-next-btn" data-act="garchopen" data-id="${id}">${ic(P.check)}خلّصت المشروع</button>`;
   } else {
-    body = `<div class="now-next-row">
-        <span class="now-next-t mut">لسه مفيش خطوات</span>
-        <button type="button" class="g-act now-next-btn" data-act="gopen" data-id="${id}">${ic(P.plus)}حدّد الجاية</button>
-      </div>`;
+    label = 'لسه مفيش خطوات';
+    btn = `<button type="button" class="g-act now-next-btn" data-act="gopen" data-id="${id}">${ic(P.plus)}حدّد الجاية</button>`;
   }
-  return `<div class="now-next"><span class="now-next-k">الخطوة الجاية</span>${body}</div>`;
+  return `<div class="now-next">
+      <span class="now-next-m"><span class="now-next-k">${label}</span>${text}</span>
+      ${btn}
+    </div>`;
 }
 
 // ---------- شاشة ١: «دلوقتي» (المشروع الواحد + تحدّي الفترة + أهداف بقياس + ٣ مهام بالكتير + العادات) ----------
@@ -257,43 +241,29 @@ function renderNowView(s, sys, ctx = {}) {
   const projMap = new Map((s.goals || []).map((g) => [String(g.id), g]));
   const ch = sys.activeChain;
 
-  // ١. المشروع الشغّال دلوقتي (١ فقط)
+  // ١. المشاريع الشغّالة (لحد ٣): كلها بنفس الكارت ورا بعض (2026-12-08)
+  const chains = ch ? [ch, ...sys.extraActiveProjects] : [];
+  // لو تحدّي الفترة مشروع من دول، سطر الفترة بيظهر على كارته
+  const perProj = ctx.periodEv?.projectId || '';
+  const perLine = (c) => (perProj && String(c.project.id) === perProj ? periodLineHtml(ctx.curPeriod, ctx.periodEv) : '');
+  const overLimit = chains.length > ACTIVE_PROJECT_LIMIT;
   let projSection = '';
-  if (ch) {
-    const { project: p, goal, area, ev, openTasks } = ch;
-    const id = esc(p.id);
-    projSection = `<div class="sec"><b>المشروع الشغّال</b><span class="mut">${fmtNum(1 + sys.extraActiveProjects.length)} من ${fmtNum(ACTIVE_PROJECT_LIMIT)}</span></div>
-      <article class="gcard chain-card">
-        ${chainCrumbs(area, goal)}
-        <button type="button" class="g-main chain-head" data-act="gopen" data-id="${id}">
-          <span class="chain-title">${esc(p.t)}</span>
-          ${p.outcome ? `<span class="chain-out">النتيجة: ${esc(p.outcome)}</span>` : ''}
-          ${goal?.why ? `<span class="g-src">ليه: ${esc(goal.why)}</span>` : ''}
-        </button>
-        ${projectProgressHtml(p, ev)}
-        ${nextStepHtml(p, openTasks)}
-        <button type="button" class="lnk chain-more" data-act="gopen" data-id="${id}">كل الخطوات والتفاصيل${ic(P.chev)}</button>
-      </article>`;
+  if (chains.length) {
+    projSection = `<div class="sec"><b>المشاريع الشغّالة</b><span class="${overLimit ? 'ask' : 'mut'}">${fmtNum(chains.length)} من ${fmtNum(ACTIVE_PROJECT_LIMIT)}${overLimit ? '، فوق الحد' : ''}</span></div>
+      ${overLimit ? `<p class="hint" style="margin:0 0 8px">عندك أكتر من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. افتح اللي مش وقته وجمّده.</p>` : ''}
+      <div class="proj-stack">${chains.map((c) => projectCardHtml(c, perLine(c))).join('')}</div>`;
   } else {
-    projSection = `<div class="sec"><b>المشروع الشغّال دلوقتي</b><span class="mut">٠ من ١</span></div>
+    projSection = `<div class="sec"><b>المشاريع الشغّالة</b><span class="mut">٠ من ${fmtNum(ACTIVE_PROJECT_LIMIT)}</span></div>
       <div class="empty g-empty">
         <b>مفيش مشروع شغّال دلوقتي</b>
-        <p>القاعدة بسيطة: <b>مشروع كبير واحد بس</b> شغّال في المرة، والباقي مجمّد مش ممسوح — ولما يخلص تفتح اللي بعده.</p>
+        <p>لحد ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالين في نفس الوقت، والباقي مجمّد مش ممسوح. ولما واحد يخلص تفتح اللي بعده.</p>
         <div class="btns" style="margin-top:12px">
           ${sys.frozenProjects.length
             ? `<button type="button" class="pri" data-act="planview" data-v="frozen">افتح مشروع من المجمّد (${fmtNum(sys.frozenProjects.length)})</button>`
-            : `<button type="button" class="pri" data-act="fltform" data-kind="project" data-st="active">+ ابدأ أول مشروع بالفلتر</button>`}
-          <button type="button" data-act="fltform" data-kind="project" data-st="frozen">+ اركن مشروع مجمّد</button>
+            : `<button type="button" class="pri" data-act="planview" data-v="areas">روح للمجالات وضيف مشروع</button>`}
         </div>
       </div>`;
   }
-
-  // المشاريع الشغّالة كمان (لحد ٣ مع اللي فوق). ولو زادوا عن الحد (من بيانات قديمة) بيظهر تنبيه وزرار «جمّده»
-  const overLimit = 1 + sys.extraActiveProjects.length > ACTIVE_PROJECT_LIMIT;
-  const extraWarn = sys.extraActiveProjects.length
-    ? `<div class="sec"><b>شغّال كمان</b></div>
-      ${overLimit ? `<p class="hint" style="margin:0">عندك أكتر من ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع شغّالة. جمّد اللي مش وقته عشان التركيز.</p>` : ''}
-      <div class="list">${sys.extraActiveProjects.map(({ project: ep, area: ea, ev: eev }) => extraProjRow(ep, ea, eev, overLimit)).join('')}</div>` : '';
 
   // ٢. مهام النهاردة (٣ مهام بالكتير من الشغّال)
   const overCap = sys.todayOpen.count > TODAY_TASK_LIMIT;
@@ -307,7 +277,7 @@ function renderNowView(s, sys, ctx = {}) {
     ? `<button class="tk-lateline" type="button" data-act="latefix">${ic(P.clock)}<span>${lateLine(late.length)}</span>${ic(P.chev)}</button>` : '';
   const tasksBody = sys.todayOpen.list.length
     ? `<div class="list">${lateRow}${onTime.map((t) => taskRowHtml(t, s.today, projMap, false)).join('')}</div>`
-    : `<div class="list"><p class="empty-s">${sys.todayDone.length ? 'خلّصت مهام النهاردة كلها ✓' : 'مفيش مهام للنهاردة — اختار لحد ٣ مهام من الشغّال بس.'}</p></div>`;
+    : `<div class="list"><p class="empty-s">${sys.todayDone.length ? 'خلّصت مهام النهاردة كلها ✓' : 'مفيش مهام للنهاردة. هات واحدة من «المجمّد»، أو ضيفها من تفاصيل مشروعها.'}</p></div>`;
 
   const todayDoneBox = sys.todayDone.length
     ? `<details class="done-det"><summary>خلّصت النهاردة (${fmtNum(sys.todayDone.length)})</summary>
@@ -319,9 +289,6 @@ function renderNowView(s, sys, ctx = {}) {
       <span class="${capCls}">${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}${overCap ? '، فوق الحد' : atCap ? '، كفاية للنهاردة' : ''}</span>
     </div>
     ${tasksBody}
-    <div class="now-tacts">
-      <button type="button" class="gh full" data-act="fltform" data-kind="task" data-st="active">${ic(P.plus)} ${atCap ? 'ضيف أو بدّل مهمة للنهاردة (حد ٣)' : 'مهمة جديدة للنهاردة'}</button>
-    </div>
     ${todayDoneBox}`;
 
   // ٣. أهداف بقياس (تتحدّث تلقائي من العادات/الوقت أو عدّاد يدوي — من غير ما تكسر قاعدة المشروع الواحد)
@@ -351,62 +318,15 @@ function renderNowView(s, sys, ctx = {}) {
         }).join('')}
       </section>` : '';
 
-  // ٤. العادات الصغيرة الشغّالة (تخدم المجال مباشرة)
-  const areasWithHabits = sys.areas.filter((a) => a.activeHabits.length > 0);
-  const totalActHabits = areasWithHabits.reduce((sum, a) => sum + a.activeHabits.length, 0);
-  // العادات بتتسجل في «اليوم»، فهنا سطر واحد بيفتح التعديل. والأفكار جوه الخطة (بذرة مشروع أو مهمة)
-  const nIdeas = (s.ideas || []).length;
-  const moreSection = `<div class="sec"><b>العادات والأفكار</b></div>
-    <section class="v-list plan-more" aria-label="العادات والأفكار">
-      <button class="v-row x" type="button" data-act="planhab" aria-expanded="${!!ctx.habOpen}">
-        <span class="v-n">العادات الصغيرة</span><span class="v-v">${totalActHabits ? fmtNum(totalActHabits) : 'صفر'} <small>شغّالة</small></span>
-        <span class="v-ref">${ctx.habOpen ? 'دوس على عادة تعدّلها أو تجمّدها' : 'بتتسجل في «اليوم»، ودوس هنا تعدّلها'}</span>${ic(ctx.habOpen ? P.up : P.down2)}
-      </button>
-      <button class="v-row x" type="button" data-act="tab" data-tab="ideas">
-        <span class="v-n">الأفكار</span><span class="v-v">${nIdeas ? fmtNum(nIdeas) : 'صفر'}</span>
-        <span class="v-ref">اكتب فكرة، أو حوّل واحدة لمهمة أو مشروع</span>${ic(P.chev)}
-      </button>
-    </section>`;
-  const habitsSection = !ctx.habOpen ? '' : `
-    ${areasWithHabits.length ? `<section class="panel hab-overview">
-      ${areasWithHabits.map(({ area, activeHabits: hs }) => `<div class="hab-ov-grp">
-        <div class="hab-ov-h"><span class="apill on">${ico(area.icon)}<span>${esc(area.name)}</span></span></div>
-        <div class="hab-ov-chips">${hs.map((h) => habitChipHtml(h)).join('')}</div>
-      </div>`).join('')}
-      <button type="button" class="lnk" data-act="fltform" data-kind="habit" data-st="active">${ic(P.plus)} عادة صغيرة جديدة${ic(P.chev)}</button>
-    </section>` : `<div class="list"><p class="empty-s">مفيش عادات شغّالة دلوقتي. <button type="button" class="bk-link" data-act="fltform" data-kind="habit" data-st="active">+ ضيف عادة</button></p></div>`}`;
+  // ٤. تحدّي الفترة لو مش مشروع (عادة / رقم / سقف): كارته هنا. تحدّي المشروع سطر على كارت المشروع،
+  // والفترة نفسها بيتها الهيدر («يوم ٨ من ٣١» أو «ابدأ فترة»). العادات بيتها صفحة المجال وبتتسجل في «اليوم»،
+  // والأفكار اتنقلت لآخر «المجمّد» (2026-12-08).
+  // (ولو مشروع التحدّي مش شغّال دلوقتي، الكارت بيظهر برضه عشان الفترة ماتختفيش)
+  const perOnCard = !!perProj && chains.some((c) => String(c.project.id) === perProj);
+  const periodCard = ctx.periodEv && !perOnCard ? periodCardToday(ctx.curPeriod, ctx.periodEv, s) : '';
 
-  const periodCard = periodHome(s, ctx);
-
-  // الترتيب: تحذير كسر القاعدة ← المشروع ← تحدّي الفترة ← أهداف بقياس (العائد من يومك) ← المهام ← العادات
-  return `${projSection}${extraWarn}${periodCard}${trackedSection}${tasksSection}${moreSection}${habitsSection}`;
-}
-
-/**
- * الفترة وتحدّيها: بيتها هنا بس («اليوم» بيقول عليها في آخر يوم، والإعدادات مافيهاش نسخة).
- * فترة شغالة بتحدّي: الكارت. من غير تحدّي أو من غير فترة: سطر بيفتح التفاصيل أو «ابدأ فترة».
- * وتحتها باب «الفترات اللي فاتت» لو فيه.
- */
-function periodHome(s, ctx) {
-  const p = ctx.curPeriod;
-  const card = periodCardToday(p, ctx.periodEv, s);
-  const pastN = (s.periods || []).filter((x) => x.id !== p?.id).length;
-  const past = pastN ? `<button class="v-row x" type="button" data-act="ppast">
-      <span class="v-n">الفترات اللي فاتت</span><span class="v-v">${fmtNum(pastN)}</span>
-      <span class="v-ref">نتيجة كل تحدّي، ودرس كل فترة</span>${ic(P.chev)}
-    </button>` : '';
-  if (card) return `${card}${past ? `<section class="v-list plan-more" aria-label="الفترات اللي فاتت">${past}</section>` : ''}`;
-  const now = p
-    ? `<button class="v-row x" type="button" data-act="pdetail" data-id="${esc(p.id)}">
-        <span class="v-n">${esc(p.name || 'الفترة دي')}</span><span class="v-v">من غير تحدّي</span>
-        <span class="v-ref">حدّد تحدّي واحد تقيس عليه نجاحها</span>${ic(P.chev)}
-      </button>`
-    : `<button class="v-row x" type="button" data-act="pform">
-        <span class="v-n">مفيش فترة شغالة</span><span class="v-v">ابدأ فترة</span>
-        <span class="v-ref">أيام محددة وتحدّي واحد تقيس عليه نجاحها</span>${ic(P.chev)}
-      </button>`;
-  return `<div class="sec"><b>الفترة</b></div>
-    <section class="v-list plan-more" aria-label="الفترة">${now}${past}</section>`;
+  // الترتيب (2026-12-08): المشاريع الشغّالة ← مهام النهارده ← أهداف بقياس ← تحدّي الفترة (لو مش مشروع)
+  return `${projSection}${tasksSection}${trackedSection}${periodCard}`;
 }
 
 /** chip عادة: لمسة واحدة بتفتح التعديل، و«جمّد» اتنقل جوه شاشة التعديل (كان زرار على كل عادة). */
@@ -535,7 +455,6 @@ function renderFrozenView(s, ui, sys, rev) {
         </div>
         ${g.why ? `<p class="bk-why">ليه: ${esc(g.why)}</p>` : ''}
         <div class="g-foot">
-          <button type="button" class="bk-link" data-act="fltform" data-kind="project" data-p="${esc(area.id)}" data-parent="${esc(g.id)}">+ مشروع للهدف ده</button>
           <button type="button" class="g-act" data-act="gunfreeze" data-id="${esc(g.id)}">فعّل الهدف</button>
         </div>
       </article>`).join('')}</div>`;
@@ -562,7 +481,23 @@ function renderFrozenView(s, ui, sys, rev) {
       </div>`;
   }
 
-  return `${topBar}${areaBar}${sections}${doneLink}`;
+  // الأفكار في الآخر (2026-12-08): لسه مش مشروع ولا مهمة، فمكانها جنب المجمّد مش في «دلوقتي»
+  const nIdeas = (s.ideas || []).length;
+  const ideasRow = `<div class="sec"><b>الأفكار</b><span class="mut">${nIdeas ? fmtNum(nIdeas) : ''}</span></div>
+    <section class="v-list plan-more" aria-label="الأفكار">
+      <button class="v-row x" type="button" data-act="tab" data-tab="ideas">
+        <span class="v-n">${nIdeas ? 'كل الأفكار' : 'لسه مفيش أفكار'}</span><span class="v-v"></span>
+        <span class="v-ref">اكتب فكرة، أو حوّل واحدة لمهمة أو مشروع</span>${ic(P.chev)}
+      </button>
+    </section>`;
+  // الفترات اللي فاتت جنب «اللي خلصته»: الاتنين تاريخ مش شغل دلوقتي
+  const curP = periodOf(s.periods, s.today);
+  const pastN = (s.periods || []).filter((x) => x.id !== curP?.id && x.to < s.today).length;
+  const pastLink = pastN
+    ? `<button type="button" class="gh full" data-act="ppast">${ico('clock')}<span>الفترات اللي فاتت (${fmtNum(pastN)})</span>${ic(P.chev)}</button>`
+    : '';
+
+  return `${topBar}${areaBar}${sections}${ideasRow}${doneLink}${pastLink}`;
 }
 
 // ---------- شاشة ٣: «المجالات» (خريطة الحياة + شجرة كل مجال) ----------
@@ -622,12 +557,11 @@ function renderAreaTree(entry, sys) {
         <span class="g-med">${ico(area.icon)}</span>
         <div class="g-main">
           <span class="g-title">${esc(area.name)}</span>
-          <span class="g-src">${area.note ? esc(area.note) : 'عادات مباشرة + أهداف (ليه) ← مشاريع'}</span>
+          <span class="g-src">${area.note ? esc(area.note) : 'أي حاجة جديدة في المجال ده بتتضاف من هنا'}</span>
         </div>
       </div>
       <div class="adet-acts">
-        <button type="button" class="g-act" data-act="fltform" data-p="${aid}" data-kind="habit">+ عادة للمجال</button>
-        <button type="button" class="g-act attn" data-act="fltform" data-p="${aid}" data-kind="goal">+ هدف / مشروع</button>
+        <button type="button" class="g-act" data-act="fltform" data-p="${aid}" data-from="area">${ic(P.plus)}ضيف في «${esc(area.name)}»</button>
       </div>
     </section>`;
 
@@ -686,7 +620,7 @@ function renderAreaTree(entry, sys) {
           </div>
           ${trackHtml}
           ${projects.length ? `<div class="tree-children">${projects.map(projRow).join('')}</div>` : (!tracked ? '<p class="hint" style="margin:0">لسه مفيش مشروع مربوط بالهدف ده.</p>' : '')}
-          <button type="button" class="lnk" data-act="fltform" data-kind="project" data-p="${aid}" data-parent="${esc(g.id)}">${ic(P.plus)} مشروع يحقق الهدف ده${ic(P.chev)}</button>
+          <button type="button" class="lnk" data-act="fltform" data-kind="project" data-p="${aid}" data-parent="${esc(g.id)}" data-from="area">${ic(P.plus)} مشروع يحقق الهدف ده${ic(P.chev)}</button>
         </article>`;
     }).join('')}</div>`;
   } else {
@@ -723,7 +657,7 @@ export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
   if (view === 'frozen') return `${head}${ban}${renderFrozenView(s, ui, sys, rev)}`;
   if (view === 'areas') return `${head}${ban}${renderAreasMap(sys)}`;
   // «مراجعة الأسبوع» اتشالت من هنا (٤ ديسمبر ٢٠٢٦): بقت تاب «اتجاهي»
-  return `${head}${ban}${renderNowView(s, sys, { ...ctx, habOpen: !!ui.planHab })}`;
+  return `${head}${ban}${renderNowView(s, sys, ctx)}`;
 }
 
 // ---------- شاشة الفلتر السريع (٣ أسئلة بس: المجال؟ · النوع؟ · الحالة؟) ----------
@@ -733,22 +667,24 @@ export function filterSheet(f, sys, s) {
   // في التعديل: الهدف والمشروع يتبدّلوا (CONTEXT.md). إلا هدف تحته مشاريع، عشان مشاريعه ماتفضلش من غير هدف
   const hasChildren = f.kind === 'goal' && (s.goals || []).some((x) => String(x.parentId || '') === String(f.id));
   const canSwitchKind = editing && (f.kind === 'goal' || f.kind === 'project') && !hasChildren;
+  // من صفحة المجال (2026-12-08): المجال معروف، فسؤاله بيتشال والعنوان بيقول اسمه
+  const fromArea = !editing && f.fromArea ? areas.find((a) => a.id === f.p) : null;
   const title = editing
     ? (f.kind === 'goal' ? 'عدّل الهدف' : f.kind === 'habit' ? 'عدّل العادة' : 'عدّل المشروع')
-    : 'حاجة جديدة';
+    : fromArea ? `حاجة جديدة في «${esc(fromArea.name)}»` : 'حاجة جديدة';
 
   return {
     label: title,
     head: `<h2>${title}</h2>`,
     body: `<div class="flt-wrap">
-        <div>
+        ${fromArea ? '' : `<div>
           <span class="lbl">١. المجال؟</span>
           <div class="picks" role="group" aria-label="المجال">
             ${areas.map((a) => `<button class="pk" type="button" data-act="fltp" data-v="${esc(a.id)}" data-keep aria-pressed="false">${esc(a.name)}</button>`).join('')}
           </div>
-        </div>
+        </div>`}
         ${!editing ? `<div>
-          <span class="lbl">٢. نوعها إيه؟</span>
+          <span class="lbl">${fromArea ? '١. ' : '٢. '}نوعها إيه؟</span>
           <div class="mode-grid2" role="group" aria-label="النوع">
             ${FILTER_KINDS.map(([k, l, icon]) => `<button class="mopt" type="button" data-act="fltkind" data-v="${k}" data-keep aria-pressed="false">${ico(icon)}<span>${l}</span></button>`).join('')}
           </div>
@@ -764,7 +700,7 @@ export function filterSheet(f, sys, s) {
         </div>` : ''}
         <div class="blk" data-out="fltfields"></div>
         <div>
-          <span class="lbl">${editing ? 'الحالة' : '٣. حالتها؟'}</span>
+          <span class="lbl">${editing ? 'الحالة' : fromArea ? '٢. حالتها؟' : '٣. حالتها؟'}</span>
           <div class="seg2" role="group" aria-label="الحالة">
             <button type="button" class="so" data-act="fltst" data-v="active" data-keep aria-pressed="false" data-out="fltactlbl">شغّال دلوقتي</button>
             <button type="button" class="so" data-act="fltst" data-v="frozen" data-keep aria-pressed="false">مجمّد (مش ممسوح)</button>
