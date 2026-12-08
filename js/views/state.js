@@ -111,7 +111,7 @@ function insights(s, ui) {
     </section>`;
 }
 
-/** ١ + ٢ + ٣. القهوة بتتحط بعدهم في sheets.js (لأنها بـ timeChips)، و«خطتك» في الآخر. */
+/** ١ + ٢ + ٣. القهوة بتتحط بعدهم في sheets.js (صف واحد: العدد ووقت آخر كوباية)، و«خطتك» في الآخر. */
 export function stateBody(s, ui) {
   const isToday = s.cur === s.today;
   return `${isToday ? composer(s, ui) : ''}${dayList(s, isToday)}${insights(s, ui)}`;

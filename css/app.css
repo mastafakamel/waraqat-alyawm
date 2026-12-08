@@ -971,6 +971,13 @@ h3.blk-h { display: block; }
 .g-manrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-radius: var(--r-grp); background: var(--surf); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
 .g-manbtns { display: flex; align-items: center; gap: 8px; }
 .g-manbtns b { font: 600 16px var(--disp); min-width: 56px; text-align: center; }
+/* القهوة في «حالتي»: العدد ووقت آخر كوباية في صف واحد */
+.caf-row { padding-block: 4px; padding-inline: 12px 4px; gap: 4px; }
+.caf-l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.caf-l small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.caf-row .g-manbtns { gap: 0; }
+.caf-row .g-manbtns b { min-width: 32px; }
+.caf-row .fld { flex: none; width: 128px; min-height: 44px; padding: 4px 8px; font-size: 14px; }
 .g-detacts { display: flex; flex-wrap: wrap; gap: 8px; }
 .g-detacts .gh { flex: 1 1 130px; min-height: 46px; border-radius: var(--r-ctl); }
 .g-detacts .gh.on { border-color: var(--attn); color: var(--attn); }

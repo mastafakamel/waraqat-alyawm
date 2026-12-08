@@ -76,21 +76,22 @@ function screenBody(s, ui) {
 
 /**
  * «حالتي» (بدل «التوتر والأسباب»، 2026-12-08): اللحظة وأسبابها و«اللي باين» و«خطتك» في views/state.js،
- * والقهوة هنا زي ما هي (عددها ووقت آخر كوباية بيتقارنوا بالنوم). الطاقة نفسها (١–٥) بالدواير في «الوقت» بس.
+ * والقهوة هنا: عددها ووقت آخر كوباية في صف واحد (بيتقارنوا بالنوم). الطاقة نفسها (١–٥) بالدواير في «الوقت» بس.
+ * الوقت بيتكتب بالإيد بس (2026-12-08): الأوقات المقترحة اتشالت لأنها كانت صف كامل لرقم واحد.
  * التوتر والإرهاق و«رفع/وطّى» اتشالوا من هنا، والقديم منهم لسه بيظهر في قفلة «اليوم» وتقرير الذكاء الاصطناعي.
  */
 function energyBody(s, ui) {
   const cafVal = +s.day.caf || 0;
   return `${stateBody(s, ui)}
     <div class="per">
-      <div class="g-manrow"><span>قهوة وشاي (كوباية)</span>
+      <div class="g-manrow caf-row"><span class="caf-l">قهوة وشاي<small>وآخر كوباية</small></span>
         <div class="g-manbtns">
           <button type="button" class="wk-nav" data-act="cafstep" data-d="-1" aria-label="نقص كوباية">−</button>
           <b data-out="cafval">${cafVal ? fmtNum(cafVal) : '—'}</b>
           <button type="button" class="wk-nav" data-act="cafstep" data-d="1" aria-label="زوّد كوباية">${ic(P.plus)}</button>
         </div>
+        <input class="fld" data-k="cafl" data-type="time" type="time" aria-label="آخر كوباية قهوة أو شاي: الساعة كام">
       </div>
-      ${timeChips('cafl', 'آخر كوباية', ui, s, '16:00')}
     </div>
     ${playsEditor(s, ui)}`;
 }
