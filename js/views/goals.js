@@ -247,6 +247,11 @@ function renderNowView(s, sys, ctx = {}) {
   const perProj = ctx.periodEv?.projectId || '';
   const perLine = (c) => (perProj && String(c.project.id) === perProj ? periodLineHtml(ctx.curPeriod, ctx.periodEv) : '');
   const overLimit = chains.length > ACTIVE_PROJECT_LIMIT;
+  // فترة شغّالة من غير تحدّي: سطر واحد فوق، لأن الهيدر لوحده كان سهل يتفوّت (2026-12-08).
+  // أول ما التحدّي يتحدد السطر ده بيختفي، والتحدّي يظهر على كارت مشروعه (أو كارته في الآخر).
+  const perNudge = ctx.curPeriod && !ctx.periodEv
+    ? `<button type="button" class="per-nudge" data-act="pform" data-id="${esc(ctx.curPeriod.id)}">${ic(P.clock)}<span><b>${ctx.curPeriod.name ? `«${esc(ctx.curPeriod.name)}»` : 'الفترة دي'}</b> من غير تحدّي، ${chains.length ? 'اختار مشروع' : 'اختار تحدّي'}</span>${ic(P.chev)}</button>`
+    : '';
   let projSection = '';
   if (chains.length) {
     projSection = `<div class="sec"><b>المشاريع الشغّالة</b><span class="${overLimit ? 'ask' : 'mut'}">${fmtNum(chains.length)} من ${fmtNum(ACTIVE_PROJECT_LIMIT)}${overLimit ? '، فوق الحد' : ''}</span></div>
@@ -326,7 +331,7 @@ function renderNowView(s, sys, ctx = {}) {
   const periodCard = ctx.periodEv && !perOnCard ? periodCardToday(ctx.curPeriod, ctx.periodEv, s) : '';
 
   // الترتيب (2026-12-08): المشاريع الشغّالة ← مهام النهارده ← أهداف بقياس ← تحدّي الفترة (لو مش مشروع)
-  return `${projSection}${tasksSection}${trackedSection}${periodCard}`;
+  return `${perNudge}${projSection}${tasksSection}${trackedSection}${periodCard}`;
 }
 
 /** chip عادة: لمسة واحدة بتفتح التعديل، و«جمّد» اتنقل جوه شاشة التعديل (كان زرار على كل عادة). */

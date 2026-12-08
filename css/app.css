@@ -1324,6 +1324,11 @@ h3.blk-h { display: block; }
 .proj-per b { font-weight: 600; color: var(--ink); }
 .proj-per.attn, .proj-per.attn b { color: var(--attn); }
 .proj-per.done, .proj-per.done b { color: var(--done); }
+/* فترة من غير تحدّي: سطر واحد فوق «دلوقتي» (مش صندوق)، بيفتح فورم الفترة */
+.per-nudge { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; line-height: 1.5; text-align: right; }
+.per-nudge > span { flex: 1; min-width: 0; }
+.per-nudge .ic { flex: none; width: 16px; height: 16px; }
+.per-nudge b { font-weight: 600; color: var(--ink); }
 .hab-ov-h .apill { padding: 0; background: none; color: var(--muted); font-weight: 400; }
 .hab-ov-chips { gap: 8px; }
 .hchip { border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1px var(--line2); font-weight: 400; }
