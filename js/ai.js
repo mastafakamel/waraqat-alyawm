@@ -3,23 +3,52 @@
 // التطبيق بيجهّز الملخص من البيانات اللي على الجهاز (dayDigest وweekDigest في logic.js)،
 // والدالة report على Supabase بتبعته لـ Groq وترجّع التقرير. المفتاح على السيرفر بس.
 // التقرير بيتحفظ جوه اليوم نفسه (ai لليومي، aiw للأسبوعي)، فبيتزامن بين الأجهزة زي أي خانة.
+// لحظات «حالتي» وأنماطها بتتضاف هنا في الآخر (state.js بيستورد من logic.js، فـ logic.js مايقدرش يستورد منه).
 
 import { state, allDays, setKOn, flush } from './store.js';
 import { dayDigest, weekDigest, addDays } from './logic.js';
+import { momentDigestLines, statePatterns } from './state.js';
 import { callFunction } from './sync.js';
 
 export const AI_FIELD = { day: 'ai', week: 'aiw' };
+
+// السيرفر بيرفض أكتر من ١٢٠٠٠ حرف (MAX_DIGEST في supabase/functions/report)، فسطور «حالتي» بتقف قبلها
+const ROOM = 11500;
+function addLines(digest, head, lines) {
+  if (!lines.length) return digest;
+  let out = `${digest}\n${head}`;
+  for (const l of lines) {
+    if (out.length + l.length + 1 > ROOM) break;
+    out += `\n${l}`;
+  }
+  return out;
+}
+
+/** اليوم: سطر لكل لحظة. الأسبوع: لحظات كل يوم، وبعدها الأنماط المحسوبة من آخر ٤ أسابيع. */
+function withState(kind, key, digest, days, settings) {
+  const ds = settings.dayStart;
+  if (kind !== 'week') {
+    const data = days.find((d) => d.key === key)?.data || {};
+    return addLines(digest, 'لحظات «حالتي» (وقتها وسببها، وهيعمل إيه، وبقى إزاي بعدها):', momentDigestLines(data, ds));
+  }
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(key, i - 6));
+  const by = new Map(days.map((d) => [d.key, d.data || {}]));
+  const mLines = keys.flatMap((k) => momentDigestLines(by.get(k) || {}, ds).map((l) => `- ${k}: ${l}`));
+  const out = addLines(digest, 'لحظات «حالتي» في الأسبوع:', mLines);
+  const { lines } = statePatterns(days, { today: key, settings });
+  return addLines(out, 'أنماط محسوبة من آخر ٤ أسابيع (الطاقة والتشتيت واللي بيضايقه):', lines.map((l) => `- ${l.lead}: ${l.text}`));
+}
 
 /** الملخص اللي هيتبعت لليوم المفتوح، أو لآخر ٧ أيام لحد اليوم المفتوح. */
 export async function buildDigest(kind, key = state.cur) {
   await flush();
   const days = await allDays();
   const opts = { tasks: state.tasks, metrics: state.metrics, goals: state.goals, periods: state.periods, settings: state.settings };
-  if (kind === 'week') return weekDigest(key, days, opts);
+  if (kind === 'week') return withState(kind, key, weekDigest(key, days, opts), days, state.settings);
   const data = days.find((d) => d.key === key)?.data || {};
   const prevKey = addDays(key, -1);
   const prev = days.find((d) => d.key === prevKey) || null;
-  return dayDigest(key, data, { ...opts, prev, days });
+  return withState(kind, key, dayDigest(key, data, { ...opts, prev, days }), days, state.settings);
 }
 
 /** يطلب التقرير ويحفظه في اليوم اللي اتطلب له (حتى لو اتنقلت ليوم تاني وإحنا مستنيين). بيرجّع { text, left }. */

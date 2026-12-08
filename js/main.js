@@ -17,7 +17,7 @@ import {
   activeLifeAreas, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, routeCapture,
+  minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, routeCapture, periodsFor,
 } from './logic.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
@@ -42,6 +42,9 @@ import { initBidi } from './bidi.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
 import { patchReview, cycleRule, patchRuleTick } from './week.js';
+import {
+  newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel,
+} from './state.js';
 import { rangeKeys, rulesNow } from './direction.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
@@ -74,6 +77,8 @@ const ui = {
   tbrush: 'work', topen: null, hf: null,
   // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»، وتعديل القواعد مفتوح ولا لأ
   dirRange: '7', rvCell: null, dirEdit: false,
+  // «حالتي»: اللحظة اللي بتتكتب { k, why, other, doing, stepOn, step, at, p }، والشاشة مفتوحة ({ all, plays })، وأيامها
+  mo: null, st: null, stDays: null,
 };
 
 // كاش لكل الأيام عشان حساب الأهداف والمشروع الشغّال يشتغل فوراً
@@ -83,6 +88,7 @@ async function refreshDaysCache() {
   daysCache = await allDays();
   daysLoaded = true;
   render();
+  if (ui.st) openState({ keep: true }); // «اللي باين» كانت مستنية الأيام
 }
 
 // ترتيب مجالات الوقت بالأكتر استخدام. آخر عدّ بيتحفظ على الجهاز، عشان أول ما التطبيق يفتح
@@ -371,12 +377,95 @@ function afterOpen() {
 }
 
 function openNamed(id, { keepRows = false } = {}) {
+  if (id === 'energy') return openState();
   if (!keepRows) ui.workRows = 1;
   withHistory();
   const sh = sheetFor(id, state, ui);
   if (!sh) return;
   openSheet(sh);
   afterOpen();
+}
+
+// ---------- «حالتي» (views/state.js و state.js) ----------
+/** بيفتح «حالتي»، أو بيرسمها تاني وهي مفتوحة (keep) من غير ما الصفحة تتحرك من مكانها. */
+function openState({ keep = false } = {}) {
+  const top = keep ? sheetEl()?.querySelector('.sh-body')?.scrollTop || 0 : 0;
+  if (!ui.st) ui.st = { all: false, plays: false };
+  ui.stDays = daysLoaded ? allDaysSync() : null;
+  withHistory();
+  openSheet({ ...sheetFor('energy', state, ui), onClose: () => { ui.st = null; ui.mo = null; ui.stDays = null; } });
+  afterOpen();
+  if (top) sheetEl().querySelector('.sh-body').scrollTop = top;
+}
+const redrawState = () => { if (ui.st && isSheetOpen()) openState({ keep: true }); };
+
+/** «ليه؟» من التوست (طاقة فترة واطية، أو نص ساعة «تشتيت»): «حالتي» بتفتح على الحالة دي ومعاها الفترة أو الساعة. */
+function openMoment(k, { at = '', p = '' } = {}) {
+  refreshToday();
+  if (state.cur !== state.today) return;
+  ui.mo = { k, why: [], other: '', doing: '', stepOn: false, step: '', at, p };
+  openState();
+}
+
+/** طاقة فترة النهارده اتقيّمت ١ أو ٢: توست «ليه؟». مرة واحدة للفترة (لو ليها لحظة «طاقتي واطية» خلاص). */
+function lowEnergyAsk(k, v) {
+  const p = /^(p[1-4])e$/.exec(k)?.[1];
+  if (!p || !(+v >= 1 && +v <= 2) || state.cur !== state.today) return;
+  if (dayMoments(state.day).some((m) => m.k === 'low' && m.p === p)) return;
+  const label = periodsFor(state.settings.dayStart)[+p[1] - 1][1];
+  toast(`طاقة ${label} واطية`, 'ليه؟', () => openMoment('low', { p }));
+}
+/** نص ساعة النهارده اتلوّنت «تشتيت»: توست «ليه؟» بساعتها. مرة واحدة للساعة. true لو التوست طلع. */
+function distractAsk(h, half, label) {
+  if (state.cur !== state.today) return false;
+  const hh = String(h).padStart(2, '0');
+  if (dayMoments(state.day).some((m) => m.k === 'dist' && (m.at || '').slice(0, 2) === hh)) return false;
+  toast(`${label}: تشتيت`, 'ليه؟', () => openMoment('dist', { at: `${hh}:${half ? '30' : '00'}` }));
+  return true;
+}
+
+/** «سجّل»: اللحظة بتتكتب في النهارده، والخطوة (لو فيه) مهمة في «بعدين». «رجّع» بيشيل الاتنين. */
+function saveMoment() {
+  const mo = ui.mo;
+  if (!mo?.k) return undefined;
+  refreshToday();
+  if (state.cur !== state.today) {
+    ui.mo = null;
+    redrawState();
+    return toastErr('اللحظة بتتسجل في النهارده بس');
+  }
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const m = newMoment({
+    k: mo.k, why: mo.why, other: mo.other, doing: mo.doing, step: mo.stepOn ? mo.step : '', at: mo.at || (mo.p ? '' : hhmm), p: mo.p,
+  }, now.getTime());
+  if (!m) return undefined;
+  const key = state.cur;
+  const taskId = m.step ? addTask(m.step, { due: '' }) : null;
+  ui.mo = null;
+  setK('moments', [...dayMoments(state.day), m]);
+  haptic('done');
+  redrawState();
+  return toast(taskId ? 'اتسجلت، والخطوة في «بعدين»' : 'اتسجلت. بعد ساعة هسألك بقيت إزاي', 'رجّع', () => {
+    writeDayKey(key, 'moments', removeMoment(dayDataNow(key).moments, m.id));
+    if (taskId) removeItem('tasks', taskId);
+    redrawState();
+  });
+}
+
+/** «خطتك»: ضيف حاجة للحالة اللي في الفورم (data-v). */
+function addPlay(form) {
+  const inp = form.querySelector('[data-role="playin"]');
+  const v = inp.value.trim().replace(/\s+/g, ' ');
+  if (!v) return inp.focus();
+  const k = form.dataset.v;
+  const list = playsFor(state.settings, k);
+  if (list.includes(v)) return toastErr('موجودة بالفعل');
+  if (list.length >= 8) return toastErr('٨ كفاية. شيل واحدة الأول');
+  patchSettings(playsPatch(state.settings, k, [...list, v]));
+  redrawState();
+  sheetEl()?.querySelector(`form[data-act="playadd"][data-v="${k}"] [data-role="playin"]`)?.focus({ preventScroll: true });
+  return toast(`اتضافت لـ «لو ${kindLabel(k)}»`);
 }
 
 // ---------- سؤال بسؤال ----------
@@ -1259,7 +1348,9 @@ function paintHour(hStr, halfStr) {
     // ومن applySpan عشان النص ساعة اللي بعدها تفضل في جزءها (keepNextPart)
     const clear = ui.tbrush === 'clear';
     const c = clear || hourPartAt(prev, half).c === ui.tbrush ? '' : ui.tbrush;
-    return saveHrs(applySpan(before, [[+hStr, half]], c, clear ? '' : null, ds));
+    saveHrs(applySpan(before, [[+hStr, half]], c, clear ? '' : null, ds));
+    if (c === 'distract') distractAsk(+hStr, half, fmtHalfHour(+hStr, half));
+    return undefined;
   }
   if (ui.tbrush === 'clear') {
     delete next[hStr];
@@ -1270,6 +1361,7 @@ function paintHour(hStr, halfStr) {
     next[hStr] = prev?.t ? { c: ui.tbrush, t: prev.t } : { c: ui.tbrush };
   }
   saveHrs(keepNextPart(before, next, [[+hStr, 0], [+hStr, 1]], ds));
+  if (next[hStr]?.c === 'distract' && prev?.c !== 'distract') distractAsk(+hStr, 0, `الساعة ${fmtHour(+hStr)}`);
 }
 /** «كمّل» أو «سجّل» من كارت الساعة دي: الساعة الحالية تاخد المجال ده، ومعاه «رجّع». */
 function paintNow(hStr, c, halfStr) {
@@ -1280,6 +1372,8 @@ function paintNow(hStr, c, halfStr) {
   const list = half != null ? [[+hStr, half]] : [[+hStr, 0], [+hStr, 1]];
   saveHrs(applySpan(before, list, c, null, state.settings.dayStart));
   const at = half != null ? fmtHalfHour(+hStr, half) : `الساعة ${fmtHour(+hStr)}`;
+  // «تشتيت»: التوست بيسأل «ليه؟» بدل «رجّع» (و«غيّر» في الكارت نفسه لو كانت غلط)
+  if (c === 'distract' && distractAsk(+hStr, half ?? 0, at)) return;
   toast(`${at}: ${cat.name}`, 'رجّع', () => saveHrs(before));
 }
 /**
@@ -1308,8 +1402,10 @@ function saveHourSheet() {
   const note = (sheetEl()?.querySelector('[data-role="hnote"]')?.value ?? ui.hf.t ?? '').trim();
   // من غير مجال: الملاحظة بس على النص ساعة دي، عشان المدة مابتمسحش اللي بعدها
   const list = ui.hf.c ? halfSpan(ui.hf.h, ui.hf.half, ui.hf.span, state.settings.dayStart) : [[ui.hf.h, ui.hf.half]];
-  saveHrs(applySpan(state.day.hrs || {}, list, ui.hf.c, note, state.settings.dayStart));
+  const { c, h, half } = ui.hf;
+  saveHrs(applySpan(state.day.hrs || {}, list, c, note, state.settings.dayStart));
   requestClose();
+  if (c === 'distract' && distractAsk(h, half, list.length > 1 ? `${fmtHours(list.length / 2)} من ${fmtHalfHour(h, half)}` : fmtHalfHour(h, half))) return undefined;
   if (list.length > 1) toast(`اتسجل ${fmtHours(list.length / 2)}`);
   return undefined;
 }
@@ -2101,7 +2197,9 @@ document.addEventListener('click', async (e) => {
     const k = rg.dataset.rate;
     // في كارت الطاقة: بعد ما تختار الرقم، العمود بيتقفل وتشوف طوله اتغيّر
     if (rg.closest('.en-pick')) ui.enPick = null;
-    return setK(k, rg.dataset.kind === 'count' ? rateTap(state.day[k], +b.dataset.v) : rateSet(state.day[k], +b.dataset.v));
+    const nv = rg.dataset.kind === 'count' ? rateTap(state.day[k], +b.dataset.v) : rateSet(state.day[k], +b.dataset.v);
+    setK(k, nv);
+    return lowEnergyAsk(k, nv);
   }
   if (b.dataset.set) {
     const k = b.dataset.set;
@@ -2183,6 +2281,79 @@ document.addEventListener('click', async (e) => {
     }
     case 'latefix': return openLateTriage();
     case 'lfix': return lateFix(b.dataset.v, b.dataset.id);
+    // «حالتي»: الحالة (نفسها تاني = اقفل اللحظة)، والأسباب و«هتعمل إيه» بيتعلّموا في مكانهم من غير رسم.
+    // الساعة أو الفترة اللي جت من توست «ليه؟» تبع الحالة دي بس، فحالة تانية بتتسجل بساعة التسجيل
+    case 'mok': {
+      const k = b.dataset.v;
+      ui.mo = ui.mo?.k === k ? null : { k, why: [], other: '', doing: '', stepOn: false, step: '', at: '', p: '' };
+      haptic('tap');
+      return redrawState();
+    }
+    case 'mowhy': {
+      if (!ui.mo) return undefined;
+      const v = b.dataset.v;
+      const on = !ui.mo.why.includes(v);
+      ui.mo.why = on ? [...ui.mo.why, v] : ui.mo.why.filter((x) => x !== v);
+      b.setAttribute('aria-pressed', on);
+      return haptic('tap');
+    }
+    case 'modo': {
+      if (!ui.mo) return undefined;
+      ui.mo.doing = ui.mo.doing === b.dataset.v ? '' : b.dataset.v;
+      for (const x of $$('[data-act="modo"]', sheetEl())) x.setAttribute('aria-pressed', x.dataset.v === ui.mo.doing);
+      return haptic('tap');
+    }
+    case 'mostep':
+      if (!ui.mo) return undefined;
+      ui.mo.stepOn = !ui.mo.stepOn;
+      redrawState();
+      if (ui.mo.stepOn) sheetEl()?.querySelector('[data-role="mostepin"]')?.focus({ preventScroll: true });
+      return undefined;
+    case 'mosave': return saveMoment();
+    case 'mocancel':
+      ui.mo = null;
+      return redrawState();
+    // «بقيت عامل إزاي؟»: من «حالتي» أو من كارت «دلوقتي» في «الوقت» (نفس الإجابة تاني بتشيلها)
+    case 'mores': {
+      const m = dayMoments(state.day).find((x) => x.id === b.dataset.id);
+      if (!m) return undefined;
+      haptic('tap');
+      setK('moments', setMomentRes(state.day.moments, m.id, b.dataset.v));
+      if (ui.st) return redrawState();
+      return toast(`بعد «${kindLabel(m.k)}»: ${resLabel(b.dataset.v)}`);
+    }
+    case 'model': {
+      const key = state.cur;
+      const list = dayMoments(state.day);
+      const m = list.find((x) => x.id === b.dataset.id);
+      if (!m) return undefined;
+      setK('moments', removeMoment(list, m.id));
+      redrawState();
+      return toast(`اتمسحت لحظة «${kindLabel(m.k)}»`, 'رجّع', () => {
+        const cur = dayMoments(dayDataNow(key));
+        if (!cur.some((x) => x.id === m.id)) writeDayKey(key, 'moments', [...cur, m]);
+        redrawState();
+      });
+    }
+    case 'moall':
+      if (ui.st) ui.st.all = !ui.st.all;
+      return redrawState();
+    case 'playsopen':
+      if (ui.st) ui.st.plays = !ui.st.plays;
+      return redrawState();
+    case 'playdel': {
+      const k = b.dataset.v;
+      const list = playsFor(state.settings, k);
+      const gone = list[+b.dataset.i];
+      if (gone == null) return undefined;
+      const before = state.settings.plays;
+      patchSettings(playsPatch(state.settings, k, list.filter((_, j) => j !== +b.dataset.i)));
+      redrawState();
+      return toast(`اتشالت «${gone}»`, 'رجّع', () => {
+        patchSettings({ plays: before });
+        redrawState();
+      });
+    }
     // الكافيين +/-
     case 'cafstep': {
       const next = Math.max(0, (+state.day.caf || 0) + (+b.dataset.d || 0));
@@ -2851,6 +3022,7 @@ const FORMS = {
   addproj: (f) => addSettingChip(f, 'newproj', 'projects', 'التصنيف'),
   addexpcat: (f) => addSettingChip(f, 'newexpcat', 'expCats', 'التصنيف'),
   addideacat: (f) => addSettingChip(f, 'newideacat', 'ideaCats', 'التصنيف'),
+  playadd: addPlay,
 };
 document.addEventListener('submit', (e) => {
   const fn = FORMS[e.target.dataset.act];
@@ -2970,6 +3142,8 @@ document.addEventListener('input', (e) => {
     const v = el.dataset.type === 'num' ? readNumber(el.value) : el.value;
     return setMetric(el.dataset.m, typeof v === 'string' && !v.trim() ? '' : v);
   }
+  if (ui.mo && role === 'mooth') { ui.mo.other = el.value; return undefined; }
+  if (ui.mo && role === 'mostepin') { ui.mo.step = el.value; return undefined; }
   if (DRAFTS.includes(role)) {
     ui.drafts[role] = el.value;
     if (role === 'iq') updateView();
@@ -3039,6 +3213,7 @@ document.addEventListener('keydown', (e) => {
   const el = e.target;
   if (e.key !== 'Enter' || e.isComposing || !el.matches?.('input.fld') || el.form || !el.closest('.sheet')) return;
   e.preventDefault();
+  if (el.closest('.hal-form')) return el.blur(); // «سجّل» بس هو اللي بيحفظ اللحظة
   const all = [...sheetEl().querySelectorAll('input.fld:not([type="time"]):not([type="date"]), textarea.fld')].filter((x) => x.getClientRects().length);
   const next = all[all.indexOf(el) + 1];
   if (next) next.focus();

@@ -137,6 +137,20 @@ export const DEFAULT_SETTINGS = {
 };
 
 /** يطبّع الإعدادات ويملا أي قيمة ناقصة من الافتراضي بأمان. */
+/**
+ * «خطتك» في «حالتي»: لكل حالة (low / dist / upset) قايمة «هعمل إيه». null يعني لسه ماعدّلتهاش،
+ * فالقايمة الجاهزة (DEFAULT_PLAYS في state.js) هي اللي بتطلع. والقايمة الفاضية معناها إنك شلت كل حاجة.
+ */
+function cleanPlays(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const k of ['low', 'dist', 'upset']) {
+    if (!Array.isArray(raw[k])) continue;
+    out[k] = [...new Set(raw[k].map((x) => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)).filter(Boolean))].slice(0, 8);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function normalizeSettings(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const dayStart = [3, 4, 5].includes(+s.dayStart) ? +s.dayStart : DEFAULT_SETTINGS.dayStart;
@@ -196,6 +210,7 @@ export function normalizeSettings(raw) {
     ideaCats,
     stars,
     notify,
+    plays: cleanPlays(s.plays),
   };
 }
 

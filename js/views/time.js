@@ -9,6 +9,7 @@ import {
   hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has, laterCut,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P } from '../ui.js';
+import { RES_OPTS, kindLabel, pendingFollowUp, momentAgo } from '../state.js';
 
 const catCls = (cat) => `tc-${cat.color || cat.id}`;
 
@@ -22,8 +23,17 @@ function tnWhat(cat, note) {
  * الطاقة مش هنا (2026-12-08): مكانها الوحيد «طاقتك على مدار اليوم» في آخر التاب.
  * np: أولوية النهارده لو ميعادها جه ولسه ماتعملتش ({ what })؛ ساعتها الكارت بيقولها، والزرار الأساسي بيبقى «ابدأ».
  * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير.
+ * fu: لحظة من «حالتي» عدّى عليها ساعة ولسه ماقلتش بعدها بقيت إزاي (pendingFollowUp)؛ السؤال بيبان تحت الكارت.
  */
-function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = null) {
+function followUp(fu, now) {
+  if (!fu) return '';
+  return `<div class="tn-fu" role="group" aria-label="بقيت عامل إزاي بعد «${kindLabel(fu.k)}»؟">
+      <p><b>بقيت عامل إزاي؟</b><span>بعد «${kindLabel(fu.k)}» ${momentAgo(fu, now)}${fu.do ? `، وقلت هتعمل «${esc(fu.do)}»` : ''}</span></p>
+      <div class="chs">${RES_OPTS.map(([r, l]) => `<button class="ch" type="button" data-act="mores" data-id="${esc(fu.id)}" data-v="${r}" aria-pressed="false">${l}</button>`).join('')}</div>
+    </div>`;
+}
+
+function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = null, fu = null, now = Date.now()) {
   const entry = (s.day.hrs || {})[String(hour)];
   const half = minute >= 30 ? 1 : 0;
   const slots = hourSlots(entry);
@@ -67,13 +77,14 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = nul
       ${np ? `<p class="tn-np"><small>ميعاد أولويتك دلوقتي</small><bdi>${esc(np.what)}</bdi></p>` : `<p class="tn-sub">${sub}</p>`}
       ${what}
       <div class="tn-acts">${acts}</div>
+      ${followUp(fu, now)}
     </section>`;
 }
 
 /**
  * «طاقتك على مدار اليوم»: عمود لكل فترة طوله على قد طاقتك فيها (١–٥)، والفترة اللي إنت فيها متعلّمة.
  * دوس على عمود تقيّمه في مكانه. ودي المكان الوحيد للطاقة.
- * التوتر والإرهاق واللي رفع ووطّى في «التوتر والأسباب».
+ * ليه وطيت، والتشتيت، واللي بيضايقك في «حالتي».
  * nowIdx: رقم الفترة اللي إنت فيها (النهارده بس)، و-١ لأي يوم تاني.
  */
 function energyCard(s, ui, pers, nowIdx) {
@@ -97,7 +108,7 @@ function energyCard(s, ui, pers, nowIdx) {
     </div>` : '';
   return `<section class="panel en-day" aria-label="طاقتك على مدار اليوم">
       <div class="en-h"><b>طاقتك على مدار اليوم</b>
-        <button class="v-go" type="button" data-act="sheet" data-sheet="energy">التوتر والأسباب${ic(P.chev)}</button>
+        <button class="v-go" type="button" data-act="sheet" data-sheet="energy">حالتي${ic(P.chev)}</button>
       </div>
       <div class="en-cols" role="group" aria-label="طاقة الفترات الأربعة">${cols}</div>
       ${picker}
@@ -272,7 +283,9 @@ export function renderTime(s, ui, ctx = {}) {
   const dec = ctx.prevDec;
   const npNow = isToday && dec && !has(s.day.npDone) && decisionPhase(dec.npAt, hour, minute, ds) === 'now'
     ? { what: String(dec.nextp).trim() } : null;
-  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, npNow) : ''}
+  const now = ctx.now ?? Date.now();
+  const fu = isToday ? pendingFollowUp(s.day, now) : null;
+  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, npNow, fu, now) : ''}
     ${brushBar}${periodsHtml}
     ${energyCard(s, ui, pers, isToday ? periodIndex(hour, ds) : -1)}`;
 }
