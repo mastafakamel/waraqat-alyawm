@@ -121,7 +121,6 @@ export const DEFAULT_SETTINGS = {
   sleepMax: 9,
   sleepBed: '23:00', // كان ٢٣:٣٠، ومع ٦:٣٠ يبقى ٧ ساعات بس والمطلوب ٧:٣٠ (settingsConflicts)
   sleepWake: '06:30',
-  autoFillSleep: true,
   workTarget: 7,
   deepTarget: 3,
   screenLimit: 3,
@@ -138,6 +137,20 @@ export const DEFAULT_SETTINGS = {
 };
 
 /** يطبّع الإعدادات ويملا أي قيمة ناقصة من الافتراضي بأمان. */
+/**
+ * «خطتك» في «حالتي»: لكل حالة (low / dist / upset) قايمة «هعمل إيه». null يعني لسه ماعدّلتهاش،
+ * فالقايمة الجاهزة (DEFAULT_PLAYS في state.js) هي اللي بتطلع. والقايمة الفاضية معناها إنك شلت كل حاجة.
+ */
+function cleanPlays(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const k of ['low', 'dist', 'upset']) {
+    if (!Array.isArray(raw[k])) continue;
+    out[k] = [...new Set(raw[k].map((x) => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)).filter(Boolean))].slice(0, 8);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function normalizeSettings(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const dayStart = [3, 4, 5].includes(+s.dayStart) ? +s.dayStart : DEFAULT_SETTINGS.dayStart;
@@ -184,7 +197,6 @@ export function normalizeSettings(raw) {
     sleepMax: +s.sleepMax > sleepTarget ? +s.sleepMax : Math.max(DEFAULT_SETTINGS.sleepMax, sleepTarget + 1),
     sleepBed: typeof s.sleepBed === 'string' && HHMM_RE.test(s.sleepBed) ? s.sleepBed : DEFAULT_SETTINGS.sleepBed,
     sleepWake: typeof s.sleepWake === 'string' && HHMM_RE.test(s.sleepWake) ? s.sleepWake : DEFAULT_SETTINGS.sleepWake,
-    autoFillSleep: s.autoFillSleep !== undefined ? !!s.autoFillSleep : DEFAULT_SETTINGS.autoFillSleep,
     workTarget: +s.workTarget > 0 ? +s.workTarget : DEFAULT_SETTINGS.workTarget,
     deepTarget: +s.deepTarget > 0 ? +s.deepTarget : DEFAULT_SETTINGS.deepTarget,
     screenLimit: +s.screenLimit > 0 ? +s.screenLimit : DEFAULT_SETTINGS.screenLimit,
@@ -198,6 +210,7 @@ export function normalizeSettings(raw) {
     ideaCats,
     stars,
     notify,
+    plays: cleanPlays(s.plays),
   };
 }
 
@@ -638,6 +651,45 @@ export function guessExpCat(text, cats = EXP_CATS) {
     if (words.some((w) => n.includes(w))) return cat;
   }
   return null;
+}
+
+// ---------- الالتقاط الحر: سطر واحد بيقبل أي حاجة، والتطبيق يحطها في بيتها ----------
+const CAP_EXP_LEAD = /^(صرفت|دفعت|اشتريت)\s+/;
+const CAP_TASK_WORDS = ['لازم', 'اعمل', 'هعمل', 'افتكر', 'فكرني', 'عايز', 'محتاج', 'كلم', 'اكلم', 'هكلم', 'ابعت', 'هبعت', 'اشتري', 'هشتري', 'روح', 'اروح', 'هروح', 'خلص', 'اخلص', 'ذاكر', 'اذاكر', 'راجع'];
+const CAP_TOMORROW = /(^|\s)(بكره|بكرة)(?=\s|$)/;
+
+/**
+ * بيقرر السطر ده يروح فين، من غير ما يسجّل حاجة:
+ * - بيبدأ برقم (أو «صرفت/دفعت/اشتريت» + رقم) ← مصروف: { kind: 'exp', a, w, c }
+ * - «مهمة:» أو بيبدأ بكلمة فعل («لازم»، «اعمل»، «افتكر»…) ← مهمة: { kind: 'task', t, due } (ولو فيه «بكرة» تبقى لبكرة)
+ * - «فكرة:» أو أي حاجة تانية ← فكرة: { kind: 'idea', t, c }
+ * force: 'exp' أو 'task' أو 'idea' لو المستخدم اختار النوع بإيده. مصروف من غير رقم ← null.
+ */
+export function routeCapture(text, { today = '', expCats = EXP_CATS, ideaCats = IDEA_CATS, force = '' } = {}) {
+  const raw = String(text ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return null;
+  const en = toEn(raw);
+  const expText = en.replace(CAP_EXP_LEAD, '');
+  const looksExp = /^\d/.test(expText);
+  const n = normAr(raw);
+  const labeled = /^(مهمه|فكره)\s*[:：]\s*/.exec(n);
+  const lead = n.split(' ')[0];
+  const kind = force || (looksExp ? 'exp' : labeled ? (labeled[1] === 'مهمه' ? 'task' : 'idea')
+    : CAP_TASK_WORDS.includes(lead) ? 'task' : 'idea');
+  if (kind === 'exp') {
+    const r = parseExpense(looksExp ? expText : en);
+    if (!r) return null;
+    const c = guessExpCat(r.w, expCats) || (expCats.includes('شخصي') ? 'شخصي' : expCats[0] || '');
+    return { kind, a: r.a, w: r.w, c };
+  }
+  // «مهمة:» و«فكرة:» بيتشالوا من النص نفسه
+  const body = raw.replace(/^(مهمة|مهمه|فكرة|فكره)\s*[:：]\s*/, '').trim() || raw;
+  if (kind === 'task') {
+    const tmr = CAP_TOMORROW.test(body);
+    const t = tmr ? body.replace(CAP_TOMORROW, ' ').replace(/\s+/g, ' ').trim() || body : body;
+    return { kind, t, due: tmr && today ? addDays(today, 1) : today };
+  }
+  return { kind: 'idea', t: body, c: ideaCats.includes('تاني') ? 'تاني' : ideaCats[ideaCats.length - 1] || '' };
 }
 
 // ---------- بنود اليوم (الـ ٨). والأساسي منهم ٥ بس: CORE_KEYS ----------
@@ -1475,32 +1527,6 @@ export function periodFold(phase, filled, total) {
   if (filled >= total) return { open: false, kind: 'full' };
   if (filled === 0) return { open: false, kind: 'empty' };
   return { open: true, kind: 'gaps' };
-}
-
-/** الساعات الخام اللي اتنام فيها من sleep و wake. */
-export function sleepHourList(sleep, wake) {
-  const s = mins(sleep);
-  const dur = sleepMinutes(sleep, wake);
-  if (s == null || dur == null || dur === 0) return [];
-  const start = Math.floor((s + 29) / 60) % 24;
-  const count = Math.max(1, Math.min(16, Math.round(dur / 60)));
-  return Array.from({ length: count }, (_, i) => (start + i) % 24);
-}
-
-/**
- * تقسيم ساعات النوم صح حسب بداية اليوم المنطقي (dayStart):
- * - prev: الساعات اللي قبل dayStart (ليلة امبارح — تتسجل في آخر يوم امبارح، مش آخر النهارده!).
- * - today: الساعات اللي من أول dayStart وطالع (صباح النهارده، أو لو النوم كله جوّه نفس اليوم المنطقي).
- */
-export function sleepHoursSplit(sleep, wake, dayStart = DAY_START) {
-  const ds = [3, 4, 5].includes(+dayStart) ? +dayStart : DAY_START;
-  const raw = sleepHourList(sleep, wake);
-  if (!raw.length) return { today: [], prev: [] };
-  const cut = raw.findIndex((h, i) => i > 0 && h === ds);
-  if (cut > 0) return { prev: raw.slice(0, cut), today: raw.slice(cut) };
-  const w = mins(wake);
-  if (w === ds * 60 && raw[0] !== ds) return { prev: raw, today: [] };
-  return { prev: [], today: raw };
 }
 
 /** أنصاص ساعات النوم في صفحة وقت واحدة كنص واحد ("4:0,4:1"): لو ماتغيّرش يبقى التعديل ماغيّرش النوم. */

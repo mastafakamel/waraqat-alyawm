@@ -10,6 +10,7 @@ import {
   todayFocus, minWon, closeFirst, closeSteps,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
+import { dayMoments, kindLabel, nMoments } from '../state.js';
 import { timeStackBar } from './time.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
@@ -271,6 +272,18 @@ function nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb }) {
     </section>`;
 }
 
+/**
+ * الالتقاط الحر: سطر واحد فوق «اليوم» بيقبل أي حاجة («٧٥ غدا»، «لازم أكلم أحمد»، «فكرة: …»)،
+ * والتطبيق بيحطها في بيتها (فلوس، أو مهمة، أو فكرة). المعاينة والأزرار بتترسم من main.js وإنت بتكتب.
+ */
+function captureLine() {
+  return `<form class="addrow cap" data-act="capture" aria-label="التقاط سريع">
+      <input class="fld" data-role="capin" type="text" enterkeyhint="done" autocomplete="off" placeholder="اكتب أي حاجة: ٧٥ غدا، لازم أكلم أحمد…" aria-label="اكتب أي حاجة والتطبيق يحطها مكانها" aria-describedby="cappv">
+      <button class="addbtn" type="submit" aria-label="سجّل">${ic(P.plus)}</button>
+    </form>
+    <div class="cap-pv" id="cappv" data-out="cappv" aria-live="polite"></div>`;
+}
+
 /** مراجعة نهاية الفترة في «اليوم»: سطر واحد وزرار، بدل الكارت الكبير اللي في «الخطة». */
 function reviewMini(rev) {
   if (!rev?.due) return '';
@@ -516,8 +529,11 @@ function optionalClose(s, closeOpen) {
   const [ps, pc, pst] = sub('post', 'اللي اتأجل وليه');
   const [ts, tc, tst] = sub('top', 'جملة واحدة');
 
-  // «التوتر والأسباب»: التوتر والإرهاق واللي رفع ووطّى طاقتك والقهوة. الطاقة نفسها بتتسجل في «الوقت» بس
+  // «حالتي»: اللحظات وأنواعها، والقهوة. والتوتر والإرهاق و«رفع/وطّى» لسه بيبانوا في الأيام القديمة اللي اتسجلوا فيها.
+  // الطاقة نفسها بتتسجل في «الوقت» بس
   const enBits = [];
+  const mo = dayMoments(d);
+  if (mo.length) enBits.push(`${nMoments(mo.length)} (${[...new Set(mo.map((m) => kindLabel(m.k)))].join('، ')})`);
   const stLbl = STRESS_OPTS.find(([k]) => k === d.stress)?.[1];
   if (stLbl) enBits.push(d.stress === 'none' ? 'من غير توتر' : `توتر ${stLbl}`);
   if (has(d.tired)) enBits.push('إرهاق');
@@ -525,17 +541,17 @@ function optionalClose(s, closeOpen) {
   if (has(d.down)) enBits.push(`وطّى: ${d.down}`);
   if (+d.caf) enBits.push(`${fmtNum(+d.caf)} قهوة`);
   const enHas = enBits.length > 0;
-  const enSub = enHas ? esc(enBits.join('، ')) : 'التوتر، والإرهاق، واللي رفع ووطّى طاقتك';
+  const enSub = enHas ? esc(enBits.join('، ')) : 'طاقتك وتشتيتك واللي بيضايقك';
 
   const loggedN = [has(d.top), has(d.post), enHas].filter(Boolean).length;
   const drawer = closeOpen ? `<div class="eod-drawer">
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
       ${row({ sheet: 'post', t: 'قرار وتأجيل', sub: ps, subCls: pc, st: pst })}
-      ${row({ sheet: 'energy', t: 'التوتر والأسباب', sub: enSub, subCls: enHas ? 'txt' : '', st: enHas ? 'done' : 'later' })}
+      ${row({ sheet: 'energy', t: 'حالتي', sub: enSub, subCls: enHas ? 'txt' : '', st: enHas ? 'done' : 'later' })}
       <button class="eod-btn ai" type="button" data-act="ai" data-kind="day">تقرير اليوم (AI)</button>
     </div>` : '';
   return `<button class="eod-more" type="button" data-act="eodtoggle" aria-expanded="${!!closeOpen}">
-      <span>زيادة لو حابب<small>أهم حاجة حصلت، وأجّلت إيه، والطاقة${loggedN ? `، اتكتب ${fmtNum(loggedN)}` : ''}</small></span>${ic(P.chev)}
+      <span>زيادة لو حابب<small>أهم حاجة حصلت، وأجّلت إيه، وحالتك${loggedN ? `، اتكتب ${fmtNum(loggedN)}` : ''}</small></span>${ic(P.chev)}
     </button>
     ${drawer}`;
 }
@@ -565,7 +581,8 @@ export function renderToday(s, ctx = {}) {
   const log = `${prayersSection(s, ctx.prayPick)}${habitsSection(s, ctx.gsum?.linkedHabits)}`;
   // القفلة اللي اتقفلت بتنزل تحت، حتى بالليل: خلاص مش محتاجة منك حاجة
   const closeOnTop = evening && !has(s.day.closed);
-  return `${nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb })}
+  return `${isToday ? captureLine() : ''}
+    ${nowBox(v, s, ctx, { focus, ready, isToday, moodLow, tb })}
     ${isToday ? reviewMini(ctx.review) : ''}
     ${todaySection(s, minItems, v, ready, { moodLow })}
     <hr class="v-hr">

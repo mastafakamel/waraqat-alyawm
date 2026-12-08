@@ -1,7 +1,7 @@
 // views/sheets.js — الشاشات اللي بتطلع من تحت، وأسئلة "سؤال بسؤال"، وشاشات التعديل (مصروف، مهمة، فكرة).
 
 import {
-  SLEEP_QUAL, NAP_OPTS, STRESS_OPTS, POST_REASONS, TASK_CATS,
+  SLEEP_QUAL, NAP_OPTS, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
@@ -9,6 +9,7 @@ import {
 } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 import { HINTS, salahRow, habitTile } from './today.js';
+import { stateBody, playsEditor, momentFoot } from './state.js';
 
 // ---------- قطع صغيرة ----------
 function input(k, { label, type = 'text', dt = 'txt', im = '', ph = '', cls = '', ekh = 'next', focus = false } = {}) {
@@ -74,27 +75,13 @@ function screenBody(s, ui) {
 }
 
 /**
- * «التوتر والأسباب»: التوتر وسببه، والإرهاق، واللي رفع ووطّى طاقتك، والقهوة. كل حاجة هنا ليها بيت واحد:
- * الطاقة نفسها (١–٥) بتتسجل بالدواير في «الوقت» بس، والمزاج و«حالتك» في «اليوم».
+ * «حالتي» (بدل «التوتر والأسباب»، 2026-12-08): اللحظة وأسبابها و«اللي باين» و«خطتك» في views/state.js،
+ * والقهوة هنا زي ما هي (عددها ووقت آخر كوباية بيتقارنوا بالنوم). الطاقة نفسها (١–٥) بالدواير في «الوقت» بس.
+ * التوتر والإرهاق و«رفع/وطّى» اتشالوا من هنا، والقديم منهم لسه بيظهر في قفلة «اليوم» وتقرير الذكاء الاصطناعي.
  */
 function energyBody(s, ui) {
-  const recUp = recentValues(ui.hist, 'up', s.cur, 4);
-  const recDown = recentValues(ui.hist, 'down', s.cur, 4);
   const cafVal = +s.day.caf || 0;
-  return `<div class="per st-blk">
-      <span class="lbl">التوتر النهارده</span>
-      ${seg('stress', STRESS_OPTS, 3)}
-      <div class="st-why">${input('tens', { ph: 'سببه إيه؟ (اختياري)', ekh: 'next' })}</div>
-      <button class="tri" type="button" data-tri="tired" data-label="إرهاق غير معتاد"><i></i><span>إرهاق غير معتاد</span><small>دوس تاني للجزئي</small></button>
-    </div>
-    <div class="per">
-      <span class="lbl">رفع طاقتك</span>
-      ${recUp.length ? `<div class="chs">${recUp.map((x) => chip('up', x, esc(x))).join('')}</div>` : ''}
-      ${input('up', { ph: 'مثلاً: تمرين، نوم كويس، إنجاز…' })}
-      <span class="lbl" style="margin-top:4px">وطّى طاقتك</span>
-      ${recDown.length ? `<div class="chs">${recDown.map((x) => chip('down', x, esc(x))).join('')}</div>` : ''}
-      ${input('down', { ph: 'مثلاً: سهر، تشتيت، ضغط شغل…', ekh: 'done' })}
-    </div>
+  return `${stateBody(s, ui)}
     <div class="per">
       <div class="g-manrow"><span>قهوة وشاي (كوباية)</span>
         <div class="g-manbtns">
@@ -104,7 +91,8 @@ function energyBody(s, ui) {
         </div>
       </div>
       ${timeChips('cafl', 'آخر كوباية', ui, s, '16:00')}
-    </div>`;
+    </div>
+    ${playsEditor(s, ui)}`;
 }
 
 /** ملخص فترة قديم (من قبل ما «الوقت» يبقى ساعة بساعة). طاقة الفترة بقت بالدواير في «الوقت». */
@@ -400,7 +388,7 @@ const SHEETS = {
   hleft: { title: 'عادات لسه فاضية', body: habitsLeftBody },
   sleep: { title: 'النوم', body: sleepBody },
   screen: { title: 'الموبايل والشاشة', body: screenBody },
-  energy: { title: 'التوتر والأسباب', body: energyBody },
+  energy: { title: 'حالتي', body: energyBody },
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },
   top: { title: 'أهم حاجة حصلت', body: topBody },
@@ -418,7 +406,7 @@ export function sheetFor(id, s, ui) {
   }
   const sh = SHEETS[id];
   if (!sh) return null;
-  return { label: sh.title, head: head(sh.title), body: sh.body(s, ui), foot: done };
+  return { label: sh.title, head: head(sh.title), body: sh.body(s, ui), foot: id === 'energy' && ui?.mo?.k ? momentFoot : done };
 }
 
 // ---------- سؤال بسؤال ----------

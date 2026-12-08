@@ -782,9 +782,6 @@ h3.blk-h { display: block; }
 .tn-b.pri { min-height: 48px; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; }
 .tn-b .ic { width: 16px; height: 16px; }
 .tn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px var(--on-pri); }
-.tn-en { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-.tn-en > span { flex: 1; font-size: 14px; color: var(--muted); }
-.tn-en .pseg { grid-template-columns: repeat(5, 40px); gap: 8px; }
 
 /* اختيار المجال: اختيارات نص، والمختار بس ليه خلفية */
 .tbrush { padding: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
@@ -819,8 +816,6 @@ h3.blk-h { display: block; }
 .tper-r1 { display: flex; align-items: center; gap: 8px; }
 .tper-r1 b { flex: none; font-size: 16px; font-weight: 600; }
 .tper-r1 small { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tper-st { flex: none; font-size: 12px; color: var(--muted); }
-.tper-st.now { color: var(--attn); }
 .tper-chev { flex: none; color: var(--muted); display: grid; place-items: center; transition: transform .18s ease; }
 .tper-chev .ic { width: 16px; height: 16px; }
 .tper-h[aria-expanded="true"] .tper-chev { transform: rotate(-90deg); }
@@ -1586,11 +1581,43 @@ h3.blk-h { display: block; }
 .en-pl b { color: var(--ink); font-weight: 600; }
 .en-pick .pseg { grid-template-columns: repeat(5, 48px); gap: 8px; }
 .en-pick .ends { align-self: stretch; margin-top: 0; }
-/* سبب التوتر بيظهر بس لو التوتر خفيف أو عالي (أو لو كان مكتوب قبل كده) */
-.st-blk .st-why { display: none; }
-.st-blk:has(.so[data-v="mild"].on) .st-why,
-.st-blk:has(.so[data-v="high"].on) .st-why,
-.st-blk:has(.st-why input:not(:placeholder-shown)) .st-why { display: block; }
+/* ---------- «حالتي» (views/state.js): اللحظة، ولحظات اليوم، و«اللي باين»، و«خطتك» ---------- */
+.hal-now, .hal-day, .hal-ins, .hal-pk { display: flex; flex-direction: column; gap: 8px; }
+.hal-day, .hal-ins { padding-top: 12px; border-top: 1px solid var(--line); }
+.hal-now .lbl, .hal-day .lbl, .hal-ins .lbl, .hal-pk .lbl { margin: 0; }
+.hal-form .lbl:not(:first-child) { margin-top: 8px; }
+.hal-tag { margin-inline-start: 4px; font-size: 12px; font-weight: 600; color: var(--done); }
+.hal-tag.no { font-weight: 400; color: var(--muted); }
+.hal-stepbox { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hal-stepbox .fld { align-self: stretch; }
+.hal-list, .hal-lines, .hal-need, .hal-pl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hal-list { gap: 8px; }
+.hal-row { padding: 12px; border-radius: var(--r-ctl); background: var(--surf2); display: flex; flex-direction: column; gap: 4px; }
+.hal-r1 { display: flex; align-items: center; gap: 8px; }
+.hal-r1 b { font-size: 16px; font-weight: 600; color: var(--ink); }
+.hal-at { font-size: 12px; color: var(--muted); }
+.hal-del { margin-inline-start: auto; margin-block: -8px; }
+.hal-why, .hal-do { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.hal-why { color: var(--ink); }
+.hal-do { color: var(--muted); }
+.hal-res { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.hal-res > span { font-size: 12px; color: var(--muted); }
+.hal-later { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.hal-lines { gap: 12px; }
+.hal-lines li { display: flex; flex-direction: column; gap: 2px; }
+.hal-lines b { font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.hal-lines span, .hal-need li { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.hal-need { gap: 8px; }
+.hal-ins .v-go { align-self: flex-start; margin: 0; }
+.hal-ins .v-go[aria-expanded="true"] .ic { transform: rotate(-90deg); }
+.hal-plays { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
+.hal-pl li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hal-pl li span { min-width: 0; overflow-wrap: anywhere; }
+/* «بقيت عامل إزاي؟» في كارت «دلوقتي»: بعد ساعة من لحظة في «حالتي» */
+.tn-fu { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.tn-fu p { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.tn-fu b { font-size: 16px; font-weight: 600; color: var(--ink); }
+.tn-fu span { font-size: 14px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 
 /* ---------- «اليوم» بـ ٤ مجموعات (المرحلة ج: الترتيب السلوكي) ---------- */
 /* ١. «دلوقتي»: حاجة واحدة تتعمل فوق، وبعدها الحكم (اللي ماشي الأول)، وبعدها الأساسي في سطر */
@@ -1749,3 +1776,11 @@ body { overflow-wrap: break-word; }
 .bd { top: -2px; inset-inline-end: -4px; width: 8px; min-width: 0; height: 8px; padding: 0; border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--bg); font-size: 0; }
 /* «مزاج اليوم» والدواير الخمسة: لو مفيش مكان (٣٢٠) الدواير بتنزل سطر تحت العنوان على نفس الحافة، من غير ما تصغر عن ٤٠ */
 .eod-steps .eod-mood { flex-wrap: wrap; row-gap: 8px; padding-block: 8px; }
+
+/* الالتقاط الحر: سطر فوق «اليوم»، والمعاينة تحته بتظهر بس وإنت بتكتب */
+.cap-pv { display: flex; flex-direction: column; gap: 4px; margin-top: -4px; }
+.cap-pv:empty { display: none; }
+.cap-say { margin: 0 2px; font-size: 14px; color: var(--muted); }
+.cap-say b { color: var(--money); }
+.cap-err { color: var(--attn); font-weight: 600; }
+.cap-kinds .cat { min-height: 36px; padding: 0 12px; }
