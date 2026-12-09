@@ -77,8 +77,8 @@ const ui = {
   late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
   month: null, monthStatus: {},
   tbrush: 'work', topen: null, hf: null,
-  // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، والخانة اللي اتداس عليها في «يومك بالنص ساعة»، وتعديل القواعد مفتوح ولا لأ
-  dirRange: '7', rvCell: null, dirEdit: false,
+  // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، وتعديل القواعد مفتوح ولا لأ
+  dirRange: '7', dirEdit: false,
   // «حالتي»: اللحظة اللي بتتكتب { k, why, other, doing, stepOn, step, at, p }، والشاشة مفتوحة ({ all, plays })، وأيامها
   mo: null, st: null, stDays: null,
 };
@@ -251,7 +251,7 @@ function render() {
   if (onDir) {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
-      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, cell: ui.rvCell, editing: ui.dirEdit, more: ui.dirMore,
+      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore,
     }));
     syncDirection(view, days, state.today);
     shown = 'dir';
@@ -2583,7 +2583,6 @@ document.addEventListener('click', async (e) => {
     // «اتجاهي»
     case 'dirrange':
       ui.dirRange = b.dataset.v;
-      ui.rvCell = null;
       return render();
     case 'diredit':
       flushReview();
@@ -2591,7 +2590,6 @@ document.addEventListener('click', async (e) => {
       return render();
     case 'dirmore':
       ui.dirMore = !ui.dirMore;
-      ui.rvCell = null;
       return render();
     case 'dirrule': {
       // الاقتراح بيبقى قاعدة في أول خانة فاضية
@@ -2600,13 +2598,6 @@ document.addEventListener('click', async (e) => {
       haptic('done');
       writeDayKey(rn.src, 'rvw', patchReview(seedRules(rn.src), { rule: rn.free, value: b.dataset.t }));
       return toast('اتضافت لقواعدك، علّم عليها كل يوم');
-    }
-    case 'rvcell': {
-      const t = e.target.closest('[data-i]');
-      if (!t) return undefined;
-      const same = ui.rvCell?.k === t.dataset.k && ui.rvCell?.i === +t.dataset.i;
-      ui.rvCell = same ? null : { k: t.dataset.k, i: +t.dataset.i };
-      return render();
     }
     case 'rvtick': {
       const key = b.dataset.k;
