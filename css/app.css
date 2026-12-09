@@ -571,9 +571,6 @@ input[type="time"].fld, input[type="date"].fld { direction: ltr; text-align: rig
 .addrow { display: flex; gap: 8px; }
 .addrow .fld { flex: 1; }
 .addbtn { flex: none; width: 48px; border: 0; border-radius: var(--r-ctl); background: var(--pri); color: var(--on-pri); display: grid; place-items: center; }
-.parse { font-size: 14px; color: var(--muted); min-height: 20px; margin: -6px 2px 0; }
-.parse b { color: var(--money); }
-.parse.err { color: var(--attn); font-weight: 600; }
 .explist { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); overflow: hidden; }
 .ex { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px; padding-inline-start: var(--edge-in); border-bottom: 1px solid var(--line); }
 .ex:last-child { border-bottom: 0; }
@@ -1061,6 +1058,35 @@ h3.blk-h { display: block; }
 .sum-tot3 small { font: 400 12px var(--sans); color: var(--muted); margin-inline-start: 2px; }
 .sum-tot3 .net-pos b { color: var(--done); }
 .bud-box { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-radius: var(--r-grp); background: var(--bg); }
+
+/* فلوس: [النهارده | الصورة كلها]، و«اللي عليّا واللي ليّا» (2026-12-09) */
+.mview { margin-bottom: 4px; }
+.mall, .mday { display: flex; flex-direction: column; gap: 16px; }
+.mall[hidden], .mday[hidden] { display: none; }
+.sum-cap { align-self: flex-start; }
+.dbt-box, .dbt-empty { display: flex; flex-direction: column; gap: 12px; }
+.dbt-empty p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.6; }
+.dbt-line { margin: 0; font-size: 18px; font-weight: 600; }
+.dbt-line b { font: 600 20px var(--disp); color: var(--money); }
+.dbt-g { display: flex; flex-direction: column; gap: 4px; }
+.dbt-gh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dbt-gh b { font: 600 14px var(--disp); color: var(--ink); }
+.dbt-list { display: flex; flex-direction: column; border-radius: var(--r-grp); background: var(--bg); overflow: hidden; }
+.dbt-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 0; background: none; text-align: right; color: var(--ink); font: inherit; }
+.dbt-row + .dbt-row { border-top: 1px solid var(--line); }
+.dbt-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dbt-who b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbt-who small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbt-left { font: 600 16px var(--disp); color: var(--money); white-space: nowrap; }
+.dbt-left small { font: 400 12px var(--sans); color: var(--muted); }
+.dbt-row.done .dbt-left { color: var(--done); }
+.dbt-adds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dbt-adds .b-sec { height: 44px; font-size: 14px; }
+.dbt-done summary, .dbt-edit summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.dbt-done[open] summary { margin-bottom: 4px; }
+.dbt-pay { flex-direction: row; align-items: stretch; gap: 8px; }
+.dbt-pay .amt { flex: 1; }
+.dbt-pay .b-pri { flex: none; width: auto; padding: 0 20px; }
 
 /* المهام والأفكار: تعديل بلمسة + تصنيف */
 .tk-editb { border: 0; background: none; text-align: right; align-items: stretch; min-height: 48px; }

@@ -81,13 +81,14 @@ create policy "own docs" on public.docs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update on public.docs to authenticated;
 
--- الرفع: كذا مستند في طلب واحد. المستند بيتكتب بس لو أحدث من اللي موجود
+-- الرفع: كذا مستند في طلب واحد. المستند بيتكتب بس لو أحدث من اللي موجود.
+-- list/ بأي اسم صغير بالإنجليزي (tasks، debts، …)، عشان أي قايمة جديدة تترفع من غير ما الـ SQL يتغيّر تاني (2026-12-09)
 create or replace function public.put_docs(p_docs jsonb)
 returns void language sql security invoker set search_path = public as $$
   insert into public.docs (user_id, id, data, updated_at, synced_at)
   select auth.uid(), d->>'id', d->'data', (d->>'updated_at')::bigint, now()
   from jsonb_array_elements(p_docs) as d
-  where (d->>'id') ~ '^(day/[0-9]{4}-[0-9]{2}-[0-9]{2}|list/(tasks|ideas|metrics|periods|goals|settings))$'
+  where (d->>'id') ~ '^(day/[0-9]{4}-[0-9]{2}-[0-9]{2}|list/[a-z]{1,24})$'
   on conflict (user_id, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, synced_at = now()
     where public.docs.updated_at < excluded.updated_at;

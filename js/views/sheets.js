@@ -272,18 +272,30 @@ export function expListHtml(day, { total = true } = {}) {
     <button class="del" type="button" data-act="delexp" data-i="${i}" aria-label="امسح ${fmtNum(e.a)} جنيه">${ic(P.close)}</button></div>`).join('')}</div>
     ${total ? `<p class="note" style="margin:0">الإجمالي: <b>${fmtNum(expTotal(day))} ج</b></p>` : ''}`;
 }
+/** التصنيفات: أكتر ٣ بتصرف فيهم + المختار (لو مش منهم) + «تاني» بيفتح الباقي. */
+export function expCatsHtml(s, ui) {
+  const expCats = s.settings.expCats || [];
+  const used = (ui.mcatOrder || []).filter((c) => expCats.includes(c));
+  const order = [...used, ...expCats.filter((c) => !used.includes(c))];
+  let shown = ui.mcatAll ? order : order.slice(0, 3);
+  if (!shown.includes(ui.cat) && expCats.includes(ui.cat)) shown = [...shown, ui.cat];
+  const more = order.length > shown.length || ui.mcatAll
+    ? `<button class="cat more" type="button" data-act="mcatall" data-keep aria-expanded="${!!ui.mcatAll}">${ui.mcatAll ? 'أقل' : 'تاني'}${ic(P.chev)}</button>` : '';
+  return shown.map((c) => `<button class="cat${ui.cat === c ? ' on' : ''}" type="button" data-act="cat" data-c="${esc(c)}" data-keep aria-pressed="${ui.cat === c}">${esc(c)}</button>`).join('') + more;
+}
+
+/** سؤال «صرفت إيه النهارده؟» في القفلة: نفس فورم تاب «فلوس» بالظبط (المبلغ، وعلى إيه، والتصنيفات)، عشان تسجّل بطريقة واحدة. */
 function moneyBody(ui, s) {
-  const cats = s.settings.expCats || [];
   return `<button class="ch wide${s.day.noSpend ? ' on' : ''}" type="button" data-act="nospend" aria-pressed="${!!s.day.noSpend}">
       <span>ماصرفتش حاجة النهارده</span>
-      <small>${s.day.noSpend ? 'متعلمة ✓' : 'دوس لو ٠ ج'}</small>
+      <small>${s.day.noSpend ? 'متعلمة ✓' : 'دوس لو مصرفتش ولا جنيه'}</small>
     </button>
-    <div class="cats" role="group" aria-label="التصنيف">${cats.map((c) => `<button class="cat${ui.cat === c ? ' on' : ''}" type="button" data-act="cat" data-c="${esc(c)}" aria-pressed="${ui.cat === c}">${esc(c)}</button>`).join('')}</div>
-    <form class="addrow" data-act="addexp">
-      <input class="fld" data-role="expin" placeholder="مثلاً: ٧٥ غدا، أو أوبر ٣٠ ج" aria-label="المبلغ وعلى إيه" autocomplete="off" enterkeyhint="done">
-      <button class="addbtn" type="submit" aria-label="سجّل المصروف">${ic(P.plus)}</button>
+    <form class="addform" data-act="addmoney">
+      <label class="amt"><input class="fld amt-in" data-role="mamt" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" autocomplete="off" enterkeyhint="next" data-focus value="${esc(ui.drafts?.mamt || '')}"><span>جنيه</span></label>
+      <input class="fld amt-what" data-role="mdesc" placeholder="على إيه؟ (اختياري)" aria-label="على إيه" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts?.mdesc || '')}">
+      <div class="cats" data-out="mcats" role="group" aria-label="التصنيف">${expCatsHtml(s, ui)}</div>
+      <button class="b-pri" type="submit">سجّل المصروف</button>
     </form>
-    <p class="parse" data-out="parse" aria-live="polite"></p>
     <div data-out="explist"></div>`;
 }
 

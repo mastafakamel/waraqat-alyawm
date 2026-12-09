@@ -18,7 +18,9 @@ import {
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
+  debtLeft, addDebtPay,
 } from './logic.js';
+import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs } from './views/today.js';
@@ -28,7 +30,7 @@ import {
   goalDetailSheet, updateGoalDetail, goalArchiveSheet, lifeAreaFormSheet, goalReviewSheet,
 } from './views/goals.js';
 import {
-  sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet, lateSheet,
+  sheetFor, guideStep, updateOutputs, expEditSheet, taskEditSheet, ideaEditSheet, lateSheet, expCatsHtml,
 } from './views/sheets.js';
 import { ideasShell, updateIdeas, ideasHeader } from './views/ideas.js';
 import { moneyShell, updateMoney } from './views/money.js';
@@ -56,6 +58,7 @@ const ui = {
   cat: 'أكل', catManual: false, guide: null,
 
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
+  mview: 'day', dbt: null, // فلوس: [النهارده | الصورة كلها]، والدين المفتوح في الشاشة ({ id } أو { id: null, dir } للجديد)
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
@@ -303,6 +306,10 @@ function render() {
       if (g) updateGoalDetail(sh, g, ctx.sys, state);
     }
     if (ui.flt) updateFilterSheet(sh, ui.flt, ctx.sys, state);
+    if (ui.dbt?.id) {
+      const d = findDebt(ui.dbt.id);
+      if (d) setHtml(sh.querySelector('[data-out="dbtinfo"]'), debtInfo(d));
+    } else if (ui.dbt) setHtml(sh.querySelector('[data-out="dbtdir"]'), dirSeg(ui.dbt.dir));
   }
   scheduleNotifSync();
 }
@@ -358,7 +365,6 @@ function afterOpen() {
   const sh = sheetEl();
   syncFields(sh, state.day);
   updateOutputs(sh, state);
-  updateParse();
   const f = sh?.querySelector('[data-focus]');
   if (f && !f.value) f.focus({ preventScroll: true });
 }
@@ -512,47 +518,14 @@ function syncExpCatBtns(cat) {
     x.classList.toggle('on', on);
     x.setAttribute('aria-pressed', on);
   }
-  // تبويبة الفلوس بتعرض أكتر ٣ تصنيفات + المختار: نرسم الصف تاني عشان المختار الجديد يبان والقديم يختفي
+  // الفورم بيعرض أكتر ٣ تصنيفات + المختار: نرسم الصف تاني عشان المختار الجديد يبان والقديم يختفي
+  refreshExpCats();
+}
+/** صف التصنيفات في تاب «فلوس» وفي سؤال القفلة (لو مفتوح). */
+function refreshExpCats() {
+  const mc = sheetEl()?.querySelector('[data-out="mcats"]');
+  if (mc) mc.innerHTML = expCatsHtml(state, ui);
   if (state.tab === 'money' && !isSheetOpen()) updateView();
-}
-
-function updateParse() {
-  const sh = sheetEl();
-  const out = sh?.querySelector('[data-out="parse"]');
-  const inp = sh?.querySelector('[data-role="expin"]');
-  if (!out || !inp) return;
-  const v = inp.value.trim();
-  if (!v) {
-    out.textContent = '';
-    out.classList.remove('err');
-    ui.catManual = false;
-    return;
-  }
-  const r = parseExpense(v);
-  if (r?.w && !ui.catManual) {
-    const g = guessExpCat(r.w, state.settings.expCats);
-    if (g && g !== ui.cat) {
-      ui.cat = g;
-      syncExpCatBtns(g);
-    }
-  }
-  out.classList.toggle('err', !r);
-  out.innerHTML = r ? `هيتسجل: <b>${fmtNum(r.a)} جنيه</b>${r.w ? `، ${esc(r.w)}` : ''}، ${esc(ui.cat)}` : 'اكتب المبلغ رقم، زي ٧٥ غدا';
-}
-
-function addExpense(form) {
-  const inp = form.querySelector('[data-role="expin"]');
-  const r = parseExpense(inp.value);
-  if (!r) {
-    toastErr('اكتب المبلغ رقم، زي ٧٥ غدا');
-    inp.focus();
-    return;
-  }
-  setMany({ exp: [...(state.day.exp || []), { a: r.a, w: r.w, c: ui.cat }], noSpend: '' });
-  inp.value = '';
-  ui.catManual = false;
-  updateParse();
-  toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
 }
 
 function addMoney(form) {
@@ -605,18 +578,22 @@ function deleteExpense(i) {
   const [gone] = ex.splice(i, 1);
   if (!gone) return;
   setK('exp', ex);
-  toast(`اتمسح ${fmtNum(gone.a)} جنيه`, 'رجّع', async () => {
-    if (state.cur === key) {
-      const cur = [...(state.day.exp || [])];
-      cur.splice(Math.min(i, cur.length), 0, gone);
-      setK('exp', cur);
-    } else {
-      const doc = await getDoc(`day/${key}`);
-      const cur = [...(doc?.data?.exp || [])];
-      cur.splice(Math.min(i, cur.length), 0, gone);
-      await setKOn(key, 'exp', cur);
-    }
-  });
+  toast(`اتمسح ${fmtNum(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'exp', i, gone));
+}
+
+/**
+ * «رجّع» بيرجّع البند لليوم اللي اتمسح منه (key محفوظ وقت المسح)، حتى لو فتحت يوم تاني في النص.
+ * الدخل كان بيقرا state.day وقت الدوس، فكان بيروح لليوم المفتوح (اتصلّح 2026-12-09).
+ */
+async function restoreToDay(key, k, i, item) {
+  const put = (list) => {
+    const cur = [...(list || [])];
+    cur.splice(Math.min(i, cur.length), 0, item);
+    return cur;
+  };
+  if (state.cur === key) return setK(k, put(state.day[k]));
+  const doc = await getDoc(`day/${key}`);
+  return setKOn(key, k, put(doc?.data?.[k]));
 }
 
 function addIncome(form) {
@@ -638,15 +615,108 @@ function addIncome(form) {
 }
 
 function deleteIncome(i) {
+  const key = state.cur;
   const list = [...(state.day.inc || [])];
   const [gone] = list.splice(i, 1);
   if (!gone) return;
   setK('inc', list);
-  toast(`اتمسح دخل ${fmtNum(gone.a)} جنيه`, 'رجّع', () => {
-    const cur = [...(state.day.inc || [])];
-    cur.splice(Math.min(i, cur.length), 0, gone);
-    setK('inc', cur);
+  toast(`اتمسح دخل ${fmtNum(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'inc', i, gone));
+}
+
+// ---------- اللي عليّا واللي ليّا (list/debts) ----------
+// السداد بيتسجل جوه الدين نفسه (pays)، مش في مصاريف اليوم: ترجيع سلفة مش صرف جديد.
+function findDebt(id) {
+  return state.debts.find((x) => String(x.id) === String(id));
+}
+function openDebtNew(dir) {
+  ui.dbt = { id: null, dir: dir === 'owed' ? 'owed' : 'owe' };
+  openSheet({ ...debtNewSheet(ui.dbt), draft: 'debt:new', onClose: () => { ui.dbt = null; } });
+  sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+}
+function setDebtDir(dir) {
+  if (!ui.dbt || ui.dbt.id) return;
+  ui.dbt.dir = dir === 'owed' ? 'owed' : 'owe';
+  const who = sheetEl()?.querySelector('[data-role="dbwho"]');
+  if (who) who.placeholder = ui.dbt.dir === 'owed' ? 'عند مين؟' : 'لمين؟';
+  updateView();
+}
+function saveDebtNew() {
+  if (!ui.dbt || ui.dbt.id) return undefined;
+  const sh = sheetEl();
+  const whoEl = sh?.querySelector('[data-role="dbwho"]');
+  const amtEl = sh?.querySelector('[data-role="dbamt"]');
+  const who = (whoEl?.value || '').trim();
+  const a = readNumber(amtEl?.value || '');
+  if (!who) {
+    toastErr('اكتب الاسم');
+    return whoEl?.focus();
+  }
+  if (!a || a <= 0) {
+    toastErr('اكتب المبلغ');
+    return amtEl?.focus();
+  }
+  const note = (sh.querySelector('[data-role="dbnote"]')?.value || '').trim();
+  const { dir } = ui.dbt;
+  addItem('debts', { id: uid(), who, dir, a, d: state.today, ...(note ? { note } : {}), pays: [], at: Date.now() });
+  requestClose();
+  return toast(dir === 'owed' ? `اتسجل: ليك ${fmtNum(a)} ج عند ${who}` : `اتسجل: عليك ${fmtNum(a)} ج لـ ${who}`);
+}
+function openDebt(id) {
+  const d = findDebt(id);
+  if (!d) return;
+  ui.dbt = { id: d.id };
+  openSheet({ ...debtSheet(d), onClose: () => { ui.dbt = null; } });
+}
+function payDebt(form) {
+  const d = findDebt(ui.dbt?.id);
+  if (!d) return undefined;
+  const inp = form.querySelector('[data-role="dbpay"]');
+  const raw = (inp?.value || '').trim();
+  const a = raw ? readNumber(raw) : debtLeft(d);
+  if (!a || a <= 0) {
+    toastErr('اكتب مبلغ صحيح');
+    return inp?.focus();
+  }
+  const nd = addDebtPay(d, a, state.today);
+  if (!nd) return undefined;
+  patchItem('debts', d.id, { pays: nd.pays });
+  const left = debtLeft(nd);
+  return toast(left > 0 ? `اتسجلت ${fmtNum(nd.pays.at(-1).a)} ج، وفاضل ${fmtNum(left)} ج` : `خلصت ✓ ${d.who}`);
+}
+function delDebtPay(i) {
+  const d = findDebt(ui.dbt?.id);
+  if (!d) return;
+  const pays = [...(d.pays || [])];
+  const [gone] = pays.splice(i, 1);
+  if (!gone) return;
+  const { id } = d;
+  patchItem('debts', id, { pays });
+  toast(`اتمسحت دفعة ${fmtNum(gone.a)} ج`, 'رجّع', () => {
+    const x = findDebt(id);
+    if (!x) return;
+    const p = [...(x.pays || [])];
+    p.splice(Math.min(i, p.length), 0, gone);
+    patchItem('debts', id, { pays: p });
   });
+}
+function editDebt(form) {
+  const d = findDebt(ui.dbt?.id);
+  if (!d) return undefined;
+  const who = (form.querySelector('[data-role="dbewho"]')?.value || '').trim();
+  const a = readNumber(form.querySelector('[data-role="dbeamt"]')?.value || '');
+  if (!who) return toastErr('اكتب الاسم');
+  if (!a || a <= 0) return toastErr('اكتب المبلغ كله');
+  const note = (form.querySelector('[data-role="dbenote"]')?.value || '').trim();
+  patchItem('debts', d.id, { who, a, note: note || undefined });
+  const h = sheetEl()?.querySelector('.sh-h h2');
+  if (h) h.textContent = who;
+  const det = form.closest('details');
+  if (det) det.open = false;
+  return toast('اتحفظ التعديل');
+}
+function deleteDebt(id) {
+  const r = removeItem('debts', id);
+  if (r) toast(`اتمسح دين ${r.item.who}`, 'رجّع', () => restoreItem('debts', r));
 }
 
 // ---------- المهام والأفكار ----------
@@ -2367,12 +2437,24 @@ document.addEventListener('click', async (e) => {
       return $(`[data-role="${ui.mmode === 'inc' ? 'iamt' : 'mamt'}"]`)?.focus({ preventScroll: true });
     case 'mcatall':
       ui.mcatAll = !ui.mcatAll;
-      return updateView();
+      return refreshExpCats();
     case 'delinc': return deleteIncome(+b.dataset.i);
+    case 'mview':
+      ui.mview = b.dataset.v === 'all' ? 'all' : 'day';
+      return updateView();
+    case 'dbtnew': return openDebtNew(b.dataset.v);
+    case 'dbtdir': return setDebtDir(b.dataset.v);
+    case 'dbtopen': return openDebt(b.dataset.id);
+    case 'dbtpdel': return delDebtPay(+b.dataset.i);
+    case 'dbtdel':
+      deleteDebt(b.dataset.id);
+      if ('closeAfter' in b.dataset) requestClose();
+      return undefined;
     case 'delleginc': {
       const old = state.day.income;
+      const key = state.cur;
       setK('income', '');
-      return toast('اتمسح الدخل', 'رجّع', () => setK('income', old));
+      return toast('اتمسح الدخل', 'رجّع', () => (state.cur === key ? setK('income', old) : setKOn(key, 'income', old)));
     }
     // أولوية امبارح ← لمهامي (مع احترام حد الـ ٣ مهام)
     case 'nextptask':
@@ -2458,8 +2540,7 @@ document.addEventListener('click', async (e) => {
     case 'cat':
       ui.cat = b.dataset.c;
       ui.catManual = true;
-      syncExpCatBtns(ui.cat);
-      return updateParse();
+      return syncExpCatBtns(ui.cat);
     // المهام
     case 'tpri': ui.tpri = !ui.tpri; return updateView();
     case 'twhen': ui.twhen = b.dataset.v; return updateView();
@@ -2768,6 +2849,9 @@ document.addEventListener('click', async (e) => {
     case 'mdel': return deleteMetric();
     // الإعدادات المنظّمة
     case 'settings': return openSettings();
+    case 'setbudget':
+      openSettings('targets');
+      return sheetEl()?.querySelector('[data-setcfg="budget"]')?.focus({ preventScroll: true });
     case 'enpick':
       ui.enPick = ui.enPick === b.dataset.p ? null : b.dataset.p;
       return render();
@@ -2953,7 +3037,6 @@ function addSettingChip(form, role, key, label) {
 }
 
 const FORMS = {
-  addexp: addExpense,
   addtask: addTaskFromForm,
   addidea: addIdeaFromForm,
   addmoney: addMoney,
@@ -2962,6 +3045,9 @@ const FORMS = {
   slogin: (f) => login(f, false),
   hsave: saveHourSheet,
   saveexp: saveExpEdit,
+  dbtsave: saveDebtNew,
+  dbtpay: payDebt,
+  dbtedit: editDebt,
   gstepadd: addGoalStep,
   gtaskadd: addGoalTask,
   pgstepadd: addPeriodStep,
@@ -3099,7 +3185,6 @@ document.addEventListener('input', (e) => {
   }
 
   if (el.dataset.rvn || el.dataset.rvr != null) return queueReview(el);
-  if (role === 'expin') return updateParse();
   if (ui.mf && (role === 'mname' || role === 'munit' || role === 'marea')) {
     ui.mf[{ mname: 'n', munit: 'u', marea: 'a' }[role]] = el.value;
     return updateMetricForm(sheetEl(), ui.mf, state);

@@ -2,15 +2,23 @@
 
 import {
   INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, fmtShort, addDays,
-  allowanceToday, monthEnd,
+  allowanceToday, monthEnd, expCatsByUse, dailySpendAvg,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
-import { expListHtml } from './sheets.js';
+import { expListHtml, expCatsHtml } from './sheets.js';
+import { debtsSection } from './debts.js';
 
 // أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
 // والأحمر مابقاش لون الفلوس.
+// فوق: [النهارده | الصورة كلها]. «النهارده» = اللي بيتسجل كل يوم، و«الصورة كلها» = اللي عليّا وليّا (وبعدها الأقساط والادخار والحسابات).
 export function moneyShell(s, ui) {
-  return `<section class="spent" data-out="spent" aria-live="polite"></section>
+  return `<div class="mseg mview" role="group" aria-label="عرض الفلوس">
+      <button type="button" data-act="mview" data-v="day" aria-pressed="true">النهارده</button>
+      <button type="button" data-act="mview" data-v="all" aria-pressed="false">الصورة كلها</button>
+    </div>
+    <div class="mall" data-out="mall" hidden></div>
+    <div class="mday" data-out="mday">
+    <section class="spent" data-out="spent" aria-live="polite"></section>
     <div class="panel mbox">
       <div class="mseg" role="group" aria-label="نوع الفلوس">
         <button type="button" data-act="mmode" data-v="exp" aria-pressed="true">مصروف</button>
@@ -34,22 +42,11 @@ export function moneyShell(s, ui) {
     <div data-out="mlist"></div>
     <div class="sec" data-out="inchead"><b>دخل اليوم</b><span class="mut" data-out="inctot"></span></div>
     <div data-out="inclist"></div>
-    <section class="sum" data-out="sum" aria-label="ملخص الفترة"></section>`;
+    <section class="sum" data-out="sum" aria-label="ملخص الفترة"></section>
+    </div>`;
 }
 
 let sumToken = 0;
-
-/** التصنيفات: أكتر ٣ بتصرف فيهم + المختار (لو مش منهم) + «تاني» بيفتح الباقي. */
-function expCatsHtml(s, ui) {
-  const expCats = s.settings.expCats || [];
-  const used = (ui.mcatOrder || []).filter((c) => expCats.includes(c));
-  const order = [...used, ...expCats.filter((c) => !used.includes(c))];
-  let shown = ui.mcatAll ? order : order.slice(0, 3);
-  if (!shown.includes(ui.cat) && expCats.includes(ui.cat)) shown = [...shown, ui.cat];
-  const more = order.length > shown.length || ui.mcatAll
-    ? `<button class="cat more" type="button" data-act="mcatall" data-keep aria-expanded="${!!ui.mcatAll}">${ui.mcatAll ? 'أقل' : 'تاني'}${ic(P.chev)}</button>` : '';
-  return shown.map((c) => `<button class="cat${ui.cat === c ? ' on' : ''}" type="button" data-act="cat" data-c="${esc(c)}" data-keep aria-pressed="${ui.cat === c}">${esc(c)}</button>`).join('') + more;
-}
 
 function incListHtml(day) {
   const list = day.inc || [];
@@ -73,6 +70,15 @@ function incListHtml(day) {
 export function updateMoney(root, s, ui, loadDays) {
   const spent = root.querySelector('[data-out="spent"]');
   if (!spent) return;
+  const view = ui.mview === 'all' ? 'all' : 'day';
+  for (const b of root.querySelectorAll('[data-act="mview"]')) b.setAttribute('aria-pressed', b.dataset.v === view);
+  const all = root.querySelector('[data-out="mall"]');
+  all.hidden = view !== 'all';
+  root.querySelector('[data-out="mday"]').hidden = view !== 'day';
+  if (view === 'all') {
+    setHtml(all, debtsSection(s));
+    return;
+  }
   const isToday = s.cur === s.today;
   const when = isToday ? 'النهارده' : 'في اليوم ده';
   const cats = expByCat(s.day).map(([c, v]) => `${esc(c)} ${fmtNum(v)}`);
@@ -156,21 +162,23 @@ export function updateMoney(root, s, ui, loadDays) {
       }
     }
 
-    // ترتيب التصنيفات بالأكتر صرف (للصف اللي في الفورم)
-    const order = sum.cats.map(([c]) => c);
+    // ترتيب التصنيفات في الفورم بعدد مرات التسجيل في آخر ٣٠ يوم (مش بالمبلغ، ومش بيبدأ من الصفر أول الشهر)
+    const order = expCatsByUse(days, addDays(s.today, -29), s.today);
     if (order.join('|') !== (ui.mcatOrder || []).join('|')) {
       ui.mcatOrder = order;
       const mc = root.querySelector('[data-out="mcats"]');
       if (mc) setHtml(mc, expCatsHtml(s, ui));
     }
-    // سطر تحت الجملة: مقارنة بمتوسطك في نفس اليوم
+    // سطر تحت الجملة: مقارنة بمتوسطك من الأيام اللي قبل النهارده (النهارده لسه ماخلصش، فـ«لسه تحت»)
     const avgEl = root.querySelector('[data-out="mavg"]');
-    if (avgEl && isToday && sum.avgPerDay > 0 && !allow) {
-      const avg = `${fmtNum(sum.avgPerDay)} ج`;
+    const da = isToday && !allow ? dailySpendAvg(days, s.today) : null;
+    if (avgEl && da && da.avg > 0) {
+      const avg = `${fmtNum(da.avg)} ج`;
       if (!expCount) avgEl.innerHTML = `متوسطك في اليوم <b>${avg}</b>`;
       else {
-        avgEl.classList.add(total <= sum.avgPerDay ? 'ok' : 'warn');
-        avgEl.textContent = `${cats.join('، ')}، ${total <= sum.avgPerDay ? 'أقل من' : 'أكتر من'} متوسطك (${avg})`;
+        const over = total > da.avg;
+        avgEl.classList.add(over ? 'warn' : 'ok');
+        avgEl.textContent = `${cats.join('، ')}، ${over ? 'أكتر من' : 'لسه تحت'} متوسطك (${avg})`;
       }
     }
     const head = `<b class="sum-h">${title}</b>`;
@@ -180,7 +188,8 @@ export function updateMoney(root, s, ui, loadDays) {
     }
 
     // «مسموح كام في اليوم» بقى الجملة الكبيرة فوق، فهنا السقف واللي فاضل منه بس
-    let budgetHtml = '';
+    // من غير سقف: لينك واحد بيفتح خانة السقف في الإعدادات، عشان «مسموحلك X النهارده» مايفضلش مستخبي
+    let budgetHtml = '<button class="lnk2 sum-cap" type="button" data-act="setbudget">حط سقف للشهر، وأقولك مسموحلك كام كل يوم</button>';
     if (budget > 0) {
       const over = sum.remaining < 0;
       budgetHtml = `<div class="bud-box">

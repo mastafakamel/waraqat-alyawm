@@ -2205,6 +2205,41 @@ export function moneySummary(days, from, to, budget = 0) {
   };
 }
 
+/**
+ * التصنيفات بعدد مرات التسجيل من from لحد to (الأكتر الأول)، ولو اتساووا بالمبلغ.
+ * للفورم: اللي بتسجّله كتير يبقى قريب، مش اللي اتصرف فيه مبلغ كبير مرة واحدة (كورس بـ ٤٠٠).
+ */
+export function expCatsByUse(days, from, to) {
+  const n = {};
+  const a = {};
+  for (const { key, data } of days || []) {
+    if (key < from || key > to) continue;
+    for (const e of data?.exp || []) {
+      n[e.c] = (n[e.c] || 0) + 1;
+      a[e.c] = (a[e.c] || 0) + (+e.a || 0);
+    }
+  }
+  return Object.keys(n).sort((x, y) => n[y] - n[x] || a[y] - a[x]);
+}
+
+/**
+ * متوسط الصرف في اليوم من آخر n يوم قبل today (النهارده مش منهم، لأنه لسه ماخلصش).
+ * بيتحسب بس من الأيام اللي اتسجل فيها مصروف أو «من غير مصاريف»: اليوم اللي ماتسجلش مش معروف، مش صفر.
+ * null لو أقل من ٣ أيام متسجلة.
+ */
+export function dailySpendAvg(days, today, n = 30) {
+  const from = addDays(today, -n);
+  let sum = 0;
+  let cnt = 0;
+  for (const { key, data } of days || []) {
+    if (key < from || key >= today) continue;
+    if (!(data?.exp || []).length && !data?.noSpend) continue;
+    sum += expTotal(data);
+    cnt += 1;
+  }
+  return cnt >= 3 ? { avg: Math.round(sum / cnt), days: cnt } : null;
+}
+
 /** آخر يوم في شهر اليوم ده: "2026-12-05" → "2026-12-31". */
 export function monthEnd(key) {
   const [y, m] = key.split('-').map(Number);
@@ -2225,6 +2260,53 @@ export function allowanceToday({ budget = 0, spentBefore = 0, spentToday = 0, to
   const allow = Math.floor(rem / dLeft);
   const left = allow - spentToday;
   return { state: left > 0 ? 'ok' : left === 0 ? 'full' : 'over', allow, left, dLeft, rem };
+}
+
+// ---------- اللي عليّا واللي ليّا (list/debts) ----------
+/*
+ * الدين: { id, who, dir: 'owe' (عليّا لحد) | 'owed' (ليّا عند حد), a, d, note?, pays: [{ d, a }], at }
+ * a = المبلغ كله، وpays = الدفعات اللي اتدفعت أو رجعت. السداد مش «صرف» ولا «دخل»:
+ * الدين بيقلّ، ومفيش حاجة جديدة اتصرفت، فمش بيدخل في المصاريف ولا السقف (2026-12-09).
+ */
+export const DEBT_DIR = { owe: 'عليّا', owed: 'ليّا' };
+
+export function debtPaid(d) {
+  return (d?.pays || []).reduce((s, p) => s + (+p.a || 0), 0);
+}
+/** اللي فاضل، ومايقلّش عن صفر. */
+export function debtLeft(d) {
+  return Math.max(0, (+d?.a || 0) - debtPaid(d));
+}
+/** آخر يوم اتحرك فيه الدين: آخر دفعة، أو يوم ما اتسجل. */
+export function debtLastDate(d) {
+  return (d?.pays || []).reduce((m, p) => (p.d > m ? p.d : m), d?.d || '');
+}
+/** المفتوح (الأكبر الأول) واللي خلص (الأحدث الأول)، وإجمالي اللي عليك واللي ليك. */
+export function debtsView(debts) {
+  const open = [];
+  const done = [];
+  let owe = 0;
+  let owed = 0;
+  for (const d of debts || []) {
+    const left = debtLeft(d);
+    if (left <= 0) {
+      done.push(d);
+      continue;
+    }
+    open.push(d);
+    if (d.dir === 'owed') owed += left;
+    else owe += left;
+  }
+  open.sort((x, y) => debtLeft(y) - debtLeft(x));
+  done.sort((x, y) => debtLastDate(y).localeCompare(debtLastDate(x)));
+  return { owe, owed, open, done };
+}
+/** دفعة جديدة: مابتعدّيش اللي فاضل. بيرجّع الدين الجديد، أو null لو المبلغ مش صحيح أو الدين خلص. */
+export function addDebtPay(d, a, day) {
+  const left = debtLeft(d);
+  const amt = Math.min(+a || 0, left);
+  if (!(amt > 0)) return null;
+  return { ...d, pays: [...(d.pays || []), { d: day, a: amt }] };
 }
 
 // ---------- النسخة الاحتياطية والمزامنة ----------
