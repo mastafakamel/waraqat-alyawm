@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rangeKeys, projectsPace, drivers, directionVerdict, suggestions, rulesNow, shortName, dueDate,
+  accumLine, chainOf, stepsNow, driverDays, sparkCols, stateOf,
 } from '../js/direction.js';
 import { normalizeSettings } from '../js/logic.js';
 
@@ -156,4 +157,115 @@ test('اتجاهي: «أحسن حاجة» للتلفون والتشتيت «تح
   const row = (id, name) => ({ id, name, trend: 'same', state: 'ok', v: 1, prev: 1 });
   assert.equal(directionVerdict([late], [row('phone', 'تشتيت')]).good, 'أحسن حاجة: تشتيت تحت الحد');
   assert.equal(directionVerdict([late], [row('sleep', 'النوم')]).good, 'أحسن حاجة: النوم في المطلوب');
+});
+
+// ---------- التراكم (2026-12-09) ----------
+const doneOn = (list) => list.map((d, i) => ({ t: `خلصت ${i + 1}`, done: true, doneOn: d }));
+
+test('اتجاهي: اللي اتجمّع في المدة: كام خطوة وفي أنهي يوم، وقبل ٣ ديسمبر مابيتعدّش', () => {
+  const today = '2026-12-09';
+  const rk = rangeKeys(today, '7'); // من ٣ لـ ٩ ديسمبر
+  const goals = [
+    { id: 'a', kind: 'project', t: 'eCIR', from: '2026-11-21', to: '2026-12-31', steps: [...doneOn(['2026-11-30', '2026-12-03', '2026-12-04', '2026-12-04']), ...steps(10)] },
+    { id: 'b', kind: 'project', t: 'حفظ', from: '2026-11-21', to: '2026-12-31', min: 'نص صفحة', minDays: ['2026-12-06'], steps: [...doneOn(['2026-11-24']), ...steps(9)] },
+  ];
+  const [a, b] = projectsPace(goals, [], today, [], { keys: rk.keys, prev: rk.prev });
+  assert.equal(a.added, 3, '٣ و٤ و٤ ديسمبر، و٣٠ نوفمبر قبل ما الخطوات يبقى ليها يوم');
+  assert.deepEqual(a.perDay, [1, 2, 0, 0, 0, 0, 0]);
+  assert.equal(a.addedPrev, 0);
+  assert.equal(a.lastStep, '2026-12-04');
+  assert.equal(b.added, 0);
+  assert.equal(b.lastStep, '2026-11-24', 'آخر خطوة بتتقال حتى لو قبل ٣ ديسمبر');
+  assert.equal(b.minOn[3], true, '٦ ديسمبر: الحد الأدنى «نص صفحة» اتعمل');
+  // السلسلة: خانة لكل يوم، والنهارده لسه مش «فوّت»
+  assert.deepEqual(chainOf(b, rk.keys, today).cells.map((c) => c.st), ['', '', '', 'on', '', '', 'today']);
+  assert.deepEqual(chainOf(a, rk.keys, today).cells.map((c) => c.n), [1, 2, 0, 0, 0, 0, 0]);
+  // ١٤ يوم: الأيام اللي قبل ٣ ديسمبر «مالهاش سجل»، مش فاضية
+  const r14 = rangeKeys(today, '14');
+  const [a14] = projectsPace(goals, [], today, [], { keys: r14.keys, prev: r14.prev });
+  assert.deepEqual(chainOf(a14, r14.keys, today).cells.slice(0, 8).map((c) => c.st), ['nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'on']);
+});
+
+test('اتجاهي: الجملة الكبيرة بتعدّ الخطوات، وبتقول «من ٣ ديس» لو المدة أقدم، وبتقارن لما يبقى فيه تاريخ', () => {
+  const ps = (a, b = 0) => [{ kind: 'steps', total: 10, added: a, addedPrev: b }, { kind: 'num', total: 5, added: 9 }];
+  assert.equal(accumLine(ps(8), rangeKeys('2026-12-09', '7')).head, 'ضفت ٨ خطوات في آخر ٧ أيام');
+  assert.equal(accumLine(ps(1), rangeKeys('2026-12-09', '7')).head, 'ضفت خطوة في آخر ٧ أيام');
+  assert.equal(accumLine(ps(0), rangeKeys('2026-12-09', '7')).head, 'ولا خطوة في آخر ٧ أيام');
+  const old = accumLine(ps(8), rangeKeys('2026-12-09', '14'));
+  assert.equal(old.head, 'ضفت ٨ خطوات من ٣ ديس');
+  assert.equal(old.cmp, null, 'اللي قبلها مالهاش تاريخ، فمفيش مقارنة');
+  const per = accumLine(ps(12), rangeKeys('2026-12-20', 'p', [{ from: '2026-12-05', to: '2026-12-31' }]));
+  assert.equal(per.head, 'ضفت ١٢ خطوة من أول الفترة');
+  const later = rangeKeys('2026-12-20', '7');
+  assert.deepEqual(accumLine(ps(8, 5), later).cmp, { cls: 'ok', t: 'أكتر من اللي قبلها (٥)' });
+  assert.deepEqual(accumLine(ps(2, 5), later).cmp, { cls: 'attn', t: 'أقل من اللي قبلها (٥)' });
+  assert.equal(accumLine(ps(3, 0), later).cmp.t, 'أكتر من اللي قبلها (صفر)');
+  assert.equal(accumLine([{ kind: 'num', total: 5 }], later), null, 'مفيش مشروع بخطوات');
+});
+
+test('اتجاهي: السلسلة بالأسبوع لما المدة أطول من ١٤ يوم', () => {
+  const today = '2026-12-09';
+  const rk = rangeKeys(today, 'p', [{ from: '2026-11-21', to: '2026-12-31' }]); // ١٩ يوم
+  const goals = [{ id: 'a', kind: 'project', t: 'x', from: '2026-11-21', steps: [...doneOn(['2026-12-03', '2026-12-04', '2026-12-04']), ...steps(5)] }];
+  const [a] = projectsPace(goals, [], today, [], { keys: rk.keys, prev: rk.prev });
+  const ch = chainOf(a, rk.keys, today);
+  assert.equal(ch.weekly, true);
+  assert.deepEqual(ch.cells.map((c) => [c.k, c.st, c.n]), [
+    ['2026-11-21', 'nodata', 0],
+    ['2026-11-28', 'on', 3],
+    ['2026-12-05', 'today', 0],
+  ]);
+});
+
+test('اتجاهي: «بخطوة كل يوم» للمشروع اللي ماشي أبطأ من كده بس', () => {
+  const today = '2026-12-09';
+  const goals = [
+    { id: 'slow', kind: 'project', t: 'حفظ', from: '2026-11-21', to: '2026-12-31', steps: [...doneOn(['2026-11-24']), ...steps(9)] },
+    { id: 'fast', kind: 'project', t: 'eCIR', from: '2026-11-21', to: '2026-12-31', steps: [...doneOn(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']), ...steps(20)] },
+  ];
+  const [slow, fast] = projectsPace(goals, [], today);
+  assert.equal(slow.state, 'stopped');
+  assert.equal(slow.oneEta, '2026-12-18'); // فاضل ٩
+  assert.equal(slow.oneLate, -13, 'قبل المعاد بـ ١٣ يوم');
+  assert.equal(fast.rate, 7);
+  assert.equal(fast.oneEta, null, 'ماشي خطوة كل يوم أصلاً، فالسطر هيعيد «بالسرعة دي»');
+});
+
+test('اتجاهي: شريط المشروع في «اليوم»: لحد اليوم المفتوح، واللي اتعمل الأسبوع ده', () => {
+  const p = { id: 'p', steps: [{ t: 'a', done: true }, { t: 'b', done: true, doneOn: '2026-12-05' }, { t: 'c', done: true, doneOn: '2026-12-07' }, { t: 'd', done: false }] };
+  const tasks = [{ goalId: 'p', done: true, dAt: new Date('2026-12-08T12:00:00').getTime() }, { goalId: 'x', done: true }];
+  assert.deepEqual(stepsNow(p, tasks, '2026-12-09'), { total: 5, cur: 4, week: 3 });
+  assert.deepEqual(stepsNow(p, tasks, '2026-12-06'), { total: 5, cur: 2, week: 1 }, 'يوم قديم: اللي بعده مابيتعدّش');
+  assert.equal(stepsNow({ id: 'n', m: 'num', steps: [] }, [], '2026-12-09'), null);
+  assert.equal(stepsNow({ id: 'e', steps: [] }, [], '2026-12-09'), null);
+});
+
+test('اتجاهي: رقم كل يوم للي بيحرّكهم، وعمود لكل أسبوع لو المدة طويلة', () => {
+  const days = [{ key: '2026-12-05', data: { sleep: '23:30', wake: '07:00' } }];
+  const keys = ['2026-12-04', '2026-12-05'];
+  const pd = driverDays(days, keys, cfg);
+  assert.deepEqual(pd.sleep, [null, 7.5]);
+  assert.equal(pd.work[1], null, 'اليوم مش كامل، فالشغل مش متسجل مش صفر');
+  const rows = drivers(days, keys, ['2026-12-02', '2026-12-03'], cfg);
+  assert.deepEqual(rows.find((r) => r.id === 'sleep').series, [null, 7.5]);
+  assert.equal(rows.find((r) => r.id === 'habits').of, pd.habitsTotal);
+  const long = rangeKeys('2026-12-20', 'p', [{ from: '2026-11-28', to: '2026-12-31' }]).keys; // ٢٣ يوم من السبت
+  const sp = sparkCols(long, long.map((k, i) => (i < 7 ? 6 : i < 14 ? null : 8)));
+  assert.equal(sp.weekly, true);
+  assert.deepEqual(sp.cols.map((c) => c.v), [6, null, 8, 8]);
+  assert.equal(sparkCols(keys, [null, 7.5]).weekly, false);
+  assert.equal(stateOf('sleep', 6, cfg), 'attn');
+  assert.equal(stateOf('sleep', 9.5, cfg), 'over');
+  assert.equal(stateOf('phone', 1, cfg), 'ok');
+  assert.equal(stateOf('habits', 3, cfg), '');
+});
+
+test('اتجاهي: «الموبايل بره الأوضة من …» من الساعات اللي بعد ٥ العصر بس', () => {
+  const hours = Array.from({ length: 24 }, (_, i) => (i + 4) % 24);
+  const phone = (at) => ({ total: 10, latePct: 75, peak: 15, hours, byHour: hours.map((h) => at[h] || 0) });
+  const rows = [{ id: 'phone', state: 'over', v: 4, name: 'تشتيت' }];
+  // الذروة في اليوم كله ٣ العصر، بس بعد ٥ أعلى ساعة ٥ م: مش «من ٢ م»
+  assert.equal(suggestions([], rows, phone({ 15: 6, 17: 6, 21: 3 }), cfg)[0].act, 'الموبايل بره الأوضة من ٥ م');
+  assert.equal(suggestions([], rows, phone({ 15: 6, 22: 5 }), cfg)[0].act, 'الموبايل بره الأوضة من ٩ م');
+  assert.equal(suggestions([], rows, phone({ 15: 6, 1: 4 }), cfg)[0].act, 'الموبايل بره الأوضة من ١٢ ص');
 });

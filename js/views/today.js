@@ -12,6 +12,8 @@ import {
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { dayMoments, kindLabel, nMoments } from '../state.js';
 import { timeStackBar } from './time.js';
+import { segHtml } from './direction.js';
+import { stepsNow } from '../direction.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
 
@@ -286,21 +288,34 @@ function reviewMini(rev) {
 // ---------- ضد «كله أو مفيش»: الحد الأدنى لكل مشروع شغّال، و«اليوم باظ؟» ----------
 const missedWord = (n) => (n === 1 ? 'امبارح فات' : n === 2 ? 'فات يومين' : `فات ${fmtNum(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
 
-/** المشاريع الشغّالة (لحد ٣) ومعاها حالة الحد الأدنى في اليوم المفتوح. */
+/** المشاريع الشغّالة (لحد ٣) ومعاها حالة الحد الأدنى في اليوم المفتوح، وخطواتها لحد اليوم ده (للشريط). */
 function minList(s, ctx) {
   const sys = ctx.sys || {};
   return [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean).map((ch) => ({
     ch,
     st: minState(ch.project, { tasks: s.tasks, day: s.cur, dayStart: s.settings.dayStart }),
     tg: minTarget(ch.project, ch.openTasks),
+    sn: stepsNow(ch.project, s.tasks, s.cur, s.settings.dayStart),
   }));
+}
+
+/**
+ * شريط المشروع تحت الصف (2026-12-09): كل حتة خطوة، واللي اتعمل الأسبوع ده أفتح، وجنبه «٢٠ من ٤٩».
+ * عشان التراكم يفضل قدام عينك كل يوم، مش بس لما تفتح «اتجاهي».
+ */
+function minSeg(sn) {
+  if (!sn) return '';
+  const bar = segHtml({ total: sn.total, cur: sn.cur, added: sn.week }, {
+    rows: 1, label: `${fmtNum(sn.cur)} من ${fmtNum(sn.total)}${sn.week ? `، منهم ${fmtNum(sn.week)} الأسبوع ده` : ''}`,
+  });
+  return bar ? `<span class="v-segw">${bar}<span class="v-segn">${fmtNum(sn.cur)} من ${fmtNum(sn.total)}</span></span>` : '';
 }
 
 /**
  * صف مشروع: اسمه وزرار «خلصت» فوق، وتحت الحد الأدنى أو الخطوة الجاية، و«امبارح فات» أو أيام الأسبوع.
  * now: ده الحاجة الواحدة اللي تتعمل دلوقتي، فبياخد توهّج «الخطة» وكلمة «ابدأ بده».
  */
-function minRow({ ch, st, tg }, now = false) {
+function minRow({ ch, st, tg, sn }, now = false) {
   const p = ch.project;
   // الخطوات ممكن تبقى إنجليزي، فـ bdi بيمنعها تلخبط ترتيب السطر العربي
   const what = tg.custom ? `الحد الأدنى: <bdi>${esc(tg.custom)}</bdi>`
@@ -318,6 +333,7 @@ function minRow({ ch, st, tg }, now = false) {
       ${act}
       <span class="v-ref">${st.done ? week : what}</span>
       ${tag}
+      ${minSeg(sn)}
     </div>`;
 }
 

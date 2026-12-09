@@ -6,12 +6,16 @@
 // ٢. اللي بيحرّكهم (النوم، والتلفون، والشغل، والتعلم، والعادات، والصلاة): آخر كام يوم قدام نفس المدة اللي قبلها.
 // ٣. اعمل إيه: ٣ اقتراحات بالكتير، محسوبة من ١ و٢.
 //
+// والمبدأ اللي فوق الكل (2026-12-09): الحاجات الصغيرة بتتجمّع. فالصفحة بتبدأ باللي اتجمّع في المدة
+// (كام خطوة، وفي أنهي أيام)، وكل مشروع شريطه حتت، كل حتة خطوة.
+//
 // القواعد الـ ٣ بتتحفظ زي ما كانت في «مراجعة الأسبوع» (rvw.next على السبت اللي قبل الأسبوع، وrvt على كل يوم)،
 // بس بتفضل شغالة لحد ما تغيّرها: لو الأسبوع ده مالوش قواعد، بناخد آخر قواعد اتكتبت.
 
 import {
   normalizeSettings, allTimeCatMap, timeByCat, activeHabits, sleepTotal, prayerSummary, has,
   itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, addDays, shortDate, fmtNum, fmtHour, periodOf, arDigits, durAr,
+  dayKeyAt, DAY_START, projectMinDays,
 } from './logic.js';
 import { weekStart, weekNotes, timeGroup, groupNames, NEXT_RULES } from './week.js';
 
@@ -73,6 +77,8 @@ const projOrder = (a, b) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (b.f ? 1 : 0) -
  * - المفروض: لو للمشروع ميعاد نهاية (to) بالتناسب، وإلا خطوة كل يوم من أوله (نفس قاعدة مراجعة الأسبوع).
  * - السرعة: آخر ١٤ يوم لو الخطوات فيها تاريخ (doneOn) في ٧ أيام على الأقل، وإلا من أول المشروع.
  * - state: ok ماشي، late متأخر، stopped واقف (مفيش ولا خطوة بالسرعة دي)، done خلص، '' مش معروف.
+ * - oneEta: هتخلص إمتى لو عملت خطوة كل يوم من النهارده، للمشروع اللي ماشي أبطأ من كده بس (oneLate قدام المعاد).
+ * - opts.keys / opts.prev: أيام المدة واللي قبلها، وبيرجع معاهم اللي اتجمّع فيهم (moves).
  */
 export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
   const all = goals || [];
@@ -91,7 +97,10 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
         const expected = p.from && p.to ? r1((total * ev.timePct) / 100) : null;
         const gap = expected == null ? null : r1(expected - cur);
         const state = total && cur >= total ? 'done' : gap == null ? '' : gap <= 0.5 ? 'ok' : 'late';
-        return { ...base, kind: 'num', cur, total, unit: ev.unit || '', expected, gap, state, due: p.to || null, eta: null, rate: null, next: '' };
+        return {
+          ...base, kind: 'num', cur, total, unit: ev.unit || '', expected, gap, state, due: p.to || null, eta: null, rate: null, next: '',
+          oneEta: null, oneLate: null, ...moves(p, [], [], tasks, today, opts),
+        };
       }
       const steps = Array.isArray(p.steps) ? p.steps : [];
       const linked = (tasks || []).filter((t) => String(t.goalId || '') === String(p.id));
@@ -135,48 +144,195 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
       else if (gap != null) state = gap <= 0 ? 'ok' : 'late';
       const lateDays = eta && due ? daysBetween(due, eta) : null;
       const afterPeriod = !!(eta && per?.to && eta > per.to);
+      // بخطوة كل يوم: بتتقال بس لو إنت ماشي أبطأ من كده، وإلا هي نفس «بالسرعة دي»
+      const oneEta = total && left > 0 && rate * 7 < 6.5 ? addDays(today, left) : null;
+      const oneLate = oneEta && due ? daysBetween(due, oneEta) : null;
       return {
         ...base, kind: 'steps', cur, total, unit: 'خطوة', expected, gap, state, next,
         rate: r1(rate * 7), rateWhy, winDays, eta, due, dueWhy, lateDays, periodEnd: per?.to || null, afterPeriod,
+        oneEta, oneLate, ...moves(p, steps, linked, tasks, today, opts),
       };
     });
+}
+
+/**
+ * اللي اتجمّع في المشروع: كام خطوة في المدة (added) وفي اللي قبلها (addedPrev)، وكام في كل يوم (perDay)،
+ * والأيام اللي اتعمل فيها أي حاجة فيه (minOn: خطوة، أو حد أدنى، أو مهمة مربوطة)، وآخر يوم خطوة (lastStep).
+ * الخطوات بقى ليها يوم من DONE_ON_FROM بس، فاللي قبله مابيتعدّش في المدة.
+ */
+function moves(p, steps, linked, tasks, today, opts) {
+  const keys = opts.keys || [];
+  const dayStart = opts.settings?.dayStart ?? DAY_START;
+  const on = [
+    ...steps.filter((s) => s.done && s.doneOn).map((s) => s.doneOn),
+    ...linked.filter((t) => t.done && t.dAt).map((t) => dayKeyAt(t.dAt, dayStart)),
+  ].filter((k) => k <= today);
+  const counted = on.filter((k) => k >= DONE_ON_FROM);
+  const inKeys = (ks) => {
+    const set = new Set(ks);
+    return counted.filter((k) => set.has(k)).length;
+  };
+  const md = projectMinDays(p, tasks, dayStart);
+  return {
+    added: inKeys(keys),
+    addedPrev: inKeys(opts.prev || []),
+    perDay: keys.map((k) => counted.filter((x) => x === k).length),
+    minOn: keys.map((k) => md.has(k)),
+    lastStep: [...on].sort().pop() || '',
+  };
+}
+
+/**
+ * الجملة الكبيرة في الصندوق: «ضفت ٨ خطوات في آخر ٧ أيام»، أو «ولا خطوة …».
+ * لو المدة بتبدأ قبل DONE_ON_FROM بتقول «من ٣ ديس»، عشان ماتطلّعش رقم أقل من الحقيقة.
+ * cmp: قدام المدة اللي قبلها، وبيظهر بس لو المدة اللي قبلها كلها ليها تاريخ.
+ * null لو مفيش مشروع بخطوات.
+ */
+export function accumLine(projects, rk) {
+  const ps = projects.filter((p) => p.kind === 'steps' && p.total);
+  if (!ps.length) return null;
+  const since = rk.keys[0] < DONE_ON_FROM ? DONE_ON_FROM : '';
+  const when = since ? `من ${shortDate(since)}` : rk.label.startsWith('من') ? 'من أول الفترة' : `في ${rk.label}`;
+  const added = sum(ps.map((p) => p.added || 0));
+  const head = added ? `ضفت ${STEP_WORD(added)} ${when}` : `ولا خطوة ${when}`;
+  let cmp = null;
+  if (rk.prev.length && rk.prev[0] >= DONE_ON_FROM) {
+    const b = sum(ps.map((p) => p.addedPrev || 0));
+    const bt = b ? fmtNum(b) : 'صفر';
+    if (added > b) cmp = { cls: 'ok', t: `أكتر من اللي قبلها (${bt})` };
+    else if (added < b) cmp = { cls: 'attn', t: `أقل من اللي قبلها (${bt})` };
+    else cmp = { cls: '', t: 'زي اللي قبلها' };
+  }
+  return { head, cmp, added, since, when };
+}
+
+/**
+ * «متقطعش السلسلة»: خانة لكل يوم في المدة. st = on (اتعمل فيه حاجة)، today (النهارده ولسه)،
+ * nodata (قبل DONE_ON_FROM، مالوش سجل)، '' (ماتعملش). n = كام خطوة.
+ * لو المدة أطول من ١٤ يوم، الخانة بتبقى أسبوع (من السبت)، وk أول يوم منه جوه المدة.
+ */
+export function chainOf(p, keys, today) {
+  const cells = keys.map((k, i) => {
+    if (k < DONE_ON_FROM) return { k, n: 0, st: 'nodata' };
+    const n = p.perDay?.[i] || 0;
+    return { k, n, st: n || p.minOn?.[i] ? 'on' : k === today ? 'today' : '' };
+  });
+  if (keys.length <= 14) return { weekly: false, cells };
+  const weeks = new Map();
+  for (const c of cells) {
+    const w = weekStart(c.k);
+    if (!weeks.has(w)) weeks.set(w, []);
+    weeks.get(w).push(c);
+  }
+  return {
+    weekly: true,
+    cells: [...weeks.values()].map((cs) => {
+      const known = cs.filter((c) => c.st !== 'nodata');
+      const on = known.filter((c) => c.st === 'on').length;
+      let st = '';
+      if (!known.length) st = 'nodata';
+      else if (on) st = 'on';
+      else if (cs.some((c) => c.k === today)) st = 'today';
+      return { k: cs[0].k, n: sum(known.map((c) => c.n)), on, of: known.length, st };
+    }),
+  };
+}
+
+/**
+ * شريط المشروع في «اليوم» لحد اليوم المفتوح day: كام خطوة (cur من total)، وكام منهم الأسبوع ده (week، من السبت).
+ * الخطوة اللي مالهاش يوم بتتحسب قديمة. null لو المشروع مالوش خطوات.
+ */
+export function stepsNow(p, tasks = [], day, dayStart = DAY_START) {
+  if (!p || (p.m && p.m !== 'steps')) return null;
+  const steps = Array.isArray(p.steps) ? p.steps : [];
+  const linked = (tasks || []).filter((t) => String(t.goalId || '') === String(p.id));
+  const total = steps.length + linked.length;
+  if (!total) return null;
+  const done = [
+    ...steps.filter((s) => s.done).map((s) => s.doneOn || ''),
+    ...linked.filter((t) => t.done).map((t) => (t.dAt ? dayKeyAt(t.dAt, dayStart) : '')),
+  ].filter((k) => !k || k <= day);
+  const from = weekStart(day);
+  return { total, cur: done.length, week: done.filter((k) => k && k >= from).length };
 }
 
 // ---------- ٢. اللي بيحرّكهم ----------
 /** يوم «كامل» في الوقت: ٤ ساعات أو أكتر متسجلة غير النوم (نفس قاعدة «عادتك» ومراجعة الأسبوع). */
 const isFull = (tb) => tb.total - (tb.by.sleep || 0) >= 4;
 
-/** أرقام مدة واحدة: متوسط كل حاجة في الأيام اللي اتسجلت فيها، وعدد الأيام اللي دخلت في كل متوسط. */
-export function windowStats(days, keys, settings) {
+const DRV_IDS = ['sleep', 'phone', 'work', 'learn', 'habits', 'prayers'];
+
+/**
+ * رقم كل يوم في المدة لكل حاجة، وnull لو اليوم ده مادخلش: النوم من «نمت/صحيت»، والتلفون والشغل والتعلم
+ * من الأيام الكاملة بس، والعادات لو اتسجلت فيه عادة، والصلاة لو اتسجلت.
+ */
+export function driverDays(days, keys, settings) {
   const cfg = normalizeSettings(settings);
   const map = allTimeCatMap(cfg);
   const byKey = byKeyOf(days);
   const hs = activeHabits(cfg);
-  const sleep = [];
-  const phone = [];
-  const work = [];
-  const learn = [];
-  const habits = [];
-  const prayers = [];
+  const out = { sleep: [], phone: [], work: [], learn: [], habits: [], prayers: [], habitsTotal: hs.length };
   for (const k of keys) {
     const d = byKey.get(k);
-    if (!d) continue;
-    const sl = sleepTotal(d);
-    if (sl != null) sleep.push(sl / 60);
-    const tb = timeByCat(d, cfg);
-    if (isFull(tb)) {
-      phone.push(sum(Object.entries(tb.by).filter(([c]) => timeGroup(c, map) === 'p').map(([, h]) => h)));
-      work.push(tb.by.work || 0);
-      learn.push(tb.by.learn || 0);
+    if (!d) {
+      for (const id of DRV_IDS) out[id].push(null);
+      continue;
     }
-    if (hs.some((h) => has(d[h.k]))) habits.push(hs.filter((h) => d[h.k] === 2).length);
-    if (has(d.prayers) || has(d.salah)) prayers.push(prayerSummary(d).count);
+    const sl = sleepTotal(d);
+    out.sleep.push(sl != null ? sl / 60 : null);
+    const tb = timeByCat(d, cfg);
+    const full = isFull(tb);
+    out.phone.push(full ? sum(Object.entries(tb.by).filter(([c]) => timeGroup(c, map) === 'p').map(([, h]) => h)) : null);
+    out.work.push(full ? tb.by.work || 0 : null);
+    out.learn.push(full ? tb.by.learn || 0 : null);
+    out.habits.push(hs.some((h) => has(d[h.k])) ? hs.filter((h) => d[h.k] === 2).length : null);
+    out.prayers.push(has(d.prayers) || has(d.salah) ? prayerSummary(d).count : null);
   }
-  const pack = (a) => ({ v: a.length ? r1(avg(a)) : null, n: a.length });
-  return {
-    sleep: pack(sleep), phone: pack(phone), work: pack(work), learn: pack(learn),
-    habits: pack(habits), prayers: pack(prayers), habitsTotal: hs.length,
+  return out;
+}
+
+/** المتوسط من أرقام الأيام (اللي مش null بس)، وعدد الأيام اللي دخلت فيه. */
+function statsOf(pd) {
+  const pack = (a) => {
+    const v = a.filter((x) => x != null);
+    return { v: v.length ? r1(avg(v)) : null, n: v.length };
   };
+  const out = { habitsTotal: pd.habitsTotal };
+  for (const id of DRV_IDS) out[id] = pack(pd[id]);
+  return out;
+}
+
+/** أرقام مدة واحدة: متوسط كل حاجة في الأيام اللي اتسجلت فيها، وعدد الأيام اللي دخلت في كل متوسط. */
+export function windowStats(days, keys, settings) {
+  return statsOf(driverDays(days, keys, settings));
+}
+
+/**
+ * حالة رقم واحد قدام المطلوب (للمتوسط ولعمود اليوم): ok تمام، attn أقل، over عدّى الحد، '' مالوش مطلوب (العادات).
+ */
+export function stateOf(id, v, settings) {
+  if (v == null) return '';
+  const cfg = normalizeSettings(settings);
+  if (id === 'sleep') return v > cfg.sleepMax ? 'over' : v >= cfg.sleepTarget - 0.25 ? 'ok' : 'attn';
+  if (id === 'phone') return v > cfg.screenLimit ? 'over' : 'ok';
+  if (id === 'habits') return '';
+  if (id === 'prayers') return v >= 4.5 ? 'ok' : 'attn';
+  return v >= (id === 'work' ? cfg.workTarget : cfg.deepTarget) - 0.25 ? 'ok' : 'attn';
+}
+
+/**
+ * أعمدة الرسمة الصغيرة جنب كل حاجة: عمود لكل يوم، ولو المدة أطول من ١٤ يوم عمود لكل أسبوع (متوسطه).
+ * v = null يعني مش متسجل.
+ */
+export function sparkCols(keys, series) {
+  if (keys.length <= 14) return { weekly: false, cols: keys.map((k, i) => ({ k, v: series[i] ?? null })) };
+  const weeks = new Map();
+  keys.forEach((k, i) => {
+    const w = weekStart(k);
+    if (!weeks.has(w)) weeks.set(w, { k, vs: [] });
+    if (series[i] != null) weeks.get(w).vs.push(series[i]);
+  });
+  return { weekly: true, cols: [...weeks.values()].map((g) => ({ k: g.k, v: g.vs.length ? r1(avg(g.vs)) : null })) };
 }
 
 // كل حاجة: أحسن لو أعلى ولا أقل، وأقل فرق يتحسب تغيير
@@ -204,7 +360,8 @@ function sleepDist(v, cfg) {
 export function drivers(days, keys, prevKeys, settings) {
   const cfg = normalizeSettings(settings);
   const names = groupNames(cfg);
-  const now = windowStats(days, keys, cfg);
+  const pd = driverDays(days, keys, cfg);
+  const now = statsOf(pd);
   const before = windowStats(days, prevKeys, cfg);
   const rows = [
     { id: 'sleep', name: 'النوم', unit: 'h', target: cfg.sleepTarget, max: cfg.sleepMax, tlabel: `المطلوب ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)}` },
@@ -220,13 +377,10 @@ export function drivers(days, keys, prevKeys, settings) {
     r.v = a.v;
     r.days = a.n;
     r.prev = b.v;
+    r.series = pd[r.id];
+    if (r.id === 'habits') r.of = now.habitsTotal;
     // الحالة قدام المطلوب
-    if (r.v == null) r.state = '';
-    else if (r.id === 'sleep') r.state = r.v > cfg.sleepMax ? 'over' : r.v >= cfg.sleepTarget - 0.25 ? 'ok' : 'attn';
-    else if (r.id === 'phone') r.state = r.v > r.target ? 'over' : 'ok';
-    else if (r.id === 'habits') r.state = '';
-    else if (r.id === 'prayers') r.state = r.v >= 4.5 ? 'ok' : 'attn';
-    else r.state = r.v >= r.target - 0.25 ? 'ok' : 'attn';
+    r.state = stateOf(r.id, r.v, cfg);
     // الاتجاه قدام المدة اللي قبلها
     r.trend = '';
     if (r.v != null && r.prev != null) {
@@ -346,7 +500,7 @@ export function suggestions(projects, rows, phone, settings, habits = null, peak
   const ph = get('phone');
   if (ph?.state === 'over') {
     if (phone?.total && phone.latePct >= 50 && phone.peak != null) {
-      const from = (phone.peak + 23) % 24;
+      const from = lateFrom(phone, cfg.dayStart);
       out.push({ id: 'phone', why: `${ph.name} ${hTxt(ph.v)} في اليوم، و${fmtNum(phone.latePct)}٪ منه بعد ٥ العصر`, act: `الموبايل بره الأوضة من ${fmtHour(from)}`, rule: `الموبايل بره الأوضة من ${fmtHour(from)}` });
     } else {
       out.push({ id: 'phone', why: `${ph.name} ${hTxt(ph.v)} في اليوم، والحد ${fmtNum(cfg.screenLimit)}`, act: 'ساعة من غير موبايل كل يوم في نفس الميعاد', rule: 'ساعة من غير موبايل' });
@@ -366,6 +520,26 @@ export function suggestions(projects, rows, phone, settings, habits = null, peak
     out.push({ id: 'habits', why: `${nTxt(hb.v)} عادة في اليوم من ${fmtNum(habits.total)}`, act: `ركّز على ٣ بس لحد ما يثبتوا: ${top.join('، ')}`, rule: '' });
   }
   return out.slice(0, 3);
+}
+
+/**
+ * «الموبايل بره الأوضة من …»: ساعة قبل أكتر ساعة تلفون **بعد ٥ العصر** (والسبب جنبه «X٪ منه بعد ٥ العصر»).
+ * كانت أكتر ساعة في اليوم كله، فطلعت «من ٢ م» لما الذروة كانت ٣ العصر. ومش قبل ٥ أبداً.
+ */
+function lateFrom(phone, dayStart = DAY_START) {
+  const isLate = (h) => h >= 17 || h < dayStart;
+  let pk = phone.peak;
+  if (Array.isArray(phone.hours) && Array.isArray(phone.byHour)) {
+    let best = 0;
+    phone.hours.forEach((h, i) => {
+      if (isLate(h) && phone.byHour[i] > best) {
+        best = phone.byHour[i];
+        pk = h;
+      }
+    });
+  }
+  if (!isLate(pk)) return 17;
+  return pk >= 17 ? Math.max(17, pk - 1) : (pk + 23) % 24;
 }
 
 // ---------- القواعد ----------
