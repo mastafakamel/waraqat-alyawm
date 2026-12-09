@@ -2182,6 +2182,7 @@ export function metricValue(m, v) {
 /** إجمالي المصروف والدخل والصافي والمتوسط اليومي والميزانية من from لحد to. */
 export function moneySummary(days, from, to, budget = 0) {
   let spent = 0;
+  let fixed = 0; // المصاريف الثابتة (إيجار، نت…): جوه «صرفت»، بس برّه السقف
   let income = 0;
   const by = {};
   for (const { key, data } of days || []) {
@@ -2189,18 +2190,19 @@ export function moneySummary(days, from, to, budget = 0) {
     for (const e of data.exp || []) {
       const a = +e.a || 0;
       spent += a;
+      if (e.rc != null && e.rc !== '') fixed += a;
       by[e.c] = (by[e.c] || 0) + a;
     }
     income += incomeTotal(data);
   }
   const daysElapsed = Math.max(1, daysBetween(from, to) + 1);
-  const avgPerDay = Math.round(spent / daysElapsed);
+  const avgPerDay = Math.round((spent - fixed) / daysElapsed);
   const net = income - spent;
   const cap = +budget > 0 ? +budget : 0;
-  const remaining = cap ? cap - spent : 0;
-  const budgetPct = cap ? Math.min(100, Math.round((spent / cap) * 100)) : 0;
+  const remaining = cap ? cap - (spent - fixed) : 0;
+  const budgetPct = cap ? Math.min(100, Math.round(((spent - fixed) / cap) * 100)) : 0;
   return {
-    spent, income, net, avgPerDay, daysElapsed, budget: cap, remaining, budgetPct,
+    spent, fixed, income, net, avgPerDay, daysElapsed, budget: cap, remaining, budgetPct,
     cats: Object.entries(by).sort((a, b) => b[1] - a[1]),
   };
 }
@@ -2215,6 +2217,7 @@ export function expCatsByUse(days, from, to) {
   for (const { key, data } of days || []) {
     if (key < from || key > to) continue;
     for (const e of data?.exp || []) {
+      if (e.rc != null && e.rc !== '') continue; // الثابت بيتسجل من «مستحق النهارده»، مش من الفورم
       n[e.c] = (n[e.c] || 0) + 1;
       a[e.c] = (a[e.c] || 0) + (+e.a || 0);
     }
@@ -2234,7 +2237,7 @@ export function dailySpendAvg(days, today, n = 30) {
   for (const { key, data } of days || []) {
     if (key < from || key >= today) continue;
     if (!(data?.exp || []).length && !data?.noSpend) continue;
-    sum += expTotal(data);
+    sum += expVarTotal(data); // يوم الإيجار مايبوّظش المتوسط
     cnt += 1;
   }
   return cnt >= 3 ? { avg: Math.round(sum / cnt), days: cnt } : null;
@@ -2307,6 +2310,126 @@ export function addDebtPay(d, a, day) {
   const amt = Math.min(+a || 0, left);
   if (!(amt > 0)) return null;
   return { ...d, pays: [...(d.pays || []), { d: day, a: amt }] };
+}
+
+// ---------- الثابت كل شهر (list/recurring) ----------
+/*
+ * البند: { id, k, n, a, day, c?, cnt?, pre?, turn?, ym, at }
+ *  k: 'inc' دخل ثابت (القيمة بتتغير)، 'bill' مصروف ثابت، 'inst' قسط، 'gam' جمعية.
+ *  a: المبلغ في الشهر (في الدخل: المعتاد، واختياري). day: يوم في الشهر (ولو الشهر أقصر، آخر يوم فيه).
+ *  ym: أول شهر اتسجل فيه. cnt (قسط وجمعية): عدد الشهور كلها، وpre: اتدفع منهم كام قبل ما يتسجل.
+ *  turn (جمعية): رقم شهر قبضك.
+ * الدفع بيتسجل في مستند اليوم، فمسحه من هناك بيرجّع البند «مستحق» (مصدر واحد للحقيقة، 2026-12-09):
+ *  دخل ← day.inc بـ rc، ومصروف ثابت ← day.exp بـ rc (صرف حقيقي، بس برّه السقف والمتوسط)،
+ *  وقسط وجمعية ← day.mv = [{ rc, a, got? }] (مش صرف: سداد وتحويش، وgot = قبضت الجمعية).
+ */
+export const RC_KINDS = [['inc', 'دخل ثابت'], ['bill', 'مصروف ثابت'], ['inst', 'قسط'], ['gam', 'جمعية']];
+const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+/** "2026-12" + ٢ → "2027-02" */
+export function addMonths(ym, n) {
+  const [y, m] = ym.split('-').map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+function monthsBetween(a, b) {
+  const [y1, m1] = a.split('-').map(Number);
+  const [y2, m2] = b.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+}
+/** "2027-02" → "فبراير" (والسنة لو مش السنة دي) */
+export function monthName(ym, thisYm = '') {
+  const [y, m] = ym.split('-').map(Number);
+  return `${MONTH_NAMES[m - 1]}${thisYm && thisYm.slice(0, 4) !== String(y) ? ` ${fmtNum(y)}` : ''}`;
+}
+/** ميعاد البند في الشهر ده: يوم ٣١ في فبراير بيبقى آخر فبراير. */
+export function rcDueDate(it, ym) {
+  const last = +monthEnd(`${ym}-01`).slice(8);
+  return `${ym}-${String(Math.min(Math.max(1, Math.round(+it.day || 1)), last)).padStart(2, '0')}`;
+}
+/** المصروف ده من بند ثابت؟ (بيتحسب في «صرفت»، بس برّه السقف والمتوسط وترتيب التصنيفات) */
+const isFixed = (e) => e?.rc != null && e.rc !== '';
+/** مصاريف اليوم من غير الثابت. */
+export function expVarTotal(day) {
+  return (day?.exp || []).reduce((s, e) => s + (isFixed(e) ? 0 : (+e.a || 0)), 0);
+}
+/** كل تسجيلات البند في الأيام، من الأقدم: [{ key, a, got }] */
+export function rcLog(it, days) {
+  const field = it.k === 'inc' ? 'inc' : it.k === 'bill' ? 'exp' : 'mv';
+  const out = [];
+  for (const { key, data } of days || []) {
+    for (const e of data?.[field] || []) {
+      if (String(e.rc) === String(it.id)) out.push({ key, a: +e.a || 0, got: !!e.got });
+    }
+  }
+  return out.sort((x, y) => x.key.localeCompare(y.key));
+}
+
+/**
+ * حالة البند في شهر today:
+ *  paid: اتدفع/نزل الشهر ده، due: ميعاده، need: لسه مستحق، done: القسط أو الجمعية خلصوا،
+ *  a: المبلغ المقترح (الدخل: آخر مرة نزل، أو المعتاد)، left/leftA: شهور وفلوس فاضلة في القسط،
+ *  idx: رقم شهر الجمعية، getYm/get: شهر قبضك، ولو جه ولسه ماقبضتش.
+ */
+export function rcState(it, days, today) {
+  const ym = today.slice(0, 7);
+  const log = rcLog(it, days);
+  const pays = log.filter((l) => !l.got);
+  const thisMonth = pays.filter((l) => l.key.slice(0, 7) === ym);
+  const due = rcDueDate(it, ym);
+  const st = {
+    it, ym, due, paid: thisMonth.length > 0, paidA: thisMonth.reduce((s, l) => s + l.a, 0),
+    late: due < today, todayRecs: log.filter((l) => l.key === today), done: false, need: false, a: +it.a || 0,
+  };
+  const started = ym >= (it.ym || ym);
+  if (it.k === 'inc') {
+    const last = pays.at(-1);
+    if (last) st.a = last.a;
+  }
+  if (it.k === 'inst') {
+    const paid = (+it.pre || 0) + pays.length;
+    st.paidN = paid;
+    st.left = Math.max(0, (+it.cnt || 0) - paid);
+    st.leftA = st.left * (+it.a || 0);
+    st.done = st.left === 0;
+  }
+  if (it.k === 'gam') {
+    st.idx = (+it.pre || 0) + 1 + monthsBetween(it.ym || ym, ym);
+    st.done = st.idx > (+it.cnt || 0);
+    // شهر القبض ثابت: من أول شهر اتسجلت فيه (رقمه pre + 1)، مش من الشهر اللي إحنا فيه
+    st.getYm = addMonths(it.ym || ym, (+it.turn || 1) - ((+it.pre || 0) + 1));
+    st.got = log.some((l) => l.got);
+    st.getA = (+it.a || 0) * (+it.cnt || 0);
+    st.get = !st.got && !st.done && st.getYm === ym && due <= today;
+  }
+  st.need = started && !st.done && !st.paid;
+  return st;
+}
+
+/** «مستحق النهارده»: now = ميعاده جه أو عدّى الشهر ده، soon = خلال ٣ أيام. */
+export function rcDue(items, days, today) {
+  const now = [];
+  const soon = [];
+  const soonEnd = addDays(today, 3);
+  for (const it of items || []) {
+    const st = rcState(it, days, today);
+    if (st.need && st.due <= today) now.push(st);
+    else if (st.need && st.due <= soonEnd) soon.push(st);
+    if (st.get) now.push({ ...st, getting: true });
+  }
+  const by = (x, y) => x.due.localeCompare(y.due);
+  return { now: now.sort(by), soon: soon.sort(by) };
+}
+
+/** المتوقع كل شهر: الدخل الثابت، والمصاريف الثابتة، والأقساط والجمعيات اللي لسه شغالة. */
+export function rcMonthly(items, days, today) {
+  const t = { inc: 0, bill: 0, inst: 0, gam: 0 };
+  for (const it of items || []) {
+    const st = rcState(it, days, today);
+    if (st.done) continue;
+    t[it.k] = (t[it.k] || 0) + st.a;
+  }
+  return { ...t, out: t.bill + t.inst + t.gam };
 }
 
 // ---------- النسخة الاحتياطية والمزامنة ----------

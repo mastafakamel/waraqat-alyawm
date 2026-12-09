@@ -21,6 +21,7 @@ import {
   debtLeft, addDebtPay,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
+import { rcSheet, rcFormHtml } from './views/recurring.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs } from './views/today.js';
@@ -59,6 +60,7 @@ const ui = {
 
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
   mview: 'day', dbt: null, // فلوس: [النهارده | الصورة كلها]، والدين المفتوح في الشاشة ({ id } أو { id: null, dir } للجديد)
+  rc: null, // فورم «الثابت كل شهر» المفتوح
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
@@ -566,7 +568,7 @@ function saveExpEdit() {
   const w = (sh?.querySelector('[data-role="eedesc"]')?.value || '').trim();
   const ex = [...(state.day.exp || [])];
   if (!ex[ui.ee.i]) return;
-  ex[ui.ee.i] = { a, w, c: ui.ee.c };
+  ex[ui.ee.i] = { ...ex[ui.ee.i], a, w, c: ui.ee.c }; // بيحافظ على rc (المصروف الثابت يفضل ثابت)
   setK('exp', ex);
   requestClose();
   toast('اتحفظ تعديل المصروف');
@@ -717,6 +719,130 @@ function editDebt(form) {
 function deleteDebt(id) {
   const r = removeItem('debts', id);
   if (r) toast(`اتمسح دين ${r.item.who}`, 'رجّع', () => restoreItem('debts', r));
+}
+
+// ---------- الثابت كل شهر (list/recurring) ----------
+// الدفع بيتسجل في اليوم نفسه: الدخل في inc، والمصروف الثابت في exp (برّه السقف)، والقسط والجمعية في mv.
+// كل تسجيل عليه rc = id البند، فمسحه من اليوم بيرجّع البند «مستحق».
+const RC_FIELD = { inc: 'inc', bill: 'exp', inst: 'mv', gam: 'mv' };
+function findRc(id) {
+  return state.recurring.find((x) => String(x.id) === String(id));
+}
+function openRc(id) {
+  const it = id ? findRc(id) : null;
+  if (id && !it) return;
+  ui.rc = it ? { ...it } : { id: null, k: 'bill', n: '', a: '', day: '', c: 'بيت', pre: 0 };
+  openSheet({ ...rcSheet(ui.rc, state), draft: `rc:${id || 'new'}`, onClose: () => { ui.rc = null; } });
+  sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+}
+/** بيقرا الحقول من الفورم لـ ui.rc (قبل ما الفورم يترسم تاني أو يتحفظ). */
+function readRcForm() {
+  const f = sheetEl()?.querySelector('[data-out="rcform"]');
+  if (!f || !ui.rc) return;
+  const v = (r) => f.querySelector(`[data-role="${r}"]`)?.value;
+  ui.rc.n = (v('rcn') ?? ui.rc.n ?? '').trim();
+  ui.rc.a = v('rca') ?? ui.rc.a;
+  ui.rc.day = v('rcday') ?? ui.rc.day;
+  for (const [r, k] of [['rccnt', 'cnt'], ['rcpre', 'pre'], ['rcturn', 'turn']]) {
+    const x = v(r);
+    if (x !== undefined) ui.rc[k] = x;
+  }
+}
+function setRcKind(k) {
+  if (!ui.rc) return;
+  readRcForm();
+  ui.rc.k = k;
+  ui.rc.c = k === 'bill' ? 'بيت' : k === 'inc' ? INC_CATS[0] : '';
+  const f = sheetEl()?.querySelector('[data-out="rcform"]');
+  if (f) f.innerHTML = rcFormHtml(ui.rc, state);
+}
+function setRcCat(c) {
+  if (!ui.rc) return;
+  ui.rc.c = c;
+  for (const x of sheetEl()?.querySelectorAll('[data-act="rccat"]') || []) {
+    x.classList.toggle('on', x.dataset.c === c);
+    x.setAttribute('aria-pressed', x.dataset.c === c);
+  }
+}
+function saveRc() {
+  if (!ui.rc) return undefined;
+  readRcForm();
+  const f = ui.rc;
+  const num = (x) => readNumber(String(x ?? ''));
+  const a = num(f.a) || 0;
+  const day = Math.round(num(f.day));
+  const multi = f.k === 'inst' || f.k === 'gam';
+  const cnt = Math.round(num(f.cnt));
+  const pre = Math.round(num(f.pre)) || 0;
+  const turn = Math.round(num(f.turn));
+  if (!f.n) return toastErr('اكتب الاسم');
+  if (f.k !== 'inc' && !(a > 0)) return toastErr('اكتب المبلغ');
+  if (!(day >= 1 && day <= 31)) return toastErr('اكتب يوم من ١ لـ ٣١');
+  if (multi && !(cnt >= 1)) return toastErr('اكتب عدد الشهور كلها');
+  if (multi && (pre < 0 || pre >= cnt)) return toastErr('اللي اتدفع لازم يبقى أقل من عدد الشهور');
+  if (f.k === 'gam' && !(turn >= 1 && turn <= cnt)) return toastErr(`دورك لازم يبقى من ١ لـ ${fmtNum(cnt)}`);
+  const item = {
+    k: f.k, n: f.n, a, day,
+    ...(f.c ? { c: f.c } : {}),
+    ...(multi ? { cnt, pre } : {}),
+    ...(f.k === 'gam' ? { turn } : {}),
+  };
+  if (f.id) {
+    const old = findRc(f.id);
+    if (!old) return undefined;
+    // الحقول اللي مالهاش لازمة في النوع الجديد بتتشال (undefined = امسح)
+    patchItem('recurring', f.id, { c: undefined, cnt: undefined, pre: undefined, turn: undefined, ...item });
+  } else {
+    addItem('recurring', { id: uid(), ...item, ym: state.today.slice(0, 7), at: Date.now() });
+  }
+  requestClose();
+  return toast(f.id ? 'اتحفظ التعديل' : `اتضاف «${f.n}». في ميعاده هتلاقيه في «النهارده»`);
+}
+function deleteRc(id) {
+  const r = removeItem('recurring', id);
+  if (r) toast(`اتمسح «${r.item.n}»`, 'رجّع', () => restoreItem('recurring', r));
+}
+/** «نزل / اتدفع / قبضت» من «مستحق النهارده»: بيتسجل في النهارده بالمبلغ اللي في الخانة. */
+function doRc(b) {
+  const it = findRc(b.dataset.id);
+  if (!it || state.cur !== state.today) return undefined;
+  const inp = b.closest('.due-row')?.querySelector('input');
+  const a = readNumber(inp?.value || '');
+  if (!a || a <= 0) {
+    toastErr('اكتب المبلغ');
+    return inp?.focus();
+  }
+  const got = 'get' in b.dataset;
+  const field = RC_FIELD[it.k];
+  const rec = it.k === 'inc' ? { a, w: it.n, c: it.c || INC_CATS[0], rc: it.id }
+    : it.k === 'bill' ? { a, w: it.n, c: it.c || 'بيت', rc: it.id }
+      : { rc: it.id, a, ...(got ? { got: true } : {}) };
+  const list = [...(state.day[field] || []), rec];
+  if (field === 'exp') setMany({ exp: list, noSpend: '' });
+  else setK(field, list);
+  const verb = got ? 'قبضت' : { inc: 'نزل', bill: 'اتدفع', inst: 'اتدفع', gam: 'دفعت' }[it.k];
+  return toast(`${verb} ${it.n}: ${fmtNum(a)} ج`, 'رجّع', () => undoRc(it.id, got, state.today));
+}
+/** بيشيل آخر تسجيل للبند في اليوم ده (key محفوظ وقت التسجيل). */
+async function undoRc(id, got, key = state.today) {
+  const it = findRc(id);
+  if (!it) return;
+  const field = RC_FIELD[it.k];
+  const drop = (list) => {
+    const cur = [...(list || [])];
+    for (let i = cur.length - 1; i >= 0; i -= 1) {
+      if (String(cur[i].rc) === String(id) && !!cur[i].got === !!got) {
+        cur.splice(i, 1);
+        break;
+      }
+    }
+    return cur;
+  };
+  if (state.cur === key) setK(field, drop(state.day[field]));
+  else {
+    const doc = await getDoc(`day/${key}`);
+    await setKOn(key, field, drop(doc?.data?.[field]));
+  }
 }
 
 // ---------- المهام والأفكار ----------
@@ -2439,6 +2565,16 @@ document.addEventListener('click', async (e) => {
       ui.mcatAll = !ui.mcatAll;
       return refreshExpCats();
     case 'delinc': return deleteIncome(+b.dataset.i);
+    case 'rcnew': return openRc(null);
+    case 'rcopen': return openRc(b.dataset.id);
+    case 'rckind': return setRcKind(b.dataset.v);
+    case 'rccat': return setRcCat(b.dataset.c);
+    case 'rcdo': return doRc(b);
+    case 'rcundo': return undoRc(b.dataset.id, 'get' in b.dataset);
+    case 'rcdel':
+      deleteRc(b.dataset.id);
+      if ('closeAfter' in b.dataset) requestClose();
+      return undefined;
     case 'mview':
       ui.mview = b.dataset.v === 'all' ? 'all' : 'day';
       return updateView();
@@ -3039,6 +3175,7 @@ const FORMS = {
   dbtsave: saveDebtNew,
   dbtpay: payDebt,
   dbtedit: editDebt,
+  rcsave: saveRc,
   gstepadd: addGoalStep,
   gtaskadd: addGoalTask,
   pgstepadd: addPeriodStep,

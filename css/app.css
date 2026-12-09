@@ -1067,7 +1067,7 @@ h3.blk-h { display: block; }
 .dbt-box, .dbt-empty { display: flex; flex-direction: column; gap: 12px; }
 .dbt-empty p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.6; }
 .dbt-line { margin: 0; font-size: 18px; font-weight: 600; }
-.dbt-line b { font: 600 20px var(--disp); color: var(--money); }
+.dbt-line b { font: 600 20px var(--disp); color: var(--money); white-space: nowrap; }
 .dbt-g { display: flex; flex-direction: column; gap: 4px; }
 .dbt-gh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: 600; color: var(--muted); }
 .dbt-gh b { font: 600 14px var(--disp); color: var(--ink); }
@@ -1087,6 +1087,20 @@ h3.blk-h { display: block; }
 .dbt-pay { flex-direction: row; align-items: stretch; gap: 8px; }
 .dbt-pay .amt { flex: 1; }
 .dbt-pay .b-pri { flex: none; width: auto; padding: 0 20px; }
+
+/* «مستحق النهارده» و«الثابت كل شهر» (2026-12-09) */
+.due { display: flex; flex-direction: column; gap: 8px; }
+.due:empty { display: none; }
+.due-list { display: flex; flex-direction: column; background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); overflow: hidden; }
+.due-row { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; }
+.due-row + .due-row { border-top: 1px solid var(--line); }
+.due-row.late .dbt-who small { color: var(--attn); }
+.due-row.done .dbt-who b { color: var(--done); }
+.due-in { flex: none; width: 88px; min-height: 44px; padding: 4px 8px; font: 600 16px var(--disp); text-align: center; }
+.due-b { flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--ink); color: var(--bg); font: 600 14px var(--sans); }
+.due-row .lnk2 { align-self: center; }
+.due-soon { margin: 0; }
+.rc-kinds button { font-size: 13px; padding: 4px; }
 
 /* المهام والأفكار: تعديل بلمسة + تصنيف */
 .tk-editb { border: 0; background: none; text-align: right; align-items: stretch; min-height: 48px; }

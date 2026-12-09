@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   expCatsByUse, dailySpendAvg, debtLeft, debtPaid, debtsView, addDebtPay, debtLastDate,
+  addMonths, rcDueDate, rcState, rcDue, rcMonthly, moneySummary, expVarTotal,
 } from '../js/logic.js';
 
 const day = (key, exp = [], extra = {}) => ({ key, data: { exp: exp.map(([a, c]) => ({ a, w: '', c })), ...extra } });
@@ -65,4 +66,94 @@ test('فلوس: عليّا وليّا، والمفتوح الأكبر الأول
   assert.deepEqual(v.open.map((d) => d.who), ['محمد', 'أحمد', 'سارة']);
   assert.deepEqual(v.done.map((d) => d.who), ['منى', 'خالد']);
   assert.deepEqual(debtsView([]), { owe: 0, owed: 0, open: [], done: [] });
+});
+
+// ---------- الثابت كل شهر ----------
+const D = (key, data) => ({ key, data });
+
+test('فلوس: الشهور وميعاد البند (يوم ٣١ في فبراير = آخر فبراير)', () => {
+  assert.equal(addMonths('2026-12', 2), '2027-02');
+  assert.equal(addMonths('2027-01', -1), '2026-12');
+  assert.equal(rcDueDate({ day: 31 }, '2027-02'), '2027-02-28');
+  assert.equal(rcDueDate({ day: 5 }, '2026-12'), '2026-12-05');
+});
+
+test('فلوس: المصروف الثابت مستحق لحد ما يتسجل في اليوم، ومسحه بيرجّعه مستحق', () => {
+  const rent = { id: 'r1', k: 'bill', n: 'إيجار', a: 3000, day: 5, c: 'بيت', ym: '2026-12' };
+  const empty = [D('2026-12-01', {})];
+  let st = rcState(rent, empty, '2026-12-09');
+  assert.equal(st.need, true);
+  assert.equal(st.late, true);
+  const paid = [D('2026-12-06', { exp: [{ a: 3000, w: 'إيجار', c: 'بيت', rc: 'r1' }] })];
+  st = rcState(rent, paid, '2026-12-09');
+  assert.equal(st.paid, true);
+  assert.equal(st.need, false);
+  // الشهر الجاي: مستحق تاني من أوله لحد ميعاده
+  assert.equal(rcState(rent, paid, '2027-01-03').need, true);
+  assert.deepEqual(rcDue([rent], paid, '2027-01-03').soon.map((x) => x.it.n), ['إيجار']);
+  assert.deepEqual(rcDue([rent], paid, '2027-01-05').now.map((x) => x.it.n), ['إيجار']);
+});
+
+test('فلوس: الدخل الثابت بيقترح آخر مبلغ نزل', () => {
+  const sal = { id: 's1', k: 'inc', n: 'المرتب', a: 9000, day: 1, ym: '2026-11' };
+  const days = [D('2026-11-01', { inc: [{ a: 9500, w: 'المرتب', c: 'راتب', rc: 's1' }] })];
+  const st = rcState(sal, days, '2026-12-02');
+  assert.equal(st.a, 9500);
+  assert.equal(st.need, true);
+});
+
+test('فلوس: القسط بيعدّ الشهور اللي اتدفعت، وبيخلص', () => {
+  const ph = { id: 'i1', k: 'inst', n: 'الموبايل', a: 1000, day: 10, cnt: 3, pre: 1, ym: '2026-12' };
+  let st = rcState(ph, [], '2026-12-10');
+  assert.equal(st.left, 2);
+  assert.equal(st.leftA, 2000);
+  assert.equal(st.need, true);
+  const days = [
+    D('2026-12-10', { mv: [{ rc: 'i1', a: 1000 }] }),
+    D('2027-01-10', { mv: [{ rc: 'i1', a: 1000 }] }),
+  ];
+  st = rcState(ph, days, '2027-02-10');
+  assert.equal(st.done, true);
+  assert.equal(st.need, false);
+  // القسط مش صرف: مابيدخلش في مصاريف اليوم
+  assert.equal(moneySummary(days, '2026-12-01', '2027-02-28').spent, 0);
+});
+
+test('فلوس: الجمعية، رقم الشهر وشهر القبض', () => {
+  const g = { id: 'g1', k: 'gam', n: 'جمعية الشغل', a: 2000, day: 1, cnt: 5, pre: 1, turn: 3, ym: '2026-12' };
+  let st = rcState(g, [], '2026-12-02');
+  assert.equal(st.idx, 2);
+  assert.equal(st.getYm, '2027-01');
+  assert.equal(st.getA, 10000);
+  assert.equal(st.get, false);
+  st = rcState(g, [], '2027-01-01');
+  assert.equal(st.get, true);
+  assert.deepEqual(rcDue([g], [], '2027-01-01').now.map((x) => !!x.getting), [false, true]);
+  // بعد ما قبضت: مفيش «قبضت» تاني
+  const got = [D('2027-01-01', { mv: [{ rc: 'g1', a: 10000, got: true }] })];
+  assert.equal(rcState(g, got, '2027-01-02').get, false);
+  // بعد آخر شهر: خلصت
+  assert.equal(rcState(g, [], '2027-04-01').done, true);
+});
+
+test('فلوس: الثابت جوه «صرفت» بس برّه السقف والمتوسط', () => {
+  const days = [
+    D('2026-12-01', { exp: [{ a: 3000, c: 'بيت', rc: 'r1' }, { a: 100, c: 'أكل' }] }),
+    D('2026-12-02', { exp: [{ a: 200, c: 'أكل' }] }),
+    D('2026-12-03', { exp: [{ a: 300, c: 'أكل' }] }),
+  ];
+  assert.equal(expVarTotal(days[0].data), 100);
+  const sum = moneySummary(days, '2026-12-01', '2026-12-03', 1000);
+  assert.equal(sum.spent, 3600);
+  assert.equal(sum.fixed, 3000);
+  assert.equal(sum.remaining, 400);
+  assert.equal(sum.avgPerDay, 200);
+  assert.deepEqual(dailySpendAvg(days, '2026-12-04'), { avg: 200, days: 3 });
+  assert.deepEqual(expCatsByUse(days, '2026-12-01', '2026-12-03'), ['أكل']);
+  const m = rcMonthly([
+    { id: 'r1', k: 'bill', a: 3000, day: 1, ym: '2026-12' },
+    { id: 's1', k: 'inc', a: 9000, day: 1, ym: '2026-12' },
+    { id: 'i1', k: 'inst', a: 1000, day: 1, cnt: 2, pre: 2, ym: '2026-12' },
+  ], days, '2026-12-03');
+  assert.deepEqual(m, { inc: 9000, bill: 3000, inst: 0, gam: 0, out: 3000 });
 });

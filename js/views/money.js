@@ -2,11 +2,12 @@
 
 import {
   INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, fmtShort, addDays,
-  allowanceToday, monthEnd, expCatsByUse, dailySpendAvg,
+  allowanceToday, monthEnd, expCatsByUse, dailySpendAvg, expVarTotal, rcDue, rcState,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
 import { expListHtml, expCatsHtml } from './sheets.js';
 import { debtsSection } from './debts.js';
+import { rcSection, dueSection } from './recurring.js';
 
 // أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
 // والأحمر مابقاش لون الفلوس.
@@ -16,9 +17,10 @@ export function moneyShell(s, ui) {
       <button type="button" data-act="mview" data-v="day" aria-pressed="true">النهارده</button>
       <button type="button" data-act="mview" data-v="all" aria-pressed="false">الصورة كلها</button>
     </div>
-    <div class="mall" data-out="mall" hidden></div>
+    <div class="mall" data-out="mall" hidden><div data-out="mrc"></div><div data-out="mdebt"></div></div>
     <div class="mday" data-out="mday">
     <section class="spent" data-out="spent" aria-live="polite"></section>
+    <div class="due" data-out="mdue"></div>
     <div class="panel mbox">
       <div class="mseg" role="group" aria-label="نوع الفلوس">
         <button type="button" data-act="mmode" data-v="exp" aria-pressed="true">مصروف</button>
@@ -76,7 +78,11 @@ export function updateMoney(root, s, ui, loadDays) {
   all.hidden = view !== 'all';
   root.querySelector('[data-out="mday"]').hidden = view !== 'day';
   if (view === 'all') {
-    setHtml(all, debtsSection(s));
+    setHtml(root.querySelector('[data-out="mdebt"]'), debtsSection(s));
+    const myAll = ++sumToken;
+    loadDays().then((days) => {
+      if (myAll === sumToken) setHtml(root.querySelector('[data-out="mrc"]'), rcSection(s, days));
+    });
     return;
   }
   const isToday = s.cur === s.today;
@@ -84,6 +90,7 @@ export function updateMoney(root, s, ui, loadDays) {
   const cats = expByCat(s.day).map(([c, v]) => `${esc(c)} ${fmtNum(v)}`);
   const expCount = (s.day.exp || []).length;
   const total = expTotal(s.day);
+  const varTotal = expVarTotal(s.day); // من غير الثابت (إيجار، نت…): ده اللي بيتقارن بالسقف والمتوسط
   const big = expCount
     ? `صرفت <b>${fmtNum(total)} ج</b> ${when}`
     : s.day.noSpend ? `${isToday ? 'النهارده' : 'اليوم ده'} عدّى من غير مصاريف`
@@ -132,6 +139,13 @@ export function updateMoney(root, s, ui, loadDays) {
     if (my !== sumToken) return;
     const box = root.querySelector('[data-out="sum"]');
     if (!box) return;
+    // «مستحق النهارده»: الثابت اللي ميعاده جه، واللي اتسجل النهارده ومعاه «رجّع»
+    const dueEl = root.querySelector('[data-out="mdue"]');
+    if (dueEl) {
+      const items = s.recurring || [];
+      const done = isToday ? items.flatMap((it) => rcState(it, days, s.today).todayRecs.map((r) => ({ it, ...r }))) : [];
+      setHtml(dueEl, isToday && items.length ? dueSection(s, rcDue(items, days, s.today), done) : '');
+    }
     const sum = moneySummary(days, from, s.today, budget);
     const max = sum.cats[0]?.[1] || 1;
 
@@ -139,17 +153,17 @@ export function updateMoney(root, s, ui, loadDays) {
     // بدل «صرفت كام» اللي بيتقري بعد ما الفلوس تتصرف. النهارده بييجي من اليوم المفتوح (أحدث من الأيام المتخزنة).
     const allow = isToday && budget > 0 ? allowanceToday({
       budget,
-      spentBefore: from < s.today ? moneySummary(days, from, addDays(s.today, -1)).spent : 0,
-      spentToday: total,
+      spentBefore: from < s.today ? (({ spent: a, fixed: f }) => a - f)(moneySummary(days, from, addDays(s.today, -1))) : 0,
+      spentToday: varTotal,
       today: s.today,
       end: periodEnd || monthEnd(s.today),
     }) : null;
     if (allow) {
       const big = {
-        ok: total ? `مسموحلك <b>${fmtNum(allow.left)} ج</b> كمان النهارده` : `مسموحلك <b>${fmtNum(allow.allow)} ج</b> النهارده`,
-        full: `صرفت <b>${fmtNum(total)} ج</b>، ده مسموح النهارده بالظبط`,
-        over: `صرفت <b>${fmtNum(total)} ج</b>، أكتر من مسموح النهارده بـ ${fmtNum(-allow.left)} ج`,
-        cap: total ? `صرفت <b>${fmtNum(total)} ج</b> النهارده، والسقف كان خلص` : 'السقف خلص، فأي صرف النهارده زيادة',
+        ok: varTotal ? `مسموحلك <b>${fmtNum(allow.left)} ج</b> كمان النهارده` : `مسموحلك <b>${fmtNum(allow.allow)} ج</b> النهارده`,
+        full: `صرفت <b>${fmtNum(varTotal)} ج</b>، ده مسموح النهارده بالظبط`,
+        over: `صرفت <b>${fmtNum(varTotal)} ج</b>، أكتر من مسموح النهارده بـ ${fmtNum(-allow.left)} ج`,
+        cap: varTotal ? `صرفت <b>${fmtNum(varTotal)} ج</b> النهارده، والسقف كان خلص` : 'السقف خلص، فأي صرف النهارده زيادة',
       }[allow.state];
       const bigEl = spent.querySelector('.mv-big');
       if (bigEl) bigEl.innerHTML = big;
@@ -157,7 +171,7 @@ export function updateMoney(root, s, ui, loadDays) {
       if (subEl) {
         const dTxt = allow.dLeft === 1 ? 'آخر يوم' : `${fmtNum(allow.dLeft)} يوم`;
         subEl.textContent = allow.state === 'cap' ? `السقف ${fmtNum(budget)} ج، وعدّيته بـ ${fmtNum(-allow.rem)} ج`
-          : total ? `${cats.join('، ')}، من ${fmtNum(allow.allow)} ج مسموح النهارده`
+          : varTotal ? `${cats.join('، ')}، من ${fmtNum(allow.allow)} ج مسموح النهارده`
             : `فاضل ${fmtNum(allow.rem)} ج لـ ${dTxt}، والمسموح بيتحسب كل يوم من اللي فاضل`;
       }
     }
@@ -176,9 +190,11 @@ export function updateMoney(root, s, ui, loadDays) {
       const avg = `${fmtNum(da.avg)} ج`;
       if (!expCount) avgEl.innerHTML = `متوسطك في اليوم <b>${avg}</b>`;
       else {
-        const over = total > da.avg;
-        avgEl.classList.add(over ? 'warn' : 'ok');
-        avgEl.textContent = `${cats.join('، ')}، ${over ? 'أكتر من' : 'لسه تحت'} متوسطك (${avg})`;
+        const over = varTotal > da.avg;
+        avgEl.classList.toggle('warn', over);
+        avgEl.classList.toggle('ok', !over);
+        const vs = `${over ? 'أكتر من' : 'لسه تحت'} متوسطك (${avg})`;
+        avgEl.textContent = `${cats.join('، ')}، ${varTotal !== total ? `ومن غير الثابت ${vs}` : vs}`;
       }
     }
     const head = `<b class="sum-h">${title}</b>`;
@@ -209,7 +225,7 @@ export function updateMoney(root, s, ui, loadDays) {
       ? `<div class="${netCls}"><span>الصافي</span><b>${netSign}${fmtShort(Math.abs(sum.net))}<small>ج</small></b></div>`
       : `<div><span>في اليوم</span><b>${sum.avgPerDay ? `${fmtShort(sum.avgPerDay)}<small>ج</small>` : '—'}</b></div>`;
     setHtml(box, `${head}
-      <p class="sum-sub">على مدار ${fmtNum(sum.daysElapsed)} يوم</p>
+      <p class="sum-sub">على مدار ${fmtNum(sum.daysElapsed)} يوم${sum.fixed ? `، ومنهم ثابت ${fmtNum(sum.fixed)} ج برّه السقف` : ''}</p>
       <div class="sum-tot3">
         <div class="out"><span>صرفت</span><b>${sum.spent ? `${fmtShort(sum.spent)}<small>ج</small>` : '—'}</b></div>
         <div class="in"><span>دخل</span><b class="${sum.income ? '' : 'mut'}">${sum.income ? `${fmtShort(sum.income)}<small>ج</small>` : 'لسه'}</b></div>
