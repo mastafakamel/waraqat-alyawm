@@ -8,6 +8,7 @@ import { esc, ic, P, setHtml } from '../ui.js';
 import { expListHtml, expCatsHtml } from './sheets.js';
 import { debtsSection } from './debts.js';
 import { rcSection, dueSection } from './recurring.js';
+import { savingsSection } from './savings.js';
 
 // أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
 // والأحمر مابقاش لون الفلوس.
@@ -17,7 +18,7 @@ export function moneyShell(s, ui) {
       <button type="button" data-act="mview" data-v="day" aria-pressed="true">النهارده</button>
       <button type="button" data-act="mview" data-v="all" aria-pressed="false">الصورة كلها</button>
     </div>
-    <div class="mall" data-out="mall" hidden><div data-out="mrc"></div><div data-out="mdebt"></div></div>
+    <div class="mall" data-out="mall" hidden><div data-out="mrc"></div><div data-out="msv"></div><div data-out="mdebt"></div></div>
     <div class="mday" data-out="mday">
     <section class="spent" data-out="spent" aria-live="polite"></section>
     <div class="due" data-out="mdue"></div>
@@ -78,6 +79,7 @@ export function updateMoney(root, s, ui, loadDays) {
   all.hidden = view !== 'all';
   root.querySelector('[data-out="mday"]').hidden = view !== 'day';
   if (view === 'all') {
+    setHtml(root.querySelector('[data-out="msv"]'), savingsSection(s));
     setHtml(root.querySelector('[data-out="mdebt"]'), debtsSection(s));
     const myAll = ++sumToken;
     loadDays().then((days) => {

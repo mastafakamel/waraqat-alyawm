@@ -16,6 +16,7 @@ export const state = {
   goals: [], // الأهداف
   debts: [], // اللي عليّا واللي ليّا: { id, who, dir, a, d, note?, pays: [{ d, a }], at }
   recurring: [], // الثابت كل شهر: { id, k: inc|bill|inst|gam, n, a, day, c?, cnt?, pre?, turn?, ym, at }
+  savings: [], // بحوّش لإيه: { id, n, target, by?, moves: [{ d, a }], at }
   settings: normalizeSettings(), // الإعدادات القابلة للتخصيص (list/settings)
   tab: 'time', // التطبيق بيفتح على «الوقت»: أهم حاجة بتتسجل
   status: 'loading', // loading | saving | saved | memory
@@ -114,7 +115,7 @@ export async function setKOn(key, k, v) {
 
 // ---------- القوايم والإعدادات ----------
 export async function loadLists() {
-  const names = ['tasks', 'ideas', 'metrics', 'periods', 'goals', 'debts', 'recurring'];
+  const names = ['tasks', 'ideas', 'metrics', 'periods', 'goals', 'debts', 'recurring', 'savings'];
   const [setDoc, ...docs] = await Promise.all([getDoc('list/settings'), ...names.map((n) => getDoc(`list/${n}`))]);
   state.settings = normalizeSettings(setDoc?.data);
   names.forEach((n, i) => { state[n] = docs[i]?.data?.items || []; });

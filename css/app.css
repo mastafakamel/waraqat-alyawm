@@ -1102,6 +1102,14 @@ h3.blk-h { display: block; }
 .due-soon { margin: 0; }
 .rc-kinds button { font-size: 13px; padding: 4px; }
 
+/* «بحوّش لإيه» (2026-12-09) */
+.sv-bar { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.sv-bar i { display: block; height: 100%; border-radius: 3px; background: var(--money); }
+.sv-row.done .sv-bar i { background: var(--done); }
+.sv-row .dbt-left { display: flex; flex-direction: column; align-items: flex-start; }
+.mv-big + .sv-bar { margin: 0 0 4px; }
+.dbt-pay .b-sec { flex: none; width: auto; height: auto; padding: 0 16px; }
+
 /* المهام والأفكار: تعديل بلمسة + تصنيف */
 .tk-editb { border: 0; background: none; text-align: right; align-items: stretch; min-height: 48px; }
 .tk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

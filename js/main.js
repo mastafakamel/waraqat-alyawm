@@ -18,10 +18,11 @@ import {
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
-  debtLeft, addDebtPay,
+  debtLeft, addDebtPay, addSvMove, svSaved, svPlan,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { rcSheet, rcFormHtml } from './views/recurring.js';
+import { svNewSheet, svSheet, svInfo } from './views/savings.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs } from './views/today.js';
@@ -61,6 +62,7 @@ const ui = {
   inccat: INC_CATS[0], mmode: 'exp', mcatAll: false, mcatOrder: [],
   mview: 'day', dbt: null, // فلوس: [النهارده | الصورة كلها]، والدين المفتوح في الشاشة ({ id } أو { id: null, dir } للجديد)
   rc: null, // فورم «الثابت كل شهر» المفتوح
+  sv: null, // id هدف التحويش المفتوح
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
@@ -312,6 +314,10 @@ function render() {
       const d = findDebt(ui.dbt.id);
       if (d) setHtml(sh.querySelector('[data-out="dbtinfo"]'), debtInfo(d));
     } else if (ui.dbt) setHtml(sh.querySelector('[data-out="dbtdir"]'), dirSeg(ui.dbt.dir));
+    if (ui.sv) {
+      const g = findSv(ui.sv);
+      if (g) setHtml(sh.querySelector('[data-out="svinfo"]'), svInfo(g, state.today));
+    }
   }
   scheduleNotifSync();
 }
@@ -719,6 +725,102 @@ function editDebt(form) {
 function deleteDebt(id) {
   const r = removeItem('debts', id);
   if (r) toast(`اتمسح دين ${r.item.who}`, 'رجّع', () => restoreItem('debts', r));
+}
+
+// ---------- بحوّش لإيه (list/savings) ----------
+// الحركات جوه الهدف (moves)، زي دفعات الدين: التحويش مش صرف، فمابيلمسش مصاريف اليوم.
+function findSv(id) {
+  return state.savings.find((x) => String(x.id) === String(id));
+}
+function openSvNew() {
+  openSheet({ ...svNewSheet(state), draft: 'sv:new' });
+  sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+}
+function saveSvNew(form) {
+  const nEl = form.querySelector('[data-role="svn"]');
+  const tEl = form.querySelector('[data-role="svt"]');
+  const n = (nEl?.value || '').trim();
+  const target = readNumber(tEl?.value || '');
+  if (!n) {
+    toastErr('اكتب بتحوّش لإيه');
+    return nEl?.focus();
+  }
+  if (!target || target <= 0) {
+    toastErr('اكتب المبلغ اللي محتاجه');
+    return tEl?.focus();
+  }
+  const by = form.querySelector('[data-role="svby"]')?.value || '';
+  const have = readNumber(form.querySelector('[data-role="svhave"]')?.value || '') || 0;
+  const g = { id: uid(), n, target, ...(by ? { by } : {}), moves: have > 0 ? [{ d: state.today, a: have }] : [], at: Date.now() };
+  addItem('savings', g);
+  requestClose();
+  const p = svPlan(g, state.today);
+  return toast(p.perMonth ? `اتضاف «${n}»: محتاج ${fmtNum(p.perMonth)} ج في الشهر` : `اتضاف «${n}»`);
+}
+function openSv(id) {
+  const g = findSv(id);
+  if (!g) return;
+  ui.sv = g.id;
+  openSheet({ ...svSheet(g, state), onClose: () => { ui.sv = null; } });
+}
+/** حطّيت (+) أو سحبت (−). «حطّيت» بخانة فاضية = نصيب الشهر ده لو الهدف ليه ميعاد. */
+function svMove(sign) {
+  const g = findSv(ui.sv);
+  if (!g) return undefined;
+  const inp = sheetEl()?.querySelector('[data-role="svamt"]');
+  const raw = (inp?.value || '').trim();
+  const p = svPlan(g, state.today);
+  const a = raw ? readNumber(raw) : sign > 0 ? p.monthLeft || 0 : 0;
+  if (!a || a <= 0) {
+    toastErr(sign < 0 ? 'اكتب سحبت كام' : 'اكتب المبلغ');
+    return inp?.focus();
+  }
+  const ng = addSvMove(g, sign * a, state.today);
+  if (!ng) return undefined;
+  patchItem('savings', g.id, { moves: ng.moves });
+  const np = svPlan(ng, state.today);
+  const m = ng.moves.at(-1);
+  if (sign < 0) {
+    // السحب مابيعدّيش المحوّش: لو كتبت أكتر، بيتسحب اللي موجود بس، والرسالة بتقول كده
+    return toast(np.saved ? `سحبت ${fmtNum(-m.a)} ج من «${g.n}»، وفاضل محوّش ${fmtNum(np.saved)} ج`
+      : `سحبت ${fmtNum(-m.a)} ج، كل اللي كان محوّش في «${g.n}»`);
+  }
+  return toast(np.done ? `وصلت ✓ «${g.n}»` : `حطّيت ${fmtNum(m.a)} ج، وبقى ${fmtNum(np.saved)} من ${fmtNum(+g.target)}`);
+}
+function delSvMove(i) {
+  const g = findSv(ui.sv);
+  if (!g) return;
+  const moves = [...(g.moves || [])];
+  const [gone] = moves.splice(i, 1);
+  if (!gone) return;
+  const { id } = g;
+  patchItem('savings', id, { moves });
+  toast(`اتمسحت حركة ${fmtNum(Math.abs(gone.a))} ج`, 'رجّع', () => {
+    const x = findSv(id);
+    if (!x) return;
+    const m = [...(x.moves || [])];
+    m.splice(Math.min(i, m.length), 0, gone);
+    patchItem('savings', id, { moves: m });
+  });
+}
+function editSv(form) {
+  const g = findSv(ui.sv);
+  if (!g) return undefined;
+  const n = (form.querySelector('[data-role="sven"]')?.value || '').trim();
+  const target = readNumber(form.querySelector('[data-role="svet"]')?.value || '');
+  if (!n) return toastErr('اكتب الهدف');
+  if (!target || target <= 0) return toastErr('اكتب المبلغ');
+  const by = form.querySelector('[data-role="sveby"]')?.value || '';
+  patchItem('savings', g.id, { n, target, by: by || undefined });
+  const h = sheetEl()?.querySelector('.sh-h h2');
+  if (h) h.textContent = n;
+  const det = form.closest('details');
+  if (det) det.open = false;
+  return toast('اتحفظ التعديل');
+}
+function deleteSv(id) {
+  const r = removeItem('savings', id);
+  if (r) toast(`اتمسح هدف «${r.item.n}»`, 'رجّع', () => restoreItem('savings', r));
 }
 
 // ---------- الثابت كل شهر (list/recurring) ----------
@@ -2565,6 +2667,14 @@ document.addEventListener('click', async (e) => {
       ui.mcatAll = !ui.mcatAll;
       return refreshExpCats();
     case 'delinc': return deleteIncome(+b.dataset.i);
+    case 'svnew': return openSvNew();
+    case 'svopen': return openSv(b.dataset.id);
+    case 'svout': return svMove(-1);
+    case 'svmdel': return delSvMove(+b.dataset.i);
+    case 'svdel':
+      deleteSv(b.dataset.id);
+      if ('closeAfter' in b.dataset) requestClose();
+      return undefined;
     case 'rcnew': return openRc(null);
     case 'rcopen': return openRc(b.dataset.id);
     case 'rckind': return setRcKind(b.dataset.v);
@@ -3176,6 +3286,9 @@ const FORMS = {
   dbtpay: payDebt,
   dbtedit: editDebt,
   rcsave: saveRc,
+  svsave: saveSvNew,
+  svin: () => svMove(1),
+  svedit: editSv,
   gstepadd: addGoalStep,
   gtaskadd: addGoalTask,
   pgstepadd: addPeriodStep,

@@ -2340,7 +2340,7 @@ function monthsBetween(a, b) {
 /** "2027-02" → "فبراير" (والسنة لو مش السنة دي) */
 export function monthName(ym, thisYm = '') {
   const [y, m] = ym.split('-').map(Number);
-  return `${MONTH_NAMES[m - 1]}${thisYm && thisYm.slice(0, 4) !== String(y) ? ` ${fmtNum(y)}` : ''}`;
+  return `${MONTH_NAMES[m - 1]}${thisYm && thisYm.slice(0, 4) !== String(y) ? ` ${arDigits(y)}` : ''}`; // السنة من غير فاصلة الآلاف (٢٠٢٧ مش ٢٬٠٢٧)
 }
 /** ميعاد البند في الشهر ده: يوم ٣١ في فبراير بيبقى آخر فبراير. */
 export function rcDueDate(it, ym) {
@@ -2430,6 +2430,75 @@ export function rcMonthly(items, days, today) {
     t[it.k] = (t[it.k] || 0) + st.a;
   }
   return { ...t, out: t.bill + t.inst + t.gam };
+}
+
+// ---------- بحوّش لإيه (list/savings) ----------
+/*
+ * الهدف: { id, n, target, by?: 'YYYY-MM' (آخر شهر عشان توصل), moves: [{ d, a }], at }
+ * a موجب = حطّيت فيه، وسالب = سحبت منه. التحويش مش صرف: الفلوس لسه بتاعتك، بس اتجنّبت لهدف.
+ * الحركات جوه الهدف نفسه زي دفعات الدين، مش في مستند اليوم، لأن مفيش حاجة تانية في اليوم بتتأثر بيها (2026-12-09).
+ */
+export function svSaved(g) {
+  return Math.max(0, (g?.moves || []).reduce((s, m) => s + (+m.a || 0), 0));
+}
+export function svLeft(g) {
+  return Math.max(0, (+g?.target || 0) - svSaved(g));
+}
+/** صافي اللي اتحط في الهدف في شهر معيّن ("2026-12"). */
+export function svMonthIn(g, ym) {
+  return (g?.moves || []).reduce((s, m) => s + (String(m.d).startsWith(ym) ? +m.a || 0 : 0), 0);
+}
+const up10 = (x) => Math.ceil(x / 10) * 10;
+/**
+ * الهدف ماشي إزاي: محوّش كام، والنسبة، ولو ليه ميعاد: محتاج كام في الشهر.
+ * القسط الشهري بيتحسب من اللي كان فاضل أول الشهر ده، فمابيتغيّرش كل ما تحط جزء في نفس الشهر.
+ * من غير ميعاد: بعد شهرين تحويش، بيقول هتوصل إمتى بمعدّلك.
+ */
+export function svPlan(g, today) {
+  const ym = today.slice(0, 7);
+  const target = +g?.target || 0;
+  const saved = svSaved(g);
+  const left = svLeft(g);
+  const pct = target > 0 ? Math.min(100, Math.floor((saved / target) * 100)) : 0;
+  const thisMonth = svMonthIn(g, ym);
+  const r = { saved, left, pct, thisMonth, done: target > 0 && left <= 0 };
+  if (r.done) return r;
+  if (g.by) {
+    const n = monthsBetween(ym, g.by) + 1;
+    if (n <= 0) return { ...r, late: true };
+    const leftStart = Math.max(0, target - (saved - thisMonth));
+    const perMonth = up10(leftStart / n);
+    return { ...r, months: n, perMonth, monthLeft: Math.max(0, perMonth - thisMonth) };
+  }
+  const first = (g.moves || []).reduce((m, x) => (!m || x.d < m ? x.d : m), '');
+  if (first && saved > 0) {
+    const m = monthsBetween(first.slice(0, 7), ym) + 1;
+    if (m >= 2) {
+      const rate = saved / m;
+      return { ...r, rate: Math.round(rate), eta: addMonths(ym, Math.ceil(left / rate)) };
+    }
+  }
+  return r;
+}
+/** حركة جديدة: السحب مابيعدّيش اللي محوّش. بيرجّع الهدف الجديد، أو null. */
+export function addSvMove(g, a, day) {
+  let amt = +a || 0;
+  if (amt < 0) amt = -Math.min(-amt, svSaved(g));
+  if (!amt) return null;
+  return { ...g, moves: [...(g.moves || []), { d: day, a: amt }] };
+}
+/** المفتوح (اللي ليه ميعاد الأقرب الأول، وبعده الأقرب للوصول) واللي وصل، وإجمالي المحوّش في كل الأهداف. */
+export function svView(goals, today) {
+  const open = [];
+  const done = [];
+  let total = 0;
+  for (const g of goals || []) {
+    total += svSaved(g);
+    (svPlan(g, today).done ? done : open).push(g);
+  }
+  const pct = (g) => svPlan(g, today).pct;
+  open.sort((x, y) => (x.by || '9999').localeCompare(y.by || '9999') || pct(y) - pct(x));
+  return { open, done, total };
 }
 
 // ---------- النسخة الاحتياطية والمزامنة ----------

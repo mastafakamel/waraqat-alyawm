@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   expCatsByUse, dailySpendAvg, debtLeft, debtPaid, debtsView, addDebtPay, debtLastDate,
   addMonths, rcDueDate, rcState, rcDue, rcMonthly, moneySummary, expVarTotal,
+  svSaved, svPlan, addSvMove, svView, monthName,
 } from '../js/logic.js';
 
 const day = (key, exp = [], extra = {}) => ({ key, data: { exp: exp.map(([a, c]) => ({ a, w: '', c })), ...extra } });
@@ -156,4 +157,60 @@ test('فلوس: الثابت جوه «صرفت» بس برّه السقف وال
     { id: 'i1', k: 'inst', a: 1000, day: 1, cnt: 2, pre: 2, ym: '2026-12' },
   ], days, '2026-12-03');
   assert.deepEqual(m, { inc: 9000, bill: 3000, inst: 0, gam: 0, out: 3000 });
+});
+
+test('فلوس: هدف ليه ميعاد، القسط الشهري ثابت جوه الشهر', () => {
+  const g = { id: 's1', n: 'لابتوب', target: 12000, by: '2027-05', moves: [] };
+  let p = svPlan(g, '2026-12-09');
+  assert.equal(p.months, 6); // ديسمبر لحد مايو
+  assert.equal(p.perMonth, 2000);
+  assert.equal(p.monthLeft, 2000);
+  const g2 = addSvMove(g, 500, '2026-12-09');
+  p = svPlan(g2, '2026-12-09');
+  assert.equal(p.saved, 500);
+  assert.equal(p.perMonth, 2000); // مابيتغيّرش لما تحط جزء
+  assert.equal(p.monthLeft, 1500);
+  assert.equal(p.pct, 4);
+  // الشهر الجاي: الباقي ١١٬٥٠٠ على ٥ شهور
+  p = svPlan(g2, '2027-01-02');
+  assert.equal(p.perMonth, 2300);
+  assert.equal(p.monthLeft, 2300);
+  // الميعاد عدّى
+  assert.equal(svPlan({ ...g2, by: '2026-11' }, '2026-12-09').late, true);
+});
+
+test('فلوس: السحب مابيعدّيش المحوّش، والوصول للهدف', () => {
+  const g = { id: 's1', n: 'طوارئ', target: 1000, moves: [{ d: '2026-12-01', a: 500 }] };
+  const w = addSvMove(g, -800, '2026-12-02');
+  assert.equal(w.moves.at(-1).a, -500);
+  assert.equal(svSaved(w), 0);
+  assert.equal(addSvMove(g, 0, '2026-12-02'), null);
+  assert.equal(addSvMove(w, -100, '2026-12-03'), null); // مفيش حاجة تتسحب
+  const full = addSvMove(g, 500, '2026-12-05');
+  assert.equal(svPlan(full, '2026-12-05').done, true);
+  assert.equal(svPlan(full, '2026-12-05').pct, 100);
+});
+
+test('فلوس: هدف من غير ميعاد، هتوصل إمتى بمعدّلك', () => {
+  const g = { id: 's1', n: 'عربية', target: 10000, moves: [{ d: '2026-11-03', a: 1000 }, { d: '2026-12-02', a: 1000 }] };
+  const p = svPlan(g, '2026-12-09');
+  assert.equal(p.rate, 1000);
+  assert.equal(p.eta, '2027-08');
+  // شهر واحد بس: لسه بدري نتوقّع
+  assert.equal(svPlan({ ...g, moves: [{ d: '2026-12-02', a: 1000 }] }, '2026-12-09').eta, undefined);
+});
+
+test('فلوس: ترتيب الأهداف والإجمالي', () => {
+  const a = { id: 'a', n: 'أ', target: 1000, moves: [{ d: '2026-12-01', a: 100 }] };
+  const b = { id: 'b', n: 'ب', target: 1000, by: '2027-03', moves: [] };
+  const c = { id: 'c', n: 'ج', target: 500, moves: [{ d: '2026-12-01', a: 500 }] };
+  const v = svView([a, b, c], '2026-12-09');
+  assert.deepEqual(v.open.map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(v.done.map((x) => x.id), ['c']);
+  assert.equal(v.total, 600);
+});
+
+test('فلوس: اسم الشهر، والسنة من غير فاصلة الآلاف', () => {
+  assert.equal(monthName('2027-01', '2026-12'), 'يناير ٢٠٢٧');
+  assert.equal(monthName('2026-12', '2026-01'), 'ديسمبر');
 });
