@@ -7,6 +7,7 @@ import {
   expCatsByUse, dailySpendAvg, debtLeft, debtPaid, debtsView, addDebtPay, debtLastDate,
   addMonths, rcDueDate, rcState, rcDue, rcMonthly, moneySummary, expVarTotal,
   svSaved, svPlan, addSvMove, svView, monthName,
+  acDefault, acFlows, acBalance, acNew, acReconcile,
 } from '../js/logic.js';
 
 const day = (key, exp = [], extra = {}) => ({ key, data: { exp: exp.map(([a, c]) => ({ a, w: '', c })), ...extra } });
@@ -213,4 +214,46 @@ test('فلوس: ترتيب الأهداف والإجمالي', () => {
 test('فلوس: اسم الشهر، والسنة من غير فاصلة الآلاف', () => {
   assert.equal(monthName('2027-01', '2026-12'), 'يناير ٢٠٢٧');
   assert.equal(monthName('2026-12', '2026-01'), 'ديسمبر');
+});
+
+test('فلوس: حساب جديد، الرصيد بيتحسب لوحده من غير ما يعدّ النهارده مرتين', () => {
+  const days = [D('2026-12-08', { exp: [{ a: 999 }] }), D('2026-12-09', { exp: [{ a: 50, c: 'أكل' }] })];
+  const cash = acNew({ id: 'c', n: 'كاش' }, 1000, { accounts: [], days }, '2026-12-09');
+  assert.equal(cash.adj[0].a, 1000); // الرصيد الأول = اللي كتبته بالظبط
+  const ctx = { accounts: [cash], days };
+  assert.equal(acBalance(cash, ctx), 1000); // الـ ٥٠ اتسجلت قبل ما يتضاف (من غير ac)، ويوم ٨ قبل since
+  days[1].data.exp.push({ a: 100, c: 'مواصلات', ac: 'c' }); // اللي بعد الإضافة بيتختم
+  assert.equal(acBalance(cash, ctx), 900);
+  days.push(D('2026-12-10', { exp: [{ a: 40 }] })); // من جهاز قديم من غير ac: بيروح للأساسي
+  assert.equal(acBalance(cash, ctx), 860);
+});
+
+test('فلوس: حسابين، والتحويل، والديون، والأقساط', () => {
+  const cash = { id: 'c', n: 'كاش', since: '2026-12-01', adj: [{ d: '2026-12-01', a: 1000, first: true }] };
+  const bank = { id: 'b', n: 'بنك', since: '2026-12-01', adj: [{ d: '2026-12-01', a: 20000, first: true }] };
+  const days = [D('2026-12-05', {
+    exp: [{ a: 100 }, { a: 3000, ac: 'b', rc: 'r1' }],
+    inc: [{ a: 9000, ac: 'b' }],
+    mv: [{ rc: 'i1', a: 1000 }, { rc: 'g1', a: 10000, got: true, ac: 'b' }],
+    tr: [{ f: 'b', t: 'c', a: 500 }],
+  })];
+  const debts = [{ id: 'd1', who: 'أحمد', dir: 'owe', a: 2500, pays: [{ d: '2026-12-06', a: 200 }] },
+    { id: 'd2', who: 'سارة', dir: 'owed', a: 600, pays: [{ d: '2026-12-06', a: 600, ac: 'b' }] }];
+  const ctx = { accounts: [cash, bank], days, debts };
+  assert.equal(acDefault(ctx.accounts).id, 'c');
+  assert.equal(acBalance(cash, ctx), 1000 - 100 - 1000 + 500 - 200);
+  assert.equal(acBalance(bank, ctx), 20000 - 3000 + 9000 + 10000 - 500 + 600);
+  assert.equal(acFlows(cash, ctx)[0].t, 'دفعت لـ أحمد'); // الأحدث الأول
+  // الأساسي بالعلامة، والحساب اللي اتمسح بيروح للأساسي
+  const ctx2 = { accounts: [cash, { ...bank, def: true }], days: [D('2026-12-07', { exp: [{ a: 40 }, { a: 60, ac: 'gone' }] })] };
+  assert.equal(acBalance({ ...bank, def: true }, ctx2), 20000 - 100);
+});
+
+test('فلوس: «طابق» بيسجل الفرق، ومظبوط = مفيش حركة', () => {
+  const cash = { id: 'c', n: 'كاش', since: '2026-12-01', adj: [{ d: '2026-12-01', a: 1000, first: true }] };
+  const ctx = { accounts: [cash], days: [D('2026-12-03', { exp: [{ a: 100 }] })] };
+  const r = acReconcile(cash, 850, ctx, '2026-12-09');
+  assert.equal(r.diff, -50);
+  assert.equal(acBalance(r.acc, { ...ctx, accounts: [r.acc] }), 850);
+  assert.equal(acReconcile(r.acc, 850, { ...ctx, accounts: [r.acc] }, '2026-12-09').diff, 0);
 });

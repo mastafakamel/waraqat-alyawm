@@ -1110,6 +1110,11 @@ h3.blk-h { display: block; }
 .mv-big + .sv-bar { margin: 0 0 4px; }
 .dbt-pay .b-sec { flex: none; width: auto; height: auto; padding: 0 16px; }
 
+/* «فلوسي فين» (2026-12-09) */
+.acs { align-items: center; }
+.acs-l { font-size: 13px; font-weight: 600; color: var(--muted); margin-inline-end: 4px; }
+.dbt-left.neg { color: var(--attn); }
+
 /* المهام والأفكار: تعديل بلمسة + تصنيف */
 .tk-editb { border: 0; background: none; text-align: right; align-items: stretch; min-height: 48px; }
 .tk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

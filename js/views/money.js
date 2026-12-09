@@ -9,6 +9,7 @@ import { expListHtml, expCatsHtml } from './sheets.js';
 import { debtsSection } from './debts.js';
 import { rcSection, dueSection } from './recurring.js';
 import { savingsSection } from './savings.js';
+import { accountsSection, acChips } from './accounts.js';
 
 // أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
 // والأحمر مابقاش لون الفلوس.
@@ -18,7 +19,7 @@ export function moneyShell(s, ui) {
       <button type="button" data-act="mview" data-v="day" aria-pressed="true">النهارده</button>
       <button type="button" data-act="mview" data-v="all" aria-pressed="false">الصورة كلها</button>
     </div>
-    <div class="mall" data-out="mall" hidden><div data-out="mrc"></div><div data-out="msv"></div><div data-out="mdebt"></div></div>
+    <div class="mall" data-out="mall" hidden><div data-out="macct"></div><div data-out="mrc"></div><div data-out="msv"></div><div data-out="mdebt"></div></div>
     <div class="mday" data-out="mday">
     <section class="spent" data-out="spent" aria-live="polite"></section>
     <div class="due" data-out="mdue"></div>
@@ -31,12 +32,14 @@ export function moneyShell(s, ui) {
         <label class="amt"><input class="fld amt-in" data-role="mamt" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.mamt || '')}"><span>جنيه</span></label>
         <input class="fld amt-what" data-role="mdesc" placeholder="على إيه؟ (اختياري)" aria-label="على إيه" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.mdesc || '')}">
         <div class="cats" data-out="mcats" role="group" aria-label="التصنيف"></div>
+        <div data-out="macs"></div>
         <button class="b-pri" type="submit">سجّل المصروف</button>
       </form>
       <form class="addform" data-act="addinc" data-out="minc" hidden>
         <label class="amt"><input class="fld amt-in" data-role="iamt" inputmode="decimal" placeholder="المبلغ" aria-label="مبلغ الدخل" autocomplete="off" enterkeyhint="next" value="${esc(ui.drafts.iamt || '')}"><span>جنيه</span></label>
         <input class="fld amt-what" data-role="idesc" placeholder="المصدر (اختياري)" aria-label="مصدر الدخل" autocomplete="off" enterkeyhint="done" value="${esc(ui.drafts.idesc || '')}">
         <div class="cats" data-out="icatsm" role="group" aria-label="نوع الدخل">${INC_CATS.map((c) => `<button class="cat" type="button" data-act="inccat" data-c="${esc(c)}" data-keep aria-pressed="false">${esc(c)}</button>`).join('')}</div>
+        <div data-out="iacs"></div>
         <button class="b-pri" type="submit">سجّل الدخل</button>
       </form>
     </div>
@@ -83,10 +86,15 @@ export function updateMoney(root, s, ui, loadDays) {
     setHtml(root.querySelector('[data-out="mdebt"]'), debtsSection(s));
     const myAll = ++sumToken;
     loadDays().then((days) => {
-      if (myAll === sumToken) setHtml(root.querySelector('[data-out="mrc"]'), rcSection(s, days));
+      if (myAll !== sumToken) return;
+      setHtml(root.querySelector('[data-out="macct"]'), accountsSection(s, days));
+      setHtml(root.querySelector('[data-out="mrc"]'), rcSection(s, days));
     });
     return;
   }
+  // اختيار الحساب في الفورمين (بيظهر بس لو فيه أكتر من حساب)
+  setHtml(root.querySelector('[data-out="macs"]'), acChips(s, ui.mac, 'mac', 'من'));
+  setHtml(root.querySelector('[data-out="iacs"]'), acChips(s, ui.mac, 'mac', 'في'));
   const isToday = s.cur === s.today;
   const when = isToday ? 'النهارده' : 'في اليوم ده';
   const cats = expByCat(s.day).map(([c, v]) => `${esc(c)} ${fmtNum(v)}`);

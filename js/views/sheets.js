@@ -10,6 +10,7 @@ import {
 import { delLink, esc, ic, P } from '../ui.js';
 import { HINTS, salahRow, habitTile, habitTiles } from './today.js';
 import { stateBody, playsEditor, momentFoot } from './state.js';
+import { acChips } from './accounts.js';
 
 // ---------- قطع صغيرة ----------
 function input(k, { label, type = 'text', dt = 'txt', im = '', ph = '', cls = '', ekh = 'next', focus = false } = {}) {
@@ -313,6 +314,7 @@ export function expEditSheet(item, idx, s) {
         <div><span class="lbl">التصنيف</span>
           <div class="cats">${cats.map((c) => `<button class="cat${item.c === c ? ' on' : ''}" type="button" data-act="eecat" data-c="${esc(c)}" data-keep aria-pressed="${item.c === c}">${esc(c)}</button>`).join('')}</div>
         </div>
+        ${acChips(s, item.ac ?? null, 'eeac', 'من')}
       </form>
       ${delLink('delexp', 'امسح المصروف', `data-i="${idx}" data-close-after`)}`,
     foot: '<button class="b-pri" type="button" data-act="saveexpbtn">احفظ</button>',

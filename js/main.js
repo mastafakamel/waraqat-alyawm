@@ -18,11 +18,12 @@ import {
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
-  debtLeft, addDebtPay, addSvMove, svSaved, svPlan,
+  debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { rcSheet, rcFormHtml } from './views/recurring.js';
 import { svNewSheet, svSheet, svInfo } from './views/savings.js';
+import { acNewSheet, acSheet, acInfo, acCtx, trSheet, trPick } from './views/accounts.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs } from './views/today.js';
@@ -63,6 +64,7 @@ const ui = {
   mview: 'day', dbt: null, // فلوس: [النهارده | الصورة كلها]، والدين المفتوح في الشاشة ({ id } أو { id: null, dir } للجديد)
   rc: null, // فورم «الثابت كل شهر» المفتوح
   sv: null, // id هدف التحويش المفتوح
+  ac: null, tr: null, mac: null, // فلوسي فين: الحساب المفتوح، وفورم التحويل { f, t }، والحساب المختار في فورم المصروف/الدخل (null = الأساسي)
   tpri: false, twhen: 'today', tdate: '', tcat: '', tgoal: '', tfilt: 'all',
   icat: 'تاني', ifilt: 'all', drafts: {},
   planView: 'now', ftype: 'all', farea: 'all',
@@ -314,6 +316,8 @@ function render() {
       const d = findDebt(ui.dbt.id);
       if (d) setHtml(sh.querySelector('[data-out="dbtinfo"]'), debtInfo(d));
     } else if (ui.dbt) setHtml(sh.querySelector('[data-out="dbtdir"]'), dirSeg(ui.dbt.dir));
+    if (ui.ac) refreshAcInfo();
+    if (ui.tr) setHtml(sh.querySelector('[data-out="trpick"]'), trPick(state, ui.tr));
     if (ui.sv) {
       const g = findSv(ui.sv);
       if (g) setHtml(sh.querySelector('[data-out="svinfo"]'), svInfo(g, state.today));
@@ -551,7 +555,9 @@ function addMoney(form) {
   ui.drafts.mamt = '';
   ui.drafts.mdesc = '';
   ui.catManual = false;
-  setMany({ exp: [...(state.day.exp || []), { a: r.a, w, c: ui.cat }], noSpend: '' });
+  const ac = acStamp(ui.mac);
+  ui.mac = null; // الاختيار لمرة واحدة، والجاي يرجع للأساسي (قبل الحفظ، عشان الرسم اللي بعده يبان صح)
+  setMany({ exp: [...(state.day.exp || []), { a: r.a, w, c: ui.cat, ...ac }], noSpend: '' });
   toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
 }
 
@@ -574,7 +580,7 @@ function saveExpEdit() {
   const w = (sh?.querySelector('[data-role="eedesc"]')?.value || '').trim();
   const ex = [...(state.day.exp || [])];
   if (!ex[ui.ee.i]) return;
-  ex[ui.ee.i] = { ...ex[ui.ee.i], a, w, c: ui.ee.c }; // بيحافظ على rc (المصروف الثابت يفضل ثابت)
+  ex[ui.ee.i] = { ...ex[ui.ee.i], a, w, c: ui.ee.c, ...(ui.ee.ac ? { ac: ui.ee.ac } : {}) }; // بيحافظ على rc (المصروف الثابت يفضل ثابت)
   setK('exp', ex);
   requestClose();
   toast('اتحفظ تعديل المصروف');
@@ -618,7 +624,9 @@ function addIncome(form) {
   desc.value = '';
   ui.drafts.iamt = '';
   ui.drafts.idesc = '';
-  setK('inc', [...(state.day.inc || []), { a, w, c: ui.inccat }]);
+  const ac = acStamp(ui.mac);
+  ui.mac = null;
+  setK('inc', [...(state.day.inc || []), { a, w, c: ui.inccat, ...ac }]);
   toast(`اتسجل دخل ${fmtNum(a)} جنيه`);
 }
 
@@ -687,6 +695,7 @@ function payDebt(form) {
   }
   const nd = addDebtPay(d, a, state.today);
   if (!nd) return undefined;
+  nd.pays[nd.pays.length - 1] = { ...nd.pays.at(-1), ...acStamp(null) };
   patchItem('debts', d.id, { pays: nd.pays });
   const left = debtLeft(nd);
   return toast(left > 0 ? `اتسجلت ${fmtNum(nd.pays.at(-1).a)} ج، وفاضل ${fmtNum(left)} ج` : `خلصت ✓ ${d.who}`);
@@ -725,6 +734,168 @@ function editDebt(form) {
 function deleteDebt(id) {
   const r = removeItem('debts', id);
   if (r) toast(`اتمسح دين ${r.item.who}`, 'رجّع', () => restoreItem('debts', r));
+}
+
+// ---------- فلوسي فين (list/accounts) ----------
+// الرصيد مش متخزن: بيتحسب من الأيام والديون (logic.js: acFlows). كل تسجيل جديد بيتختم بـ ac،
+// عشان لو غيّرت الحساب الأساسي بعدين، اللي اتسجل قبل كده مايتنقلش معاه.
+function findAc(id) {
+  return state.accounts.find((x) => String(x.id) === String(id));
+}
+/** { ac } للتسجيل الجديد: المختار لو موجود، وإلا الأساسي. فاضي لو مفيش حسابات خالص. */
+function acStamp(sel) {
+  const def = acDefault(state.accounts);
+  if (!def) return {};
+  return { ac: (sel != null && findAc(sel)) ? findAc(sel).id : def.id };
+}
+let acTok = 0;
+function refreshAcInfo() {
+  const acc = findAc(ui.ac);
+  if (!acc) return;
+  const my = ++acTok;
+  allDays().then((days) => {
+    if (my !== acTok || !ui.ac) return;
+    const el = sheetEl()?.querySelector('[data-out="acinfo"]');
+    if (el) setHtml(el, acInfo(acc, state, days));
+  });
+}
+function openAcNew() {
+  openSheet({ ...acNewSheet(state), draft: 'ac:new' });
+  sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+}
+function setAcName(v) {
+  const sh = sheetEl();
+  const inp = sh?.querySelector('[data-role="acn"]');
+  if (!inp) return;
+  inp.value = v;
+  sh.querySelector('[data-role="acbal"]')?.focus();
+}
+async function saveAcNew(form) {
+  const nEl = form.querySelector('[data-role="acn"]');
+  const n = (nEl?.value || '').trim();
+  if (!n) {
+    toastErr('اكتب اسم الحساب');
+    return nEl?.focus();
+  }
+  if (state.accounts.some((x) => x.n === n)) return toastErr(`فيه حساب اسمه «${n}» قبل كده`);
+  const raw = (form.querySelector('[data-role="acbal"]')?.value || '').trim();
+  const real = raw ? readNumber(raw) : 0;
+  if (raw && !Number.isFinite(real)) return toastErr('اكتب الرصيد رقم');
+  const days = await allDays();
+  const acc = acNew({ id: uid(), n, at: Date.now() }, real, acCtx(state, days), state.today);
+  addItem('accounts', acc);
+  requestClose();
+  return toast(`اتضاف «${n}»، وفيه ${fmtNum(real)} ج`);
+}
+function openAc(id) {
+  const acc = findAc(id);
+  if (!acc) return;
+  ui.ac = acc.id;
+  openSheet({ ...acSheet(acc, state), onClose: () => { ui.ac = null; } });
+  refreshAcInfo();
+}
+async function reconcileAc(form) {
+  const acc = findAc(ui.ac);
+  if (!acc) return undefined;
+  const inp = form.querySelector('[data-role="acreal"]');
+  const raw = (inp?.value || '').trim();
+  const real = readNumber(raw);
+  if (!raw || !Number.isFinite(real)) {
+    toastErr('اكتب اللي معاك فعلاً');
+    return inp?.focus();
+  }
+  const days = await allDays();
+  const r = acReconcile(acc, real, acCtx(state, days), state.today);
+  inp.value = '';
+  if (!r.diff) {
+    // مظبوط: بنسجّل إنه اتطابق النهارده (حركة صفر مابتغيّرش الرصيد)
+    patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { d: state.today, a: 0 }] });
+    return toast(`مظبوط ✓ ${acc.n} فيه ${fmtNum(real)} ج`);
+  }
+  patchItem('accounts', acc.id, { adj: r.acc.adj });
+  return toast(`اتطابق. كان فيه فرق ${r.diff > 0 ? 'زيادة' : 'ناقص'} ${fmtNum(Math.abs(r.diff))} ج، واتسجل`);
+}
+/** مسح حركة من شاشة الحساب: تحويل (من اليوم بتاعه) أو فرق «طابق». */
+async function delAcFlow(b) {
+  const { k, d } = b.dataset;
+  const i = +b.dataset.i;
+  if (k === 'tr') {
+    const list = [...((d === state.cur ? state.day.tr : (await getDoc(`day/${d}`))?.data?.tr) || [])];
+    const [gone] = list.splice(i, 1);
+    if (!gone) return;
+    if (d === state.cur) setK('tr', list);
+    else await setKOn(d, 'tr', list);
+    toast(`اتمسح تحويل ${fmtNum(gone.a)} ج`, 'رجّع', () => restoreToDay(d, 'tr', i, gone));
+    return;
+  }
+  const acc = findAc(ui.ac);
+  if (!acc || k !== 'adj') return;
+  const adj = [...(acc.adj || [])];
+  const [gone] = adj.splice(i, 1);
+  if (!gone || gone.first) return;
+  const { id } = acc;
+  patchItem('accounts', id, { adj });
+  toast(`اتمسح فرق ${fmtNum(Math.abs(gone.a))} ج`, 'رجّع', () => {
+    const x = findAc(id);
+    if (!x) return;
+    const a = [...(x.adj || [])];
+    a.splice(Math.min(i, a.length), 0, gone);
+    patchItem('accounts', id, { adj: a });
+  });
+}
+function editAc(form) {
+  const acc = findAc(ui.ac);
+  if (!acc) return undefined;
+  const n = (form.querySelector('[data-role="acen"]')?.value || '').trim();
+  if (!n) return toastErr('اكتب الاسم');
+  if (state.accounts.some((x) => x.n === n && x.id !== acc.id)) return toastErr(`فيه حساب اسمه «${n}» قبل كده`);
+  patchItem('accounts', acc.id, { n });
+  const h = sheetEl()?.querySelector('.sh-h h2');
+  if (h) h.textContent = n;
+  const det = form.closest('details');
+  if (det) det.open = false;
+  return toast('اتحفظ الاسم');
+}
+function setAcDef(b) {
+  const acc = findAc(b.dataset.id);
+  if (!acc) return;
+  for (const x of state.accounts) if (x.def && x.id !== acc.id) patchItem('accounts', x.id, { def: undefined });
+  patchItem('accounts', acc.id, { def: true });
+  b.remove();
+  toast(`«${acc.n}» بقى الأساسي: أي مصروف جديد بيتحسب عليه`);
+}
+function deleteAc(id) {
+  const r = removeItem('accounts', id);
+  if (r) toast(`اتمسح «${r.item.n}». حركاته بتتحسب على الأساسي`, 'رجّع', () => restoreItem('accounts', r));
+}
+function openTr() {
+  const list = state.accounts;
+  if (list.length < 2) return;
+  const def = acDefault(list);
+  const other = list.find((x) => x.id !== def.id);
+  ui.tr = { f: other.id, t: def.id }; // الأشهر: من البنك للكاش
+  openSheet({ ...trSheet(state, ui.tr), draft: 'tr:new', onClose: () => { ui.tr = null; } });
+  sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+}
+function pickTr(side, id) {
+  if (!ui.tr) return;
+  ui.tr[side] = id;
+  if (String(ui.tr.f) === String(ui.tr.t)) ui.tr.t = state.accounts.find((x) => String(x.id) !== String(ui.tr.f))?.id;
+  updateView();
+}
+function saveTr(form) {
+  if (!ui.tr) return undefined;
+  const inp = form.querySelector('[data-role="tramt"]');
+  const a = readNumber(inp?.value || '');
+  if (!a || a <= 0) {
+    toastErr('اكتب المبلغ');
+    return inp?.focus();
+  }
+  const { f, t } = ui.tr;
+  if (!findAc(f) || !findAc(t) || String(f) === String(t)) return toastErr('اختار حسابين مختلفين');
+  setK('tr', [...(state.day.tr || []), { f, t, a }]);
+  requestClose();
+  return toast(`اتحوّل ${fmtNum(a)} ج من ${findAc(f).n} لـ ${findAc(t).n}`);
 }
 
 // ---------- بحوّش لإيه (list/savings) ----------
@@ -916,9 +1087,9 @@ function doRc(b) {
   }
   const got = 'get' in b.dataset;
   const field = RC_FIELD[it.k];
-  const rec = it.k === 'inc' ? { a, w: it.n, c: it.c || INC_CATS[0], rc: it.id }
-    : it.k === 'bill' ? { a, w: it.n, c: it.c || 'بيت', rc: it.id }
-      : { rc: it.id, a, ...(got ? { got: true } : {}) };
+  const rec = it.k === 'inc' ? { a, w: it.n, c: it.c || INC_CATS[0], rc: it.id, ...acStamp(null) }
+    : it.k === 'bill' ? { a, w: it.n, c: it.c || 'بيت', rc: it.id, ...acStamp(null) }
+      : { rc: it.id, a, ...(got ? { got: true } : {}), ...acStamp(null) };
   const list = [...(state.day[field] || []), rec];
   if (field === 'exp') setMany({ exp: list, noSpend: '' });
   else setK(field, list);
@@ -2667,6 +2838,29 @@ document.addEventListener('click', async (e) => {
       ui.mcatAll = !ui.mcatAll;
       return refreshExpCats();
     case 'delinc': return deleteIncome(+b.dataset.i);
+    case 'acnew': return openAcNew();
+    case 'acname': return setAcName(b.dataset.v);
+    case 'acopen': return openAc(b.dataset.id);
+    case 'acfdel': return delAcFlow(b);
+    case 'acdef': return setAcDef(b);
+    case 'acdel':
+      deleteAc(b.dataset.id);
+      if ('closeAfter' in b.dataset) requestClose();
+      return undefined;
+    case 'trnew': return openTr();
+    case 'trf': return pickTr('f', b.dataset.id);
+    case 'trt': return pickTr('t', b.dataset.id);
+    case 'mac':
+      ui.mac = b.dataset.id;
+      return updateView();
+    case 'eeac':
+      if (!ui.ee) return undefined;
+      ui.ee.ac = b.dataset.id;
+      for (const x of sheetEl()?.querySelectorAll('[data-act="eeac"]') || []) {
+        x.classList.toggle('on', x.dataset.id === b.dataset.id);
+        x.setAttribute('aria-pressed', x.dataset.id === b.dataset.id);
+      }
+      return undefined;
     case 'svnew': return openSvNew();
     case 'svopen': return openSv(b.dataset.id);
     case 'svout': return svMove(-1);
@@ -3287,6 +3481,10 @@ const FORMS = {
   dbtedit: editDebt,
   rcsave: saveRc,
   svsave: saveSvNew,
+  acsave: saveAcNew,
+  acrec: reconcileAc,
+  acedit: editAc,
+  trsave: saveTr,
   svin: () => svMove(1),
   svedit: editSv,
   gstepadd: addGoalStep,

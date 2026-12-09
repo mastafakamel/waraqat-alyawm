@@ -2501,6 +2501,79 @@ export function svView(goals, today) {
   return { open, done, total };
 }
 
+// ---------- فلوسي فين (list/accounts) ----------
+/*
+ * الحساب: { id, n, since: 'YYYY-MM-DD', def?: true, adj: [{ d, a, first? }], at }
+ * الرصيد مش متخزن: بيتحسب من كل اللي اتسجل من يوم since (قيمة محسوبة):
+ *   المصاريف (−) والدخل (+) والأقساط والجمعية (mv) ودفعات الديون والتحويلات (day.tr = [{ f, t, a }])،
+ *   وadj = الرصيد في الأول (first) وفروق «طابق».
+ * أي تسجيل عليه ac = id الحساب. اللي من غير ac (أو حسابه اتمسح) بيروح للحساب الأساسي (2026-12-09)،
+ * إلا في يوم since نفسه: من ساعة أول حساب، كل تسجيل جديد بيتختم بـ ac، فاللي من غير ac في اليوم ده
+ * اتسجل قبل ما الحساب يتضاف، وهو جوه الرصيد اللي كتبته. كده الرصيد الأول = اللي كتبته بالظبط.
+ * التحويش لهدف مش بيطلّع فلوس من الحساب: الفلوس لسه فيه، بس متجنّبة.
+ */
+export function acDefault(accounts) {
+  const list = accounts || [];
+  return list.find((x) => x.def) || list[0] || null;
+}
+/** كل حركات الحساب (الأحدث الأول): { d, a, t, k: exp|inc|mv|debt|tr|adj, i? }. ctx = { accounts, days, debts, recurring } */
+export function acFlows(acc, ctx) {
+  const { accounts = [], days = [], debts = [], recurring = [] } = ctx;
+  const ids = new Set(accounts.map((x) => String(x.id)));
+  const defId = String(acDefault(accounts)?.id ?? acc.id);
+  const since = acc.since || '';
+  const own = (ac, d) => {
+    if (ac != null && ids.has(String(ac))) return String(ac) === String(acc.id);
+    return defId === String(acc.id) && d > since;
+  };
+  const nameOf = (id) => accounts.find((x) => String(x.id) === String(id))?.n || 'حساب اتمسح';
+  const rcName = (id) => recurring.find((x) => String(x.id) === String(id))?.n || 'قسط';
+  const out = [];
+  for (const { key, data } of days) {
+    if (!data || key < since) continue;
+    for (const e of data.exp || []) if (own(e.ac, key)) out.push({ d: key, a: -(+e.a || 0), t: e.w || e.c || 'مصروف', k: 'exp' });
+    for (const e of data.inc || []) if (own(e.ac, key)) out.push({ d: key, a: +e.a || 0, t: e.w || e.c || 'دخل', k: 'inc' });
+    if (+data.income > 0 && own(null, key)) out.push({ d: key, a: +data.income, t: 'دخل', k: 'inc' });
+    for (const m of data.mv || []) if (own(m.ac, key)) out.push({ d: key, a: m.got ? +m.a || 0 : -(+m.a || 0), t: `${m.got ? 'قبضت ' : ''}${rcName(m.rc)}`, k: 'mv' });
+    (data.tr || []).forEach((x, i) => {
+      if (String(x.f) === String(acc.id)) out.push({ d: key, a: -(+x.a || 0), t: `تحويل لـ ${nameOf(x.t)}`, k: 'tr', i });
+      if (String(x.t) === String(acc.id)) out.push({ d: key, a: +x.a || 0, t: `تحويل من ${nameOf(x.f)}`, k: 'tr', i });
+    });
+  }
+  for (const db of debts) {
+    for (const p of db.pays || []) {
+      if (p.d < since || !own(p.ac, p.d)) continue;
+      const owed = db.dir === 'owed';
+      out.push({ d: p.d, a: owed ? +p.a || 0 : -(+p.a || 0), t: `${owed ? 'استلمت من' : 'دفعت لـ'} ${db.who}`, k: 'debt' });
+    }
+  }
+  // «مظبوط» بيتسجل كحركة صفر (عشان «آخر مطابقة»)، بس مابتظهرش في الحركات
+  (acc.adj || []).forEach((x, i) => { if (x.first || +x.a) out.push({ d: x.d, a: +x.a || 0, t: x.first ? 'الرصيد في الأول' : 'فرق «طابق»', k: 'adj', i, first: !!x.first }); });
+  // جوه اليوم الواحد: فرق «طابق» الأحدث (بيتعمل بعد ما تسجّل)، والرصيد الأول الأقدم
+  const rank = (f) => (f.first ? 2 : f.k === 'adj' ? 0 : 1);
+  return out.sort((x, y) => y.d.localeCompare(x.d) || rank(x) - rank(y));
+}
+export function acBalance(acc, ctx) {
+  return Math.round(acFlows(acc, ctx).reduce((s, f) => s + f.a, 0) * 100) / 100;
+}
+/** حساب جديد رصيده دلوقتي = real: الرصيد الأول بيتحسب بحيث اللي اتسجل النهارده قبل ما تضيفه مايتحسبش مرتين. */
+export function acNew(fields, real, ctx, today) {
+  const acc = { ...fields, since: today, adj: [] };
+  const accounts = [...(ctx.accounts || []), acc];
+  const cur = acBalance(acc, { ...ctx, accounts });
+  return { ...acc, adj: [{ d: today, a: Math.round(((+real || 0) - cur) * 100) / 100, first: true }] };
+}
+/** «طابق»: الفرق بين اللي معاك فعلاً واللي محسوب، بيتسجل كحركة. بيرجّع { acc, diff } (diff = صفر يعني مظبوط). */
+export function acReconcile(acc, real, ctx, today) {
+  const diff = Math.round(((+real || 0) - acBalance(acc, ctx)) * 100) / 100;
+  if (!diff) return { acc, diff: 0 };
+  return { acc: { ...acc, adj: [...(acc.adj || []), { d: today, a: diff }] }, diff };
+}
+/** آخر مرة اتطابق فيها الحساب (أو اتضاف). */
+export function acLastCheck(acc) {
+  return (acc?.adj || []).reduce((m, x) => (x.d > m ? x.d : m), acc?.since || '');
+}
+
 // ---------- النسخة الاحتياطية والمزامنة ----------
 export const BACKUP_APP = 'waraqat-alyawm';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
