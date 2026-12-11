@@ -644,6 +644,9 @@ h3.blk-h { display: block; }
 .pk { min-height: 40px; padding: 0 16px; border-radius: var(--r-pill); border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .pk[aria-pressed="true"] { background: var(--surf2); box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-weight: 600; }
 .pk.dash { border: 1px solid var(--line2); }
+/* «مواعيد تذكير العادات» في الإعدادات: العادة اللي ليها ميعاد مليانة وجنبها الساعة، واللي من غير ميعاد بإطار */
+.pk.has-rem { background: var(--surf2); box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); }
+.pk small { margin-inline-start: 6px; font-size: 12px; color: var(--muted); }
 .picks { display: flex; flex-wrap: wrap; gap: 2px; }
 .types { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .types .pk { padding: 0 2px; font-size: 14px; }
@@ -1134,8 +1137,6 @@ h3.blk-h { display: block; }
 .sacc.open .sacc-ic { transform: rotate(180deg); color: var(--ink); }
 .sacc-b { padding: 4px 12px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
 .cdot { width: 12px; height: 12px; border-radius: var(--r-sm); background: var(--tc); flex: none; }
-.rem-ctrl { display: flex; align-items: center; gap: 4px; flex: none; }
-.rem-in { width: auto; min-width: 108px; min-height: 38px; padding: 8px 8px; font-size: 14px; text-align: center; }
 
 /* ---------- بنك الأهداف + خريطة جوانب الحياة + جلسة مراجعة نهاية الفترة ---------- */
 .gp-btn { border: 0; border-inline-start: 1px solid var(--line); background: none; font: inherit; width: 100%; min-height: 44px; transition: background-color .14s ease; }

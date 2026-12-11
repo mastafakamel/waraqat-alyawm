@@ -4,7 +4,7 @@
 import {
   STAR_ITEMS, CORE_KEYS, PERIOD_GOAL_KINDS, TIME_CAT_COLORS, periodsFor, activeHabits, activeLifeAreas, isBacklogGoal,
   periodOf, periodDay, periodLabel, evalPeriodGoal, groupMetrics, metricDesc,
-  fmtNum, fmt12, fmtDays, settingsConflicts,
+  fmtNum, fmt12, fmtDays, fmtRemTime, settingsConflicts,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 
@@ -438,7 +438,7 @@ function pushCard(s, ps) {
       <div class="btns"><button class="pri" type="button" data-act="nremotetest">جرّب إشعار من السيرفر</button><button type="button" data-act="npushoff">وقف على الجهاز ده</button></div></div>`;
   }
   return `<div class="pad"><b>إشعارات أوقات العادات والملخص</b>
-    <span>فعّلها على موبايلك عشان التطبيق ينبّهك في وقت كل عادة حتى وهو مقفول، ومعاها زرار «✓ عملتها» من برّه التطبيق.</span>
+    <span>فعّلها على موبايلك عشان التطبيق ينبّهك في وقت كل عادة حتى وهو مقفول، ومعاها زرار «✓ عملتها» من برّه التطبيق، وملخص الصبح وقفلة اليوم.</span>
     <div class="btns"><button class="pri" type="button" data-act="npushon">فعّل إشعارات الموبايل</button><button type="button" data-act="nlocaltest">جرّب محلي</button></div></div>`;
 }
 
@@ -561,11 +561,24 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
   const nc = cfg.notify || {};
   const actHabits = activeHabits(cfg);
   const remCount = actHabits.filter((h) => h.rem).length;
+  const pushOn = !!ui.push?.subscribed;
   const notifySub = [
     nc.tasksPin ? 'المهام في الستارة' : '',
-    ui.push?.subscribed ? 'إشعارات الخلفية شغالة' : '',
-    remCount ? `${fmtNum(remCount)} عادات ليهم ميعاد` : '',
+    pushOn ? 'إشعارات الخلفية شغالة' : '',
+    pushOn && remCount ? `${fmtNum(remCount)} عادات ليهم ميعاد` : '',
   ].filter(Boolean).join('، ') || 'قائمة المهام في الستارة + أوقات العادات';
+  // ملخص الصبح وقفلة اليوم وتذكير العادات بيبعتهم السيرفر، فمالهمش لازمة غير لما إشعارات الخلفية تشتغل.
+  // وميعاد العادة مكانه العادة نفسها (فورمها في «الخطة»)، فهنا زرار ليها بس، مش نسخة تانية من الخانة
+  const serverHtml = pushOn ? `
+      <div class="grp"><span>التلخيص اليومي التلقائي</span><span>سيبه فاضي عشان تقفله</span></div>
+      <div class="g2">
+        <label class="f"><span class="lbl">ملخص مهام الصبح</span><input class="fld" type="time" data-ncfg="morning" value="${esc(nc.morning || '')}"></label>
+        <label class="f"><span class="lbl">تذكير قفلة اليوم</span><input class="fld" type="time" data-ncfg="evening" value="${esc(nc.evening || '')}"></label>
+      </div>
+
+      <div class="grp"><span>مواعيد تذكير العادات</span><span>${ofCnt(remCount, actHabits.length)}</span></div>
+      <p class="hint" style="margin:0">التذكير بييجي بس لو العادة لسه ماتسجلتش النهارده. والميعاد بيتغيّر من العادة نفسها: دوس عليها.</p>
+      <div class="picks">${actHabits.map((h) => `<button class="pk ${h.rem ? 'has-rem' : 'dash'}" type="button" data-act="hform" data-k="${esc(h.k)}" aria-label="${esc(h.n)}: ${h.rem ? `تذكير ${fmtRemTime(h.rem)}` : 'من غير تذكير'}، دوس تعدّل الميعاد">${esc(h.n)}${h.rem ? ` <small>${fmtRemTime(h.rem)}</small>` : ''}</button>`).join('')}</div>` : '';
   const notifyHtml = `<div class="blk">
       <div class="card">
         <div class="srow">
@@ -586,23 +599,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
         </div>
       </div>
 
-      <div class="card">${pushCard(s, ui.push)}</div>
-
-      <div class="grp"><span>التلخيص اليومي التلقائي</span><span>سيبه فاضي عشان تقفله</span></div>
-      <div class="g2">
-        <label class="f"><span class="lbl">ملخص مهام الصبح</span><input class="fld" type="time" data-ncfg="morning" value="${esc(nc.morning || '')}"></label>
-        <label class="f"><span class="lbl">تذكير قفلة اليوم</span><input class="fld" type="time" data-ncfg="evening" value="${esc(nc.evening || '')}"></label>
-      </div>
-
-      <div class="grp"><span>مواعيد تذكير العادات</span><span>${ofCnt(remCount, actHabits.length)}</span></div>
-      <p class="hint" style="margin:0">الإشعار بيجيلك بس لو العادة لسه ماتعملتش النهارده، ومعاه زرار «✓ عملتها».</p>
-      <div class="card">${actHabits.map((h) => `<div class="srow">
-        <span class="m"><b>${esc(h.n)}</b><span>${h.rem ? `تذكير يومي ${fmt12(h.rem)}` : 'بدون تذكير'}</span></span>
-        <span class="rem-ctrl">
-          <input class="fld rem-in" type="time" data-hrem="${esc(h.k)}" value="${esc(h.rem || '')}" aria-label="ميعاد تذكير ${esc(h.n)}">
-          ${h.rem ? `<button class="ib" type="button" data-act="hremclr" data-k="${esc(h.k)}" aria-label="الغِ تذكير ${esc(h.n)}">${ic(P.close)}</button>` : ''}
-        </span>
-      </div>`).join('')}</div>
+      <div class="card">${pushCard(s, ui.push)}</div>${serverHtml}
     </div>`;
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
@@ -612,7 +609,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
     accSection('cats', 'التصنيفات', 'شغل، ووقت، وفلوس، وأفكار', catsHtml, openSet),
     accSection('stars', 'بنود اليوم', `${ofCnt(enabledStars, STAR_ITEMS.length)} شغّالين، منهم ٥ أساسي`, starsHtml, openSet),
     accSection('metrics', 'مقاييسي', ((s.metrics || []).length ? `${fmtNum(s.metrics.length)} مقياس` : 'لسه مفيش'), metricsHtml, openSet),
-    accSection('sync', 'النسخة الاحتياطية والمزامنة', sx.email ? `داخل بـ ${sx.email}` : 'تصدير / استيراد / Supabase', syncHtml, openSet),
+    accSection('sync', 'النسخة الاحتياطية والمزامنة', sx.email ? `داخل بـ <bdi>${esc(sx.email)}</bdi>` : 'تصدير / استيراد / Supabase', syncHtml, openSet),
   ].join('');
 
   setHtml(host, html);

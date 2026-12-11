@@ -73,7 +73,7 @@ const ui = {
   accOpen: new Set(['targets']),
   enPick: null, // الفترة اللي بتقيّم طاقتها في كارت «طاقتك على مدار اليوم»
   pf: null, pdet: null,
-  hbf: null, tcf: null,
+  hbf: null, hbfFrom: null, tcf: null,
   ee: null, te: null, ie: null,
   sf: { email: '' },
   push: null,
@@ -1317,6 +1317,8 @@ function deleteMetric() {
 // ---------- إدارة العادات (بيتها «الخطة») ومجالات الوقت (في الإعدادات) ----------
 function openHabitForm(k) {
   const h = k ? state.settings.habits.find((x) => x.k === k) : null;
+  // من «مواعيد تذكير العادات» في الإعدادات: بعد الحفظ نرجع للإعدادات (زي فورم المقياس)
+  ui.hbfFrom = sheetEl()?.querySelector('[data-out="sroot"]') ? 'settings' : null;
   ui.hbf = h
     ? { origK: h.k, n: h.n, g: h.g, numU: h.numU || '', rem: h.rem || '' }
     : { origK: '', n: '', g: activeLifeAreas(state.settings)[0]?.id || 'deen', numU: '', rem: '' };
@@ -1358,7 +1360,11 @@ function saveHabitForm() {
     patchSettings({ habits: list });
     toast(`اتضافت عادة «${n}»`);
   }
-  requestClose();
+  afterHabitForm();
+}
+function afterHabitForm() {
+  if (ui.hbfFrom === 'settings') openSettings('notify');
+  else requestClose();
 }
 function deleteHabitForm() {
   if (!ui.hbf?.origK) return;
@@ -1366,7 +1372,7 @@ function deleteHabitForm() {
   const next = before.filter((x) => x.k !== ui.hbf.origK);
   if (!next.length) return toastErr('لازم تفضل عادة واحدة على الأقل');
   patchSettings({ habits: next });
-  requestClose();
+  afterHabitForm();
   return toast('اتمسحت العادة', 'رجّع', () => patchSettings({ habits: before }));
 }
 // «جمّد» من جوه شاشة تعديل العادة (اتشال من الـ chip نفسها في الخطة)
@@ -1374,7 +1380,7 @@ function freezeHabitForm() {
   const k = ui.hbf?.origK;
   if (!k) return;
   setHabitActive(k, false);
-  requestClose();
+  afterHabitForm();
 }
 
 function openTimeCatForm(id) {
@@ -3419,16 +3425,6 @@ document.addEventListener('click', async (e) => {
       } catch (err) {
         return toastErr(err.message || 'فشل اختبار السيرفر');
       }
-    case 'hremclr': {
-      const list = state.settings.habits.map((h) => {
-        if (h.k !== b.dataset.k) return h;
-        const copy = { ...h };
-        delete copy.rem;
-        return copy;
-      });
-      patchSettings({ habits: list });
-      return toast('اتلغى ميعاد التذكير');
-    }
     // النسخة الاحتياطية والمزامنة
     case 'export': return doExport();
     case 'import': return sheetEl()?.querySelector('[data-role="importfile"]').click();
@@ -3562,7 +3558,7 @@ document.addEventListener('focusout', (e) => {
   if (e.target.dataset?.rvn || e.target.dataset?.rvr != null) flushReview();
   const c = typingClass(e.target);
   if (c) document.documentElement.classList.remove(c);
-  if (e.target.dataset?.hrem || e.target.dataset?.ncfg) {
+  if (e.target.dataset?.ncfg) {
     setTimeout(() => {
       const sh = sheetEl();
       if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
@@ -3689,19 +3685,6 @@ document.addEventListener('change', (e) => {
   if (el.dataset?.ncfg) {
     const ck = el.dataset.ncfg;
     patchSettings({ notify: { ...state.settings.notify, [ck]: el.value || '' } });
-    return;
-  }
-  if (el.dataset?.hrem) {
-    const hk = el.dataset.hrem;
-    const val = el.value || '';
-    const list = state.settings.habits.map((h) => {
-      if (h.k !== hk) return h;
-      const copy = { ...h };
-      if (val) copy.rem = val;
-      else delete copy.rem;
-      return copy;
-    });
-    patchSettings({ habits: list });
     return;
   }
   if (role === 'importfile') doImport(el);

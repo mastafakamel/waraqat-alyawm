@@ -4,10 +4,12 @@
 // والدالة report على Supabase بتبعته لـ Groq وترجّع التقرير. المفتاح على السيرفر بس.
 // التقرير بيتحفظ جوه اليوم نفسه (ai لليومي، aiw للأسبوعي)، فبيتزامن بين الأجهزة زي أي خانة.
 // لحظات «حالتي» وأنماطها بتتضاف هنا في الآخر (state.js بيستورد من logic.js، فـ logic.js مايقدرش يستورد منه).
+// وقبلها اللي اتجمّع في كل مشروع (stepsDigestLines من direction.js)، بنفس أرقام «اتجاهي».
 
 import { state, allDays, setKOn, flush } from './store.js';
 import { dayDigest, weekDigest, addDays } from './logic.js';
 import { momentDigestLines, statePatterns } from './state.js';
+import { stepsDigestLines } from './direction.js';
 import { callFunction } from './sync.js';
 
 export const AI_FIELD = { day: 'ai', week: 'aiw' };
@@ -39,16 +41,22 @@ function withState(kind, key, digest, days, settings) {
   return addLines(out, 'أنماط محسوبة من آخر ٤ أسابيع (الطاقة والتشتيت واللي بيضايقه):', lines.map((l) => `- ${l.lead}: ${l.text}`));
 }
 
+/** كام خطوة اتجمّعت في كل مشروع: في اليوم ده لليومي، وفي آخر ٧ أيام للأسبوعي. */
+function withSteps(kind, key, digest, days) {
+  const r = stepsDigestLines(state.goals, state.tasks, key, kind === 'week' ? 7 : 1, { periods: state.periods, settings: state.settings, days });
+  return r ? addLines(digest, r.head, r.lines) : digest;
+}
+
 /** الملخص اللي هيتبعت لليوم المفتوح، أو لآخر ٧ أيام لحد اليوم المفتوح. */
 export async function buildDigest(kind, key = state.cur) {
   await flush();
   const days = await allDays();
   const opts = { tasks: state.tasks, metrics: state.metrics, goals: state.goals, periods: state.periods, settings: state.settings };
-  if (kind === 'week') return withState(kind, key, weekDigest(key, days, opts), days, state.settings);
+  if (kind === 'week') return withState(kind, key, withSteps(kind, key, weekDigest(key, days, opts), days), days, state.settings);
   const data = days.find((d) => d.key === key)?.data || {};
   const prevKey = addDays(key, -1);
   const prev = days.find((d) => d.key === prevKey) || null;
-  return withState(kind, key, dayDigest(key, data, { ...opts, prev, days }), days, state.settings);
+  return withState(kind, key, withSteps(kind, key, dayDigest(key, data, { ...opts, prev, days }), days), days, state.settings);
 }
 
 /** يطلب التقرير ويحفظه في اليوم اللي اتطلب له (حتى لو اتنقلت ليوم تاني وإحنا مستنيين). بيرجّع { text, left }. */

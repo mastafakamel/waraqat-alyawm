@@ -17,7 +17,7 @@ let handler = null;
 globalThis.Deno = { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } };
 
 const mod = await import('../supabase/functions/notify/index.ts');
-const { encryptWebPush, makeVapidAuth, localClock, b64UrlEncode, b64UrlDecode } = mod;
+const { encryptWebPush, makeVapidAuth, localClock, b64UrlEncode, b64UrlDecode, buildDueForUser } = mod;
 
 // ---------- ١. منطق logic.js ----------
 test('إعدادات التنبيهات: تطبيع القيم الافتراضية والسماح بإيقاف الصبح/الليل', () => {
@@ -104,6 +104,59 @@ test('dueReminders: يبعت بس للعادات اللي لسه ماتعملت�
   });
   assert.deepEqual(r3.map((x) => x.key), ['evening']);
   assert.match(r3[0].payload.body, /عاش!/);
+});
+
+test('dueReminders: العادة اللي اتقال عليها «لأ» مايتبعتلهاش تذكير، وقفلة اليوم ماتعدّهاش «باقي»', () => {
+  const settings = normalizeSettings({
+    habits: [
+      { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '07:30' },
+      { k: 'ex', n: 'تمارين', g: 'health', on: true },
+    ],
+    notify: { morning: '', evening: '22:00' },
+  });
+  const r1 = dueReminders({ settings, day: { wird: -1 }, tasks: [], today: '2026-12-11', nowHHMM: '07:35', sent: new Set() });
+  assert.equal(r1.length, 0);
+  const r2 = dueReminders({ settings, day: { wird: -1, ex: 2 }, tasks: [], today: '2026-12-11', nowHHMM: '22:05', sent: new Set() });
+  assert.doesNotMatch(r2[0].payload.body, /باقي/);
+  assert.match(r2[0].payload.body, /اتسجلت/);
+});
+
+// السيرفر عنده نسخة من dueReminders (بتتلزق في Supabase لوحدها)، فلازم الاتنين يطلّعوا نفس الحاجة بالظبط
+test('دالة notify على السيرفر بتطلّع نفس تنبيهات dueReminders في التطبيق', () => {
+  const today = '2026-12-11';
+  const habits = [
+    { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '07:30' },
+    { k: 'azkm', n: 'أذكار الصبح', g: 'deen', on: true, rem: '07:30' },
+    { k: 'ex', n: 'تمارين', g: 'health', on: true, rem: '07:30' },
+    { k: 'read', n: 'قراءة', g: 'growth', on: true, rem: '07:30' },
+    { k: 'eng', n: 'إنجليزي', g: 'growth', on: false, rem: '07:30' },
+  ];
+  const open = [
+    { id: 't1', t: 'أخلّص التقرير', pri: true, due: today, done: false, at: 2 },
+    { id: 't2', t: 'متأخرة', due: '2026-12-09', done: false, at: 1 },
+    { id: 't3', t: 'لبكرة', due: '2026-12-12', done: false, at: 3 },
+  ];
+  const cases = [
+    { day: {}, tasks: open, now: '07:35' },
+    { day: { wird: 2, azkm: 1, ex: -1 }, tasks: open, now: '07:40' },
+    { day: { wird: '', azkm: 0 }, tasks: [], now: '07:30' },
+    { day: {}, tasks: open, now: '08:35' },
+    { day: {}, tasks: [], now: '08:40' },
+    { day: { wird: 2 }, tasks: open, now: '22:05' },
+    { day: { wird: 2, azkm: 2, ex: -1, read: 1 }, tasks: [], now: '22:10' },
+    { day: { wird: 2, azkm: 2, ex: 2, read: 2 }, tasks: [], now: '22:14' },
+    { day: { wird: -1, azkm: -1 }, tasks: open, now: '22:00' },
+  ];
+  for (const notify of [{ morning: '08:30', evening: '22:00' }, { morning: '', evening: '' }]) {
+    const settings = normalizeSettings({ habits, notify });
+    for (const c of cases) {
+      for (const sent of [new Set(), new Set(['habit:wird', 'morning'])]) {
+        const app = dueReminders({ settings, day: c.day, tasks: c.tasks, today, nowHHMM: c.now, sent });
+        const srv = buildDueForUser({ settings, day: c.day, tasks: c.tasks, today, hhmm: c.now, sent });
+        assert.deepEqual(srv, app, `${c.now} ${JSON.stringify(c.day)} ${JSON.stringify(notify)} sent=${[...sent]}`);
+      }
+    }
+  }
 });
 
 // ---------- ٢. تشفير RFC 8291 وتوقيع VAPID ----------

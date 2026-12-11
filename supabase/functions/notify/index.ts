@@ -33,6 +33,17 @@ const DEFAULT_HABITS = [
 const enc = new TextEncoder();
 const toAr = (n: number) => String(n).replace(/\d/g, (d) => AR_DIG[+d]);
 
+// قيم العادة في اليوم (زي logic.js): 2 تم، 1 جزئي، -1 «لأ» (قلت إنك معملتهاش)، والفاضي = ماتسجلتش
+const HABIT_NO = -1;
+/** نفس has في logic.js: الخانة فيها إجابة (تم أو جزئي أو «لأ»). */
+function has(v: unknown): boolean {
+  if (v === undefined || v === null) return false;
+  if (typeof v === 'string') return v.trim() !== '';
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).some(Boolean);
+  return v !== 0;
+}
+
 function cors(req: Request): Record<string, string> {
   const o = req.headers.get('Origin') || '';
   return {
@@ -163,7 +174,12 @@ function openTodayTasks(tasks: TaskItem[], today: string): TaskItem[] {
   return (tasks || []).filter((t) => !t.done && !!t.due && t.due <= today).sort(byPri);
 }
 
-function buildDueForUser(args: {
+/**
+ * التنبيهات المستحقة دلوقتي لمستخدم واحد. نسخة من dueReminders في js/logic.js، لأن الدالة دي بتتلزق
+ * في محرر Supabase لوحدها ومش هتلاقي logic.js جنبها. والاختبار في tests/notify.test.js بيقارن
+ * النسختين على نفس البيانات، فلو واحدة اتغيّرت من غير التانية بيقع.
+ */
+export function buildDueForUser(args: {
   settings: Record<string, unknown>;
   day: Record<string, unknown>;
   tasks: TaskItem[];
@@ -184,7 +200,7 @@ function buildDueForUser(args: {
   for (const h of active) {
     if (!h.rem || !timeWindowMatch(h.rem, hhmm)) continue;
     const key = `habit:${h.k}`;
-    if (sent.has(key) || Number(day[h.k] || 0) > 0) continue;
+    if (sent.has(key) || has(day[h.k])) continue; // تم أو جزئي أو «لأ»: خلاص اتجاوبت
     out.push({
       key,
       payload: {
@@ -244,10 +260,12 @@ function buildDueForUser(args: {
   }
 
   if (evening && timeWindowMatch(evening, hhmm) && !sent.has('evening')) {
-    const leftHabits = active.filter((h) => !(Number(day[h.k] || 0) > 0));
+    const leftHabits = active.filter((h) => !(Number(day[h.k] || 0) > 0) && Number(day[h.k]) !== HABIT_NO);
     let body = '';
     if (!leftHabits.length && !open.length) {
-      body = 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
+      body = active.some((h) => Number(day[h.k]) === HABIT_NO)
+        ? 'كل عاداتك اتسجلت ومفيش مهام مفتوحة — فاضل بس تقفل يومك في ورقة اليوم.'
+        : 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
     } else {
       const parts: string[] = [];
       if (leftHabits.length) {

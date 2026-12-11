@@ -577,3 +577,39 @@ export function rulesNow(days, today) {
     free: next.findIndex((x) => !x.trim()),
   };
 }
+
+// ---------- لتقرير الذكاء الاصطناعي: اللي اتجمّع في كل مشروع ----------
+const cut = (s, m) => (s.length > m ? `${s.slice(0, m - 1)}…` : s);
+const stepsEn = (n) => (n === 1 ? 'خطوة واحدة' : n === 2 ? 'خطوتين' : `${n} ${n <= 10 ? 'خطوات' : 'خطوة'}`);
+
+/**
+ * سطور بتتضاف للملخص اللي بيتبعت لتقرير الذكاء الاصطناعي (js/ai.js). لكل مشروع شغّال بخطوات:
+ * كام خطوة في المدة (يوم واحد لليومي، و٧ للأسبوعي) وقدام نفس المدة اللي قبلها، وفي كام يوم
+ * اتعمل فيه حاجة (خطوة أو حد أدنى)، ووصل فين، والخطوة الجاية. بنفس حسابات الصفحة (projectsPace
+ * وchainOf)، فالتقرير والصفحة بيقولوا نفس الأرقام. الأرقام إنجليزي زي باقي الملخص.
+ * null لو مفيش مشروع بخطوات.
+ */
+export function stepsDigestLines(goals, tasks, endKey, n, opts = {}) {
+  const keys = Array.from({ length: n }, (_, i) => addDays(endKey, i - n + 1));
+  const prev = Array.from({ length: n }, (_, i) => addDays(endKey, i - 2 * n + 1));
+  const ps = projectsPace(goals, tasks, endKey, opts.periods || [], { ...opts, keys, prev })
+    .filter((p) => p.kind === 'steps' && p.total);
+  if (!ps.length) return null;
+  const dated = keys.filter((k) => k >= DONE_ON_FROM).length;
+  const cmp = prev[0] >= DONE_ON_FROM; // المدة اللي قبلها كلها ليها تاريخ
+  const lines = ps.map((p) => {
+    const parts = [];
+    if (n === 1) {
+      parts.push(p.added ? `خلّص ${stepsEn(p.added)} في اليوم ده` : 'ولا خطوة في اليوم ده');
+    } else {
+      parts.push(`${p.added ? `ضاف ${stepsEn(p.added)}` : 'ولا خطوة'} في آخر ${n} أيام${cmp ? ` (والـ ${n} اللي قبلها ${p.addedPrev})` : ''}`);
+      if (dated) parts.push(`اتعمل فيه حاجة في ${chainOf(p, keys, endKey).cells.filter((c) => c.st === 'on').length} يوم من ${dated}`);
+    }
+    if (!p.added && p.lastStep) parts.push(`آخر خطوة يوم ${p.lastStep}`);
+    parts.push(`وصل ${p.cur} من ${p.total}`);
+    if (p.next) parts.push(`الجاية: «${cut(p.next, 80)}»`);
+    return `- ${cut(p.t, 80)}: ${parts.join('، ')}`;
+  });
+  const note = keys[0] < DONE_ON_FROM ? ` (الخطوات ليها تاريخ من ${DONE_ON_FROM} بس)` : '';
+  return { head: `اللي اتجمّع في المشاريع الشغّالة، خطوة خطوة${note}:`, lines };
+}

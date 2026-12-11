@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rangeKeys, projectsPace, drivers, directionVerdict, suggestions, rulesNow, shortName, dueDate,
-  accumLine, chainOf, stepsNow, driverDays, sparkCols, stateOf,
+  accumLine, chainOf, stepsNow, driverDays, sparkCols, stateOf, stepsDigestLines,
 } from '../js/direction.js';
 import { normalizeSettings } from '../js/logic.js';
 
@@ -268,4 +268,25 @@ test('اتجاهي: «الموبايل بره الأوضة من …» من ال�
   assert.equal(suggestions([], rows, phone({ 15: 6, 17: 6, 21: 3 }), cfg)[0].act, 'الموبايل بره الأوضة من ٥ م');
   assert.equal(suggestions([], rows, phone({ 15: 6, 22: 5 }), cfg)[0].act, 'الموبايل بره الأوضة من ٩ م');
   assert.equal(suggestions([], rows, phone({ 15: 6, 1: 4 }), cfg)[0].act, 'الموبايل بره الأوضة من ١٢ ص');
+});
+
+test('اتجاهي: سطور تقرير الذكاء الاصطناعي: كام خطوة اتجمّعت في كل مشروع، وفي كام يوم، والجاية', () => {
+  const goals = [
+    { id: 'a', kind: 'project', t: 'كورس eCIR', from: '2026-11-21', to: '2026-12-31', steps: [...doneOn(['2026-12-05', '2026-12-12', '2026-12-14', '2026-12-14']), ...steps(6)] },
+    { id: 'b', kind: 'project', t: 'حفظ صفحة', from: '2026-11-21', to: '2026-12-31', min: 'نص صفحة', minDays: ['2026-12-16'], steps: [...doneOn(['2026-12-01']), ...steps(4)] },
+  ];
+  // أسبوع كله بعد ٣ ديسمبر، واللي قبله كمان: فيه مقارنة
+  const w = stepsDigestLines(goals, [], '2026-12-17', 7);
+  assert.equal(w.head, 'اللي اتجمّع في المشاريع الشغّالة، خطوة خطوة:');
+  assert.equal(w.lines[0], '- كورس eCIR: ضاف 3 خطوات في آخر 7 أيام (والـ 7 اللي قبلها 1)، اتعمل فيه حاجة في 2 يوم من 7، وصل 4 من 10، الجاية: «خطوة 1»');
+  assert.equal(w.lines[1], '- حفظ صفحة: ولا خطوة في آخر 7 أيام (والـ 7 اللي قبلها 0)، اتعمل فيه حاجة في 1 يوم من 7، آخر خطوة يوم 2026-12-01، وصل 1 من 5، الجاية: «خطوة 1»');
+  // أسبوع بيبدأ قبل ٣ ديسمبر: من غير مقارنة، والأيام بتتعدّ من ٣ ديسمبر بس
+  const old = stepsDigestLines(goals, [], '2026-12-05', 7);
+  assert.match(old.head, /ليها تاريخ من 2026-12-03 بس/);
+  assert.equal(old.lines[0].startsWith('- كورس eCIR: ضاف خطوة واحدة في آخر 7 أيام، اتعمل فيه حاجة في 1 يوم من 3،'), true);
+  // اليومي: اليوم ده بس
+  const d = stepsDigestLines(goals, [], '2026-12-14', 1);
+  assert.match(d.lines[0], /^- كورس eCIR: خلّص خطوتين في اليوم ده، وصل 4 من 10/);
+  assert.match(d.lines[1], /^- حفظ صفحة: ولا خطوة في اليوم ده، آخر خطوة يوم 2026-12-01/);
+  assert.equal(stepsDigestLines([], [], '2026-12-14', 7), null, 'مفيش مشاريع');
 });
