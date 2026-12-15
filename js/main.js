@@ -81,7 +81,7 @@ const ui = {
   closeOpen: false,
   mOpen: false, // «مقاييسي» وهي فاضية كلها بتتقفل لحد ما تفتحها
   late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
-  month: null, monthStatus: {},
+  month: null, weekly: false,
   tbrush: 'work', topen: null, hf: null,
   // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، وتعديل القواعد مفتوح ولا لأ
   dirRange: '7', dirEdit: false,
@@ -305,7 +305,7 @@ function render() {
       }
     }
     updateAiSheet(sh, state);
-    if (ui.month) updateMonth(sh, ui.month, state, ui.monthStatus);
+    if (ui.month) updateMonth(sh, ui.month, state, dayDataNow, ui.weekly);
     if (ui.hf) updateHourSheet(sh, ui.hf, state, hourNames(ui.hf.c));
     if (ui.gdet) {
       const g = state.goals.find((x) => String(x.id) === String(ui.gdet));
@@ -1746,25 +1746,21 @@ async function goTo(key) {
 }
 
 // ---------- sheet الشهر ----------
-async function loadMonthStatus(ym) {
-  const days = await allDays();
-  if (ui.month !== ym) return;
-  ui.monthStatus = {};
-  for (const { key, data } of days) if (key.startsWith(ym)) ui.monthStatus[key] = dayStatus(data, state.settings);
-  updateMonth(sheetEl(), ym, state, ui.monthStatus);
-}
-function openMonth() {
-  ui.month = state.cur.slice(0, 7);
-  ui.monthStatus = {};
+function openMonth(weekly = false) {
+  ui.month = state.cur;
+  ui.weekly = weekly;
   openSheet({ ...monthSheet(), onClose: () => { ui.month = null; } });
-  updateMonth(sheetEl(), ui.month, state, ui.monthStatus);
-  loadMonthStatus(ui.month);
+  moveMonth(0);
 }
 function moveMonth(n) {
-  ui.month = shiftMonth(ui.month, n);
-  ui.monthStatus = {};
-  updateMonth(sheetEl(), ui.month, state, ui.monthStatus);
-  loadMonthStatus(ui.month);
+  if (n) {
+    if (ui.weekly) ui.month = addDays(ui.month, 7 * n);
+    else {
+      const ym = shiftMonth(ui.month.slice(0, 7), n);
+      ui.month = [state.cur, state.today].find(k => k.startsWith(ym)) || ym + '-01';
+    }
+  }
+  updateMonth(sheetEl(), ui.month, state, dayDataNow, ui.weekly);
 }
 
 // ---------- سجل الوقت ساعة بساعة ----------
@@ -2916,7 +2912,8 @@ document.addEventListener('click', async (e) => {
       if (isSheetOpen()) requestClose();
       refreshToday();
       return goTo(state.today);
-    case 'month': return openMonth();
+    case 'month': return openMonth(b.dataset.mode === 'week');
+    case 'period-mode': ui.weekly = b.dataset.mode === 'week'; return moveMonth(0);
     case 'mprev': return moveMonth(-1);
     case 'mnext': return moveMonth(1);
     case 'wprev': return goTo(addDays(state.cur, -7));

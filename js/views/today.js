@@ -73,7 +73,7 @@ export function renderHeader(s, ctx = {}) {
   // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (الأسبوع وحالة الحفظ)، وبعدهم الأيام.
   // «يوم كام من الفترة» بيته هيدر «الخطة» بس
   return `<div class="top-hero">
-      <h1 class="date"><button class="dateb" type="button" data-act="month" aria-label="${dateTitle(s.cur)}، اختار يوم تاني">${dateTitle(s.cur)}</button></h1>
+      <h1 class="date"><button class="dateb" type="button" data-act="month" aria-label="${dateTitle(s.cur)}، افتح تقويم الشهر والمقارنة">${dateTitle(s.cur)}</button></h1>
       <div class="wk-navs" role="group" aria-label="التنقل بين الأسابيع">
         <button class="wk-nav" type="button" data-act="wprev" aria-label="الأسبوع اللي فات">${ic(P.prev)}</button>
         <button class="wk-nav" type="button" data-act="wnext" aria-label="الأسبوع اللي بعده">${ic(P.next)}</button>
@@ -81,8 +81,8 @@ export function renderHeader(s, ctx = {}) {
       </div>
     </div>
     <div class="top-meta">
-      <button class="wk-pill" type="button" data-act="month" aria-label="الأسبوع ${fmtNum(wNum)}، ${weekRange(wKeys)}، اختار يوم من الشهر">
-        <b>الأسبوع ${fmtNum(wNum)}</b>
+      <button class="wk-pill" type="button" data-act="month" data-mode="week" aria-label="الأسبوع ${fmtNum(wNum)}، ${weekRange(wKeys)}، افتح مقارنة الأسبوع">
+        <b>الأسبوع ${fmtNum(wNum)}</b> مقارنة
       </button>
       <span class="saved" data-out="saved"></span>
     </div>
