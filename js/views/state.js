@@ -54,6 +54,7 @@ function composer(s, ui) {
   const ctx = composeCtx(mo, s);
   const why = whyChips(mo.k, ui.stDays || []);
   const step = mo.k === 'upset' ? `<div class="hal-stepbox">
+      <button class="life-link" type="button" data-act="jmoment">عايز تحكي أكتر؟</button>
       ${pick('mostep', '1', 'ليها خطوة؟ حطها في الخطة', !!mo.stepOn)}
       ${mo.stepOn ? `<input class="fld" data-role="mostepin" value="${esc(mo.step || '')}" placeholder="الخطوة إيه؟ (هتتحط في «بعدين»)" aria-label="الخطوة" enterkeyhint="done" autocomplete="off">` : ''}
     </div>` : '';
@@ -87,6 +88,7 @@ function dayList(s, isToday, now = Date.now()) {
           ${m.why?.length ? `<p class="hal-why">${m.why.map(esc).join('، ')}</p>` : ''}
           ${m.do ? `<p class="hal-do">هعمل: ${esc(m.do)}</p>` : ''}
           ${m.step ? `<p class="hal-do">في الخطة: ${esc(m.step)}</p>` : ''}
+          ${m.k === 'upset' ? `<button class="life-link" type="button" data-act="jmoment" data-id="${esc(m.id)}">عايز تحكي أكتر؟</button>` : ''}
           ${!isToday || m.res || now - (+m.ts || 0) >= FOLLOW_MIN ? `<div class="hal-res" role="group" aria-label="بقيت عامل إزاي بعدها؟"><span>بقيت عامل إزاي؟</span>
             <div class="chs">${RES_OPTS.map(([r, l]) => `<button class="ch" type="button" data-act="mores" data-id="${esc(m.id)}" data-v="${r}" aria-pressed="${m.res === r}">${l}</button>`).join('')}</div>
           </div>` : '<p class="hal-later">هسألك بعد ساعة بقيت إزاي</p>'}

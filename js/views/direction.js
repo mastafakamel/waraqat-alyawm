@@ -5,13 +5,14 @@
 // وفي الآخر التفاصيل مقفولة تحت سطر (التشتيت في كل ساعة، والعادات يوم بيوم).
 // كل ده بيتحسب من جديد كل رسمة (direction.js و week.js)، فمفيش حاجة هنا ثابتة.
 
-import { normalizeSettings, fmtNum, fmtHour, shortDate, durAr } from '../logic.js';
+import { normalizeSettings, fmtNum, fmtHour, shortDate, durAr, wakeStats, fmtRemTime } from '../logic.js';
 import { NEXT_RULES, groupNames, weekMap, phoneWeek, weekHabits } from '../week.js';
 import {
-  RANGES, rangeKeys, projectsPace, drivers, driverOrder, directionVerdict, suggestions, rulesNow, dueDate,
+  RANGES, rangeKeys, projectsPace, drivers, driverOrder, directionVerdict, suggestions, rulesNow, experimentOf, experimentLine, dueDate,
   accumLine, chainOf, sparkCols, stateOf, daysBetween,
 } from '../direction.js';
 import { energyPeak } from '../state.js';
+import { openDecisionRows } from './journal-ai.js';
 import { esc, ic, P } from '../ui.js';
 
 const WEEK_DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -221,16 +222,34 @@ function driversHtml(rows, keys, cfg) {
   }).join('');
 }
 
+/**
+ * الصحيان (2026-12-15): كام يوم صحيت في معادك (نص ساعة قبله أو بعده) من الأيام اللي اتسجلت، وكام يوم من غير تسجيل.
+ * اليوم اللي مااتسجلش مايتحسبش لا عليك ولا ليك.
+ */
+function wakeHtml(days, keys, today, cfg) {
+  const ks = keys.filter((k) => k <= today);
+  const w = wakeStats(days, ks, cfg.sleepWake);
+  const val = w.of ? `${fmtNum(w.on)} من ${fmtNum(w.of)} في معادك` : 'مش متسجل';
+  const none = w.none ? `${daysWord(w.none)} من غير تسجيل` : '';
+  const st = !w.of ? 'none' : w.on * 2 >= w.of ? 'ok' : 'warn';
+  return `<div class="v-row dir-row dir-wake">
+      <span class="dir-dn"><b>الصحيان</b><small>معادك ${esc(fmtRemTime(cfg.sleepWake))}</small></span>
+      <span class="dir-dv"><span class="v-v ${st}">${esc(val)}</span>${none ? `<span class="v-tag none">${esc(none)}</span>` : ''}</span>
+    </div>`;
+}
+
 // ---------- اعمل إيه ----------
-function todoHtml(sg, rn) {
+function todoHtml(sg, ex) {
+  // 2026-12-15: ساعات الاقتراح نفسه هو القاعدة الأصعب، فبنسيب الملاحظة بس لحد ما التجربة تتصغّر
+  if (ex?.change) sg = [
+    { act: `"${ex.t}" ما نفعتش ${fmtNum(ex.no)} مرات`, why: 'صغّرها لحاجة أسهل تقدر تعملها حتى في يوم وحش' },
+    ...sg.map(({ why }) => ({ why })),
+  ];
   if (!sg.length) return '<p class="rv-key">مفيش حاجة بره المطلوب في المدة دي. كمّل زي ما إنت.</p>';
   return sg.map((x) => {
-    const taken = rn.next.some((t) => t.trim() === x.rule);
-    const btn = !x.rule ? '' : taken
-      ? '<span class="dir-taken">قاعدة</span>'
-      : rn.free >= 0 ? `<button type="button" class="g-act dir-add" data-act="dirrule" data-t="${esc(x.rule)}">خليها قاعدة</button>` : '';
+    const btn = !ex && x.rule ? `<button type="button" class="g-act dir-add" data-act="dirrule" data-t="${esc(x.rule)}">جرّبها الأسبوع ده</button>` : '';
     return `<div class="dir-todo">
-        <div class="m"><b>${esc(x.act)}</b><span>${esc(x.why)}</span></div>
+        <div class="m">${x.act ? `<b><bdi>${esc(x.act)}</bdi></b>` : ''}<span><bdi>${esc(x.why)}</bdi></span></div>
         ${btn}
       </div>`;
   }).join('');
@@ -242,7 +261,7 @@ const CELL_NAME = { done: 'اتعملت', no: 'لأ', '': 'ماتسجلتش', fu
 const RULE_PH = ['مثلاً: الموبايل بره الأوضة من ١٠ بالليل', 'مثلاً: فيديو eCIR قبل الضهر', 'مثلاً: صفحة حفظ بعد الفجر'];
 function rulesHtml(rn, today, editing) {
   const rows = rn.rules.map((r) => `<div class="rv-rule">
-      <b>${esc(r.t)}</b>
+      <b><bdi>${esc(r.t)}</bdi></b>
       <div class="rv-rcells">${r.cells.map((c, d) => {
         const k = rn.keys[d];
         const lbl = `${WEEK_DAYS[(d + 6) % 7]}${k === today ? ' (النهارده)' : ''}: ${CELL_NAME[c]}`;
@@ -253,10 +272,10 @@ function rulesHtml(rn, today, editing) {
     </div>`).join('');
   const open = editing || !rn.rules.length;
   const inputs = open ? `<div class="dir-rin">
-      ${!rn.rules.length ? '<p class="hint">٣ حاجات صغيرة ليها ميعاد ومكان. بتعلّم عليها كل يوم في «اليوم»، وبتفضل شغالة لحد ما تغيّرها.</p>' : ''}
-      ${Array.from({ length: NEXT_RULES }, (_, i) => `<label class="rv-in"><span>${fmtNum(i + 1)}</span><input class="fld" data-rvr="${i}" data-sat="${rn.src}" placeholder="${esc(RULE_PH[i])}" maxlength="80"></label>`).join('')}
+      <p class="hint">حاجة واحدة صغيرة ليها ميعاد ومكان، بتجرّبها أسبوع وبتعلّم عليها كل يوم في «اليوم».</p>
+      ${Array.from({ length: NEXT_RULES }, (_, i) => i && !rn.next[i]?.trim() ? '' : `<label class="rv-in"><span>${fmtNum(i + 1)}</span><input class="fld" data-rvr="${i}" data-sat="${rn.src}" placeholder="${esc(RULE_PH[i])}" maxlength="80"></label>`).join('')}
     </div>` : '';
-  const toggle = rn.rules.length ? `<button type="button" class="gh dir-edit" data-act="diredit">${editing ? 'خلصت' : 'عدّل القواعد'}</button>` : '';
+  const toggle = rn.rules.length ? `<button type="button" class="gh dir-edit" data-act="diredit">${editing ? 'خلصت' : 'عدّل التجربة'}</button>` : '';
   return `${rows ? `<div class="rv-rules dir-rules">${rows}</div>` : ''}${inputs}${toggle}`;
 }
 
@@ -321,17 +340,20 @@ export function renderDirection(s, dc) {
   const hb = weekHabits(days, null, cfg, today, rk.keys);
   const sg = suggestions(ps, rows, ph, cfg, hb, energyPeak(days, { today, settings: cfg }));
   const rn = rulesNow(days, today);
+  const ex = experimentOf(rn);
   const long = rk.keys.length > 14;
   const group = (body, cls = '') => `<section class="panel rv-grp${cls}">${body}</section>`;
   return `${seg}
     ${hero(v, acc, ps, rk.keys, today)}
+    ${dow(today) === 5 ? `<div class="j-friday"><button type="button" class="life-link" data-act="life">راجع حياتك${ic(P.chev)}</button>
+      <button type="button" class="life-link" data-act="jnew">اكتب اللي في بالك</button></div>${openDecisionRows(dc.decisions)}` : ''}
     ${sec('مشاريعك', ps.length ? 'كل حتة في الشريط خطوة' : '')}
     ${group(projectsHtml(ps, today, acc))}
     ${sec('اللي بيحرّكهم', `كل عمود ${long ? 'أسبوع' : 'يوم'}، والخط المطلوب`)}
-    <section class="v-list dir-drv" aria-label="اللي بيحرّكهم">${driversHtml(driverOrder(rows), rk.keys, cfg)}</section>
-    ${sec('اعمل إيه', sg.length ? `${fmtNum(sg.length)} بالكتير، الأهم الأول` : '')}
-    ${group(todoHtml(sg, rn), ' dir-todos')}
-    ${sec('قواعدك', rn.rules.length ? `اتعملت ${rn.done ? fmtNum(rn.done) : 'صفر'} من ${fmtNum(rn.possible)} الأسبوع ده` : 'لسه مفيش', 'dir-rules')}
+    <section class="v-list dir-drv" aria-label="اللي بيحرّكهم">${driversHtml(driverOrder(rows), rk.keys, cfg)}${wakeHtml(days, rk.keys, today, cfg)}</section>
+    ${sec('اعمل إيه', !ex?.change && sg.length ? `${fmtNum(sg.length)} بالكتير، الأهم الأول` : '')}
+    ${group(todoHtml(sg, ex), ' dir-todos')}
+    ${sec('تجربة الأسبوع', experimentLine(ex) || 'لسه مفيش', 'dir-rules')}
     ${group(rulesHtml(rn, today, dc.editing))}
     ${detailsHtml(dc.more, names, () => {
       const hg = long ? weekHabits(days, null, cfg, today, rk.keys.slice(-14)) : hb;

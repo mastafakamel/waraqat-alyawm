@@ -6,7 +6,8 @@ import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex,
   lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, has, laterCut,
+  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, laterCut,
+  fmtRemTime, nextDoneLabel, wakeLine, inWhere,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P } from '../ui.js';
 import { RES_OPTS, kindLabel, pendingFollowUp, momentAgo } from '../state.js';
@@ -21,8 +22,8 @@ function tnWhat(cat, note) {
 /**
  * كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة. partName: اسم الجزء اللي النص ساعة دي فيه.
  * الطاقة مش هنا (2026-12-08): مكانها الوحيد «طاقتك على مدار اليوم» في آخر التاب.
- * np: أولوية النهارده لو ميعادها جه ولسه ماتعملتش ({ what })؛ ساعتها الكارت بيقولها، والزرار الأساسي بيبقى «ابدأ».
- * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير.
+ * na: الحاجة الجاية (nextAction، 2026-12-15): بتفضل ظاهرة لحد ما تخلص، حتى لو ميعادها فات، وتحتها [ابدأ] و[١٠ دقايق بس].
+ * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير. وتسجيل النص ساعة اللي إنت فيها بيفضل زي ما هو تحتها.
  * fu: لحظة من «حالتي» عدّى عليها ساعة ولسه ماقلتش بعدها بقيت إزاي (pendingFollowUp)؛ السؤال بيبان تحت الكارت.
  */
 function followUp(fu, now) {
@@ -33,7 +34,39 @@ function followUp(fu, now) {
     </div>`;
 }
 
-function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = null, fu = null, now = Date.now()) {
+/** كلمة نوع الحاجة الجاية فوق اسمها. */
+export function nextKindLabel(na) {
+  if (!na) return '';
+  if (na.kind === 'np') return 'أولوية النهارده';
+  if (na.kind === 'task') return 'مهمة مستعجلة';
+  return `${na.flag ? '⚑ ' : ''}الجاية في ${na.pname || 'مشروعك'}`;
+}
+
+/**
+ * صندوق الحاجة الجاية فوق كارت «دلوقتي»: اسمها، وأد إيه، وميعادها لو ليها، و[ابدأ] و[١٠ دقايق بس] و«خلصت».
+ * «ابدأ» بتفتح النص ساعة اللي إنت فيها باسمها (اسم المشروع للخطوات، عشان الجزء يتجمع صح في الوقت).
+ */
+function nextBox(na, hAttr, hour, minute, ds) {
+  if (!na) return '';
+  const note = na.kind === 'step' || na.kind === 'min' ? na.pname || na.what : na.what;
+  const ph = na.kind === 'np' ? decisionPhase(na.at, hour, minute, ds) : 'none';
+  const at = fmtRemTime(na.at);
+  const when = ph === 'now' ? 'ميعادها دلوقتي' : ph === 'before' ? `الساعة ${at}` : ph === 'after' ? `كانت ${at}، ولسه ماخلصتش` : '';
+  const meta = [na.amt, when, inWhere(na.where)].filter(Boolean).join('، ');
+  const ids = `data-k="${na.kind}" data-id="${esc(na.id || '')}" data-gid="${esc(na.gid || '')}"`;
+  return `<div class="tn-next" role="group" aria-label="الحاجة الجاية">
+      <small class="tn-nk">${esc(nextKindLabel(na))}</small>
+      <p class="tn-nw"><bdi>${esc(na.what)}</bdi></p>
+      ${meta ? `<span class="tn-nm">${esc(meta)}</span>` : ''}
+      <div class="tn-nacts">
+        <button class="tn-b pri" type="button" data-act="nastart" ${hAttr} data-v="${esc(note)}">ابدأ</button>
+        <button class="tn-b sec" type="button" data-act="na10" ${hAttr} data-v="${esc(note)}" data-gid="${esc(na.kind === 'step' || na.kind === 'min' ? na.gid || '' : '')}">١٠ دقايق بس</button>
+        <button class="tn-b txt" type="button" data-act="nadone" ${ids}>${ic(P.check)}${esc(nextDoneLabel(na))}</button>
+      </div>
+    </div>`;
+}
+
+function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', na = null, fu = null, now = Date.now(), wake = null) {
   const entry = (s.day.hrs || {})[String(hour)];
   const half = minute >= 30 ? 1 : 0;
   const slots = hourSlots(entry);
@@ -59,12 +92,7 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = nul
   // زرار أساسي واحد: «كمّل/سجّل [المجال]»، ولو مفيش مجال نقترحه يبقى «اختار المجال» هو الأساسي.
   // ولو ميعاد أولوية النهارده جه: «ابدأ [الأولوية]» هو الأساسي، والباقي نص صغير تحته.
   let acts;
-  if (np) {
-    acts = `<button class="tn-b pri" type="button" data-act="npstart" ${hAttr}><span class="tn-bt">ابدأ <bdi>${esc(np.what)}</bdi></span></button>
-      ${goCat && !cat
-    ? `<button class="tn-b txt" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>لأ، ${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>`
-    : `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${cat ? `${ic(P.edit)}غيّر` : 'اختار مجال تاني'}</button>`}`;
-  } else if (cat) {
+  if (cat) {
     acts = `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${ic(P.edit)}غيّر</button>`;
   } else if (goCat) {
     acts = `<button class="tn-b pri" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>
@@ -72,9 +100,11 @@ function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', np = nul
   } else acts = `<button class="tn-b pri" type="button" data-act="hedit" ${hAttr}>اختار المجال</button>`;
   const sub = cat ? plabel : `${plabel}، ولسه ماسجّلتهاش`;
 
-  return `<section class="panel tnow${np ? ' np' : ''}" aria-label="دلوقتي">
+  return `<section class="panel tnow${na ? ' np' : ''}" aria-label="دلوقتي">
+      ${wake ? `<p class="tn-wake ${wake.state}">${esc(wake.text)}</p>` : ''}
+      ${nextBox(na, hAttr, hour, minute, ds)}
       <div class="tn-h"><b>الساعة ${fmtHalfHour(hour, half)}</b><span class="live">دلوقتي</span></div>
-      ${np ? `<p class="tn-np"><small>ميعاد أولويتك دلوقتي</small><bdi>${esc(np.what)}</bdi></p>` : `<p class="tn-sub">${sub}</p>`}
+      <p class="tn-sub">${sub}</p>
       ${what}
       <div class="tn-acts">${acts}</div>
       ${followUp(fu, now)}
@@ -279,13 +309,13 @@ export function renderTime(s, ui, ctx = {}) {
       </section>`;
   }).join('');
 
-  // أولوية النهارده (قرار امبارح) في ميعادها: من الساعة اللي اتحددت لحد ساعة بعدها، ولو لسه ماتعلّمتش «خلصت»
-  const dec = ctx.prevDec;
-  const npNow = isToday && dec && !has(s.day.npDone) && decisionPhase(dec.npAt, hour, minute, ds) === 'now'
-    ? { what: String(dec.nextp).trim() } : null;
+  // الحاجة الجاية (nextAction في main.js): نفس اللي في «اليوم» و«حياتي»، وبتفضل لحد ما تخلص
+  const na = isToday ? ctx.na || null : null;
+  // الصحيان: في أول نص اليوم بس (الفترتين الأولانيين)، ولو مش متسجل مفيش حكم
+  const wake = isToday && periodIndex(hour, ds) <= 1 ? wakeLine(s.day.wake, cfg.sleepWake) : null;
   const now = ctx.now ?? Date.now();
   const fu = isToday ? pendingFollowUp(s.day, now) : null;
-  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, npNow, fu, now) : ''}
+  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, na, fu, now, wake) : ''}
     ${brushBar}${periodsHtml}
     ${energyCard(s, ui, pers, isToday ? periodIndex(hour, ds) : -1)}`;
 }

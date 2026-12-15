@@ -3,6 +3,7 @@
 
 import { allDocs, getDoc, putDoc } from './db.js';
 import { BACKUP_APP, mergeDoc, parseBackup, keyOf } from './logic.js';
+import { isJournalId } from './journal.js';
 import { state, flush, loadLists, loadDay, hooks } from './store.js';
 
 const isData = (id) => /^(day|list)\//.test(id);
@@ -39,7 +40,18 @@ export async function importFile(file) {
   await flush();
   let days = 0;
   let lists = 0;
+  let journalChanged = false;
   for (const inc of docs) {
+    if (isJournalId(inc.id)) {
+      // 2026-12-15: تاريخ الاستيراد لو حل محل تاريخ الكتابة، نسخة قديمة ممكن تغلب علامة المسح على جهاز تاني
+      const saved = await putDoc({ id: inc.id, data: inc.data, updatedAt: inc.updatedAt, dirty: 1 },
+        { accept: current => mergeDoc(inc.id, current, inc)?.changed });
+      if (saved) {
+        journalChanged = true;
+        lists += 1;
+      }
+      continue;
+    }
     const r = mergeDoc(inc.id, await getDoc(inc.id), inc);
     if (!r?.changed) continue;
     // الوقت الجديد + dirty: المزامنة هترفع النسخة المدموجة
@@ -47,6 +59,7 @@ export async function importFile(file) {
     if (inc.id.startsWith('day/')) days += 1;
     else lists += 1;
   }
+  if (journalChanged) await hooks.journalChanged?.();
   await loadLists();
   await loadDay(state.cur);
   if (days || lists) hooks.saved?.();

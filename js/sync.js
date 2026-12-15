@@ -11,6 +11,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { allDocs, getDoc, putDoc } from './db.js';
 import { takeRemote, useQuota, keyOf } from './logic.js';
+import { isJournalId } from './journal.js';
 import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
 
 const QUOTA = 400; // طلبات في اليوم
@@ -176,6 +177,10 @@ async function push() {
     body: { p_docs: dirty.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) },
   });
   for (const d of dirty) {
+    if (isJournalId(d.id)) {
+      await putDoc({ ...d, dirty: 0 }, { accept: current => current?.updatedAt === d.updatedAt });
+      continue;
+    }
     const now = await getDoc(d.id);
     // لو اتعدّل تاني وإحنا بنرفع، يفضل dirty عشان يترفع المرة الجاية
     if (now && now.updatedAt === d.updatedAt) await putDoc({ ...now, dirty: 0 });
@@ -194,7 +199,11 @@ async function pull() {
   for (const r of rows || []) {
     if (r.synced_at > max) max = r.synced_at;
     if (!isData(r.id)) continue;
-    if (takeRemote(await getDoc(r.id), r)) {
+    if (isJournalId(r.id)) {
+      const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
+        { accept: current => takeRemote(current, r) });
+      if (saved) changed.push(r.id);
+    } else if (takeRemote(await getDoc(r.id), r)) {
       await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 });
       changed.push(r.id);
     }
@@ -225,9 +234,10 @@ export async function syncNow() {
       await resyncOnce();
       await push();
       const changed = await pull();
+      if (changed.some(isJournalId)) await hooks.journalChanged?.();
       // لو جه جديد يخص اللي مفتوح دلوقتي، نعيد تحميله
-      if (changed.some((id) => id.startsWith('list/'))) await loadLists();
-      if (changed.length) await loadDay(state.cur);
+      if (changed.some((id) => id.startsWith('list/') && !isJournalId(id))) await loadLists();
+      if (changed.some((id) => !isJournalId(id))) await loadDay(state.cur);
       // أيام اتسجّلت على جهاز تاني: أرقام الأهداف محتاجة تتحسب من جديد
       if (changed.some((id) => id.startsWith('day/'))) await hooks.daysPulled?.();
       info.last = Date.now();

@@ -27,7 +27,7 @@ export const state = {
 
 // main.js بيربط هنا: بعد أي حفظ، المزامنة تعرف إن فيه جديد ترفعه.
 // وdaysPulled: المزامنة سحبت أيام من جهاز تاني، فـ main.js يعيد تحميل كاش الأيام (أرقام الأهداف بتتحسب منه).
-export const hooks = { saved: null, daysPulled: null };
+export const hooks = { saved: null, daysPulled: null, journalChanged: null };
 
 const listeners = new Set();
 export function subscribe(fn) {

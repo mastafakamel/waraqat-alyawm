@@ -290,3 +290,30 @@ test('اتجاهي: سطور تقرير الذكاء الاصطناعي: كام 
   assert.match(d.lines[1], /^- حفظ صفحة: ولا خطوة في اليوم ده، آخر خطوة يوم 2026-12-01/);
   assert.equal(stepsDigestLines([], [], '2026-12-14', 7), null, 'مفيش مشاريع');
 });
+
+test('تجربة الأسبوع: الأرقام بصراحة، وبعد ٣ «ما نفعتش» من غير نجاح بتسأل تغيّرها', async () => {
+  const { experimentOf, experimentLine, rulesNow } = await import('../js/direction.js');
+  // أسبوع من السبت ٥ ديسمبر لحد الجمعة ١١: ٣ «لأ» و٤ من غير تسجيل، والقاعدة متكتبة على سبت الأسبوع اللي قبله
+  const days = [
+    { key: '2026-11-28', data: { rvw: { next: ['الموبايل بره الأوضة من ١١ م', 'خطوة إنجليزي', ''] } } },
+    { key: '2026-12-05', data: { rvt: { 0: -1 } } },
+    { key: '2026-12-06', data: { rvt: { 0: -1, 1: 2 } } },
+    { key: '2026-12-08', data: { rvt: { 0: -1 } } },
+  ];
+  const ex = experimentOf(rulesNow(days, '2026-12-11'));
+  assert.equal(ex.t, 'الموبايل بره الأوضة من ١١ م');
+  assert.deepEqual([ex.done, ex.no, ex.none], [0, 3, 4]);
+  assert.equal(ex.change, true);
+  assert.equal(experimentLine(ex), 'نجحت صفر، ما نفعتش ٣، من غير تسجيل ٤');
+  // القاعدة التانية القديمة لسه بتتقري
+  assert.equal(ex.extra[0].t, 'خطوة إنجليزي');
+  // نجاح واحد كفاية إنها ماتتسألش
+  const ok = experimentOf(rulesNow([...days, { key: '2026-12-09', data: { rvt: { 0: 2 } } }], '2026-12-11'));
+  assert.equal(ok.change, false);
+  // 2026-12-15: تجربة سبت ١٢ بتتكتب في مراجعة سبت ٥ من غير ما نمسح علامة اليوم
+  const next = days.map(d => d.key === '2026-12-05'
+    ? { ...d, data: { ...d.data, rvw: { next: ['صفحة حفظ بعد الفجر', '', ''] } } } : d);
+  assert.equal(experimentOf(rulesNow(next, '2026-12-11')).t, 'الموبايل بره الأوضة من ١١ م');
+  assert.equal(experimentOf(rulesNow(next, '2026-12-13')).t, 'صفحة حفظ بعد الفجر');
+  assert.equal(experimentOf(rulesNow([], '2026-12-11')), null);
+});

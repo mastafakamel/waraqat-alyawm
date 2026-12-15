@@ -11,6 +11,13 @@ import { dayDigest, weekDigest, addDays } from './logic.js';
 import { momentDigestLines, statePatterns } from './state.js';
 import { stepsDigestLines } from './direction.js';
 import { callFunction } from './sync.js';
+import { validateJournalResult } from './journal.js';
+
+export async function requestJournal(digest, entryText, send = callFunction) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TypeError('offline');
+  const r = await send('report', { kind: 'journal', digest });
+  return { ...validateJournalResult(r.text, entryText), left: r.left, model: r.model, promptVersion: r.promptVersion };
+}
 
 export const AI_FIELD = { day: 'ai', week: 'aiw' };
 
@@ -69,7 +76,8 @@ export async function requestReport(kind) {
 }
 
 /** رسالة مفهومة لأي غلط. */
-export function aiError(e) {
+export function aiError(e, kind = '') {
+  if (kind === 'journal' && e?.status === 400 && e.code === 'bad_request') return 'دالة report على Supabase محتاجة تتنشر تاني (README)';
   if (e?.signedOut || e?.code === 'signed_out') return 'ادخل بحسابك الأول: الإعدادات ← المزامنة';
   if (e?.code === 'off') return 'المزامنة مش متظبطة، والتقرير محتاجها';
   if (e?.capped) return 'المزامنة وصلت حد النهارده، جرّب بكرة';

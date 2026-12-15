@@ -5,6 +5,12 @@ import {
   patchItem, removeItem, restoreItem, allDays, setMetric, addItem, saveList, patchSettings, hooks,
 } from './store.js';
 import { exportFile, importFile } from './backup.js';
+import { journal, loadJournal, chooseJournalStorage, journalWriter, saveJournalEntry, deleteJournalEntry } from './journal-store.js';
+import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storageLabel } from './views/journal.js';
+import { analysisPanel, memorySheet, previewLine } from './views/journal-ai.js';
+import { buildJournalDigest, riskCheck } from './journal.js';
+import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
+import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt } from './logic.js';
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, signOut,
 } from './sync.js';
@@ -14,10 +20,11 @@ import {
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
-  activeLifeAreas, isBacklogGoal, periodReviewState,
+  activeLifeAreas, lifeRoles, lifeSummary, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
+  has, minState, recentValues, nextAction, tomorrowProposal,
   debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
@@ -42,15 +49,16 @@ import {
   settingsSheet, updateSettings, updateCfgWarn, periodFormSheet, updatePeriodForm, periodDetailSheet, updatePeriodDetail,
   habitFormSheet, timeCatFormSheet, pastPeriodsSheet,
 } from './views/settings.js';
-import { requestReport, aiError, AI_FIELD } from './ai.js';
+import { requestReport, requestJournal, aiError, AI_FIELD } from './ai.js';
 import { initBidi } from './bidi.js';
 import { aiSheet, updateAiSheet } from './views/ai.js';
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
-import { patchReview, cycleRule, patchRuleTick } from './week.js';
+import { patchReview, cycleRule, patchRuleTick, weekStart } from './week.js';
 import {
   newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel,
 } from './state.js';
-import { rangeKeys, rulesNow } from './direction.js';
+import { rangeKeys, rulesNow, projectsPace, experimentOf, experimentLine } from './direction.js';
+import { lifeIntroSheet } from './views/life.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest,
@@ -84,7 +92,7 @@ const ui = {
   month: null, weekly: false,
   tbrush: 'work', topen: null, hf: null,
   // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، وتعديل القواعد مفتوح ولا لأ
-  dirRange: '7', dirEdit: false,
+  dirRange: '7', dirEdit: false, hOpen: Object.create(null),
   // «حالتي»: اللحظة اللي بتتكتب { k, why, other, doing, stepOn, step, at, p }، والشاشة مفتوحة ({ all, plays })، وأيامها
   mo: null, st: null, stDays: null,
 };
@@ -102,6 +110,8 @@ async function refreshDaysCache() {
 // ترتيب مجالات الوقت بالأكتر استخدام. آخر عدّ بيتحفظ على الجهاز، عشان أول ما التطبيق يفتح
 // (قبل ما الأيام تتحمّل) المجالات ماتتنقلش من مكانها قدامك.
 const TCAT_USE_KEY = 'waraqa.tcatUse';
+const LIFE_HIDE_KEY = 'waraqa.lifeHideMoney';
+try { ui.lifeHideMoney = localStorage.getItem(LIFE_HIDE_KEY) === '1'; } catch { ui.lifeHideMoney = false; }
 let tcatUseSaved = null;
 try { tcatUseSaved = JSON.parse(localStorage.getItem(TCAT_USE_KEY) || 'null'); } catch { tcatUseSaved = null; }
 function tcatUse() {
@@ -201,11 +211,12 @@ function winCtx() {
   const onDay = state.tab === 'day';
   const tbase = onDay && win.ready ? timeBaseline(days, state.cur, state.settings) : undefined;
   const hb = onDay && win.ready ? dayBaselines(days, state.cur, state.settings) : undefined;
-  const curPeriod = periodOf(state.periods, state.cur);
+  const onLife = state.tab === 'tasks' && ui.planView === 'areas';
+  const curPeriod = periodOf(state.periods, onLife ? state.today : state.cur);
   const periodEv = curPeriod
     ? evalPeriodGoal(curPeriod, { days: allDaysSync(), metrics: state.metrics, goals: state.goals, tasks: state.tasks, today: state.today, settings: state.settings })
     : null;
-  const prevDay = win.days.get(addDays(state.today, -1)) || {};
+  const prevDay = onLife ? dayDataNow(addDays(state.today, -1)) : win.days.get(addDays(state.today, -1)) || {};
   const prevNextp = (prevDay.nextp || '').trim();
   // قرار امبارح لبكرة بأجزائه الأربعة: إيه (nextp)، وأد إيه، وإمتى، وفين
   const prevDec = prevNextp ? { nextp: prevNextp, npAmt: prevDay.npAmt || '', npAt: prevDay.npAt || '', npWhere: prevDay.npWhere || '' } : null;
@@ -214,10 +225,33 @@ function winCtx() {
   const tasksNow = {
     open: sys.todayOpen?.list?.length || 0, done: (sys.todayDone || []).length, proj: sys.activeProject?.t || '',
   };
+  // الحاجة الجاية (2026-12-15): دالة واحدة بتختارها للوقت واليوم و«حياتي»، وعلى النهارده بس
+  const chains = [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean);
+  const itemsOn = (day) => chains.map((ch) => ({
+    ch, st: minState(ch.project, { tasks: state.tasks, day, dayStart: state.settings.dayStart }), tg: minTarget(ch.project, ch.openTasks),
+  }));
+  const todayDoc = onLife ? dayDataNow(state.today) : state.cur === state.today ? state.day : (win.days.get(state.today) || {});
+  const na = nextAction({ dec: prevDec, npDone: has(todayDoc.npDone), tasks: sys.todayOpen?.list || [], items: itemsOn(state.today) });
+  // اقتراح بكرة في القفلة: من الخطوة الجاية، وميعاد صحيانك، وآخر مكان كتبته
+  const tmr = state.tab === 'day' && state.cur <= state.today
+    ? tomorrowProposal({ items: itemsOn(state.cur), settings: state.settings, lastWhere: recentValues(allDaysSync(), 'npWhere', addDays(state.cur, 1), 1)[0] || '' })
+    : null;
+  let life = null;
+  if (onLife && daysLoaded) {
+    const docs = allDaysSync();
+    life = lifeSummary(state, sys, docs);
+    life.memoryCount = memoryItems().length;
+    life.journalWeek = satWeekKeys(state.today).reduce((sum, k) => sum + (k <= state.today ? journal.counts.get(k) || 0 : 0), 0);
+    life.experiment = experimentOf(rulesNow(docs, state.today));
+    life.projects = projectsPace(state.goals, state.tasks, state.today, state.periods,
+      { days: docs, metrics: state.metrics, settings: state.settings });
+  }
   return {
+    na, tmr, life,
+    journalCount: journal.counts.get(state.cur) || 0,
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
-    prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen,
+    prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen,
     // «قواعدك» بتتعلّم في «اليوم» (2026-12-08)، فقواعد أسبوع اليوم المفتوح بتتحسب هنا بس وإنت على «اليوم»
     rules: state.tab === 'day' && state.cur <= state.today ? rulesNow(allDaysSync(), state.cur) : null,
   };
@@ -257,6 +291,7 @@ function render() {
   if (onDir) {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
+      decisions: fridayDecisions(days),
       range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore,
     }));
     syncDirection(view, days, state.today);
@@ -382,6 +417,7 @@ function afterOpen() {
 }
 
 function openNamed(id, { keepRows = false } = {}) {
+  if (id === 'journal') return openJournal({ day: state.cur });
   if (id === 'energy') return openState();
   if (!keepRows) ui.workRows = 1;
   withHistory();
@@ -389,6 +425,419 @@ function openNamed(id, { keepRows = false } = {}) {
   if (!sh) return;
   openSheet(sh);
   afterOpen();
+}
+
+// 2026-12-15: الكتابة ليها حفظها الخاص عشان ماتدخلش في مسودات الفورمات ولا في بيانات اليوم
+let writing = null;
+let journalTarget = null;
+
+async function refreshJournal() {
+  try {
+    await loadJournal();
+    const list = sheetEl()?.querySelector('[data-jarchive]');
+    if (list) setHtml(list, journalRows(journal.entries));
+    if (writing?.doc && !writing.busy && sheetEl()?.querySelector('[data-jstatus]')) {
+      const current = journal.entries.find(d => d.id === writing.doc.id);
+      if (!current) {
+        writing = null;
+        showJournalArchive();
+        toast('الكتابة اتمسحت على جهاز تاني');
+      } else if (current.updatedAt > writing.doc.updatedAt) {
+        showWriting(journalWriter(current, current.data.day, '', writingStatus));
+        toast('الكتابة اتحدّثت من جهاز تاني');
+      } else if (!writing.ai?.busy && !writing.acting) {
+        if (writing.ai?.context) writing.ai = {};
+        drawJournalAI(writing);
+      }
+    }
+    render();
+    return true;
+  } catch {
+    toastErr('مش قادر أفتح الكتابات دلوقتي');
+    return false;
+  }
+}
+
+function sizeWriting(el) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+function writingStatus(w) {
+  const sh = sheetEl();
+  const status = sh?.querySelector('[data-jstatus]');
+  if (writing !== w || !status) return;
+  sh.querySelector('[data-jmode]').textContent = storageLabel(w.storage);
+  status.textContent = w.status;
+  status.classList.toggle('ask', w.failed);
+  const retry = sh.querySelector('[data-act="jretry"]');
+  retry.hidden = !w.failed;
+  retry.textContent = w.conflict ? `احفظ نسخة جديدة ${storageLabel(journal.config.storage)}` : 'جرّب تاني';
+  sh.querySelector('[data-act="jdelete"]').hidden = !w.doc || w.conflict;
+  drawJournalAI(w);
+}
+
+function showWriting(w) {
+  writing = w;
+  openSheet({ ...journalEditor(w), onClose: async () => {
+    const saved = await w.flush();
+    if (writing !== w || sheetEl()?.querySelector('[data-jstatus]')) return;
+    if (saved) writing = null;
+    else toast('الكتابة ماتحفظتش، ارجع لكلامك', 'افتح', () => {
+      if (writing === w) showWriting(w);
+    }, { err: true });
+    render();
+  } });
+  const sh = sheetEl();
+  sh.classList.add('j-full');
+  const el = sh.querySelector('[data-role="jtext"]');
+  el.value = w.fields.text;
+  sizeWriting(el);
+  writingStatus(w);
+  if (!w.doc) el.focus({ preventScroll: true });
+}
+
+function showJournalArchive() {
+  openSheet(journalArchiveSheet(journal));
+  sheetEl().classList.add('j-full');
+}
+
+async function openJournal(target = {}) {
+  const sh = sheetEl();
+  if (writing) {
+    const w = writing;
+    const ok = await w.flush();
+    if (sh !== sheetEl() || writing !== w) return;
+    if (!ok) return showWriting(w);
+    writing = null;
+    render();
+  }
+  if (!journal.ready && !(await refreshJournal())) return;
+  if (sh !== sheetEl()) return;
+  if (target.archive) return showJournalArchive();
+  if (target.settings || !journal.config.storage) {
+    journalTarget = target.settings ? { archive: true } : target;
+    return openSheet(journalChoice(journal.config.storage));
+  }
+  const doc = target.id ? journal.entries.find(d => d.id === target.id) : null;
+  if (target.id && !doc) return toastErr('الكتابة دي مش موجودة');
+  showWriting(journalWriter(doc, target.day || state.today, target.sourceMoment, writingStatus));
+}
+
+async function setJournalStorage(mode) {
+  const sh = sheetEl();
+  for (const b of sh.querySelectorAll('[data-act="jchoose"]')) b.disabled = true;
+  try {
+    await chooseJournalStorage(mode);
+    if (sheetEl() === sh) return openJournal(journalTarget);
+  } catch {
+    for (const b of sh.querySelectorAll('[data-act="jchoose"]')) b.disabled = false;
+    toastErr('الاختيار ماتحفظش. اتأكد إن التخزين متاح وجرّب تاني.');
+  }
+}
+
+// 2026-12-15: متابعة القرار من مكانه بس، واللي اتحفظ فكرة ملوش متابعة
+function decisions() {
+  return journal.analyses.filter(a => a.data.acceptedAction && a.data.acceptedAction.kind !== 'idea' && a.data.result?.step)
+    .sort((a, b) => b.data.acceptedAction.acceptedAt - a.data.acceptedAction.acceptedAt);
+}
+
+function fridayDecisions(days) {
+  if (new Date(state.today + 'T12:00:00').getDay() !== 5) return [];
+  const from = addDays(state.today, -13);
+  return decisions().filter(a => {
+    const action = a.data.acceptedAction;
+    const key = dayKeyAt(action.acceptedAt, state.settings.dayStart);
+    return key >= from && key <= state.today && ['open', 'unknown'].includes(decisionStatus(action, { ...state, days }));
+  });
+}
+
+async function followDecision(action) {
+  if (!action) return;
+  if (action.kind === 'tomorrow') {
+    state.tab = 'day';
+    await goTo(action.dayKey);
+  } else if (action.kind === 'experiment') {
+    state.tab = 'dir';
+    render();
+    return $('#dir-rules')?.scrollIntoView({ block: 'start' });
+  } else {
+    state.tab = 'tasks';
+    ui.planView = action.kind === 'task' && !state.tasks.find(t => t.id === action.targetId)?.due ? 'frozen' : 'now';
+  }
+  render();
+  window.scrollTo(0, 0);
+  if (action.kind === 'step' && findGoal(action.targetId)) openGoalDetail(action.targetId);
+}
+
+function journalContext(entry) {
+  const { today, settings, periods } = state;
+  const days = allDaysSync();
+  const activeId = sysNow().activeProject?.id;
+  const project = projectsPace(state.goals, state.tasks, today, periods, { days, settings, metrics: state.metrics })
+    .find(p => p.id === activeId);
+  const period = periodOf(periods, today);
+  const week = journalWeek(days, today, settings);
+  const ex = experimentOf(rulesNow(days, today));
+  if (ex) week.experiment = { t: ex.t, line: experimentLine(ex) };
+  const last = decisions()[0];
+  return {
+    entry, memory: memoryItems(), analyses: journal.analyses, chosenExtra: [],
+    plan: { project, period: period && { name: period.name, ...periodDay(period, today) } }, week,
+    followUp: last ? followUpLine(last, decisionStatus(last.data.acceptedAction, { ...state, days })) : '',
+    include: { ...journal.config.contextDefaults },
+  };
+}
+
+function drawJournalAI(w) {
+  const box = sheetEl()?.querySelector('[data-jai]');
+  if (!box || writing !== w) return;
+  const docs = w.doc ? journal.analyses.filter(d => d.data.entryId === w.doc.id) : [];
+  setHtml(box, analysisPanel(w, docs));
+}
+
+function prepareJournal(w) {
+  const context = journalContext(w.doc.data);
+  w.ai = { context, entry: w.doc, storage: journal.config.storage, digest: buildJournalDigest(context) };
+  drawJournalAI(w);
+}
+
+let savingDefaults = Promise.resolve();
+function journalToggle(el) {
+  const ai = writing?.ai;
+  if (!ai?.context) return;
+  const box = el.closest('[data-jai]');
+  if (el.dataset.jsection) {
+    ai.context.include[el.dataset.jsection] = el.checked;
+    const contextDefaults = { ...ai.context.include };
+    savingDefaults = savingDefaults.then(() => updateJournalConfig({ contextDefaults }))
+      .catch(() => toastErr('اختيارات الإرسال ماتحفظتش'));
+  }
+  const extras = [...box.querySelectorAll('[data-jextra]')];
+  ai.context.chosenExtra = extras.filter(x => x.checked).map(x => x.dataset.jextra).slice(0, 2);
+  for (const x of extras) x.disabled = !x.checked && ai.context.chosenExtra.length >= 2;
+  ai.digest = buildJournalDigest(ai.context);
+  box.querySelector('[data-jline]').textContent = previewLine(ai.context.include);
+  box.querySelector('[data-jdigest]').textContent = ai.digest;
+}
+
+// 2026-12-15: بنبعت نفس النص اللي اتعرض، حتى لو بيانات اليوم اتغيّرت بعد المعاينة
+async function sendJournal(w) {
+  const preview = w.ai;
+  if (!preview?.context || w.doc !== preview.entry || w.busy) return;
+  w.ai = { busy: true };
+  drawJournalAI(w);
+  let reply;
+  try {
+    reply = await requestJournal(preview.digest, preview.entry.data.text);
+  } catch (e) {
+    w.ai = { error: aiError(e, 'journal') };
+    return drawJournalAI(w);
+  }
+  w.ai = { left: reply.left };
+  if (!reply.ok) {
+    w.ai.invalid = true;
+    w.ai.error = 'الرد جه مش مفهوم، جرّب تاني. اتحسب تحليل واحد من حد النهارده.';
+  } else {
+    w.ai.risk = reply.value.safety === 'risk';
+    try {
+      await saveAnalysis(preview.entry, reply.value, reply, preview.storage);
+    } catch {
+      toastErr('التحليل مااتحفظش على الجهاز');
+    }
+  }
+  drawJournalAI(w);
+}
+
+function showMemory() {
+  openSheet(memorySheet(memoryItems()));
+  sheetEl().classList.add('j-full');
+}
+
+function journalError(error) {
+  toastErr(error.message === 'memory-full' ? 'الذاكرة مليانة، امسح حاجة الأول' :
+    error.message === 'journal-conflict' ? 'البيانات اتغيّرت، افتح الكتابة تاني' : 'الحفظ ماكملش، جرّب تاني');
+}
+
+async function editMemory(b, action, id) {
+  const item = memoryItems().find(x => x.id === id);
+  if (!item) return;
+  const value = action === 'memedit' ? b.closest('details').querySelector('textarea').value.trim() : '';
+  if (action === 'memedit' && !value) return toastErr('اكتب اللي تحب تفتكره');
+  await changeMemory(item, value);
+  if (b.isConnected) showMemory();
+  render();
+  if (!value) toast('اتمسحت من الذاكرة', 'رجّع', async () => {
+    try {
+      await changeMemory(item, item.text);
+      if (sheetEl()?.querySelector('[data-jmemory]')) showMemory();
+      render();
+    } catch (err) { journalError(err); }
+  });
+}
+
+async function journalClick(b) {
+  const { v, id } = b.dataset;
+  if (b.disabled) return;
+  b.disabled = true;
+  try {
+    if (v === 'memory') return showMemory();
+    if (v === 'memdel' || v === 'memedit') return await editMemory(b, v, id);
+    const w = writing;
+    const a = journal.analyses.find(d => d.id === (v === 'project' ? w?.ai?.projectsFor : id));
+    if (v === 'follow') return await followDecision(a?.data.acceptedAction);
+    if (!w || w.ai?.busy || w.acting) return;
+    if (v === 'cancel') {
+      w.ai = {};
+      return drawJournalAI(w);
+    }
+    if (v === 'send') return await sendJournal(w);
+    if (!(await w.flush()) || !w.doc || w !== writing || w.acting) return;
+    if (v === 'start' || v === 'ack') {
+      if (riskCheck(w.fields.title + ' ' + w.fields.text)) w.ai = { risk: true };
+      else if (v === 'start' && journal.config.aiAckAt == null) w.ai = { ack: true };
+      else {
+        if (v === 'ack') await updateJournalConfig({ aiAckAt: Date.now() });
+        if (writing === w && !w.busy) prepareJournal(w);
+        return;
+      }
+      return drawJournalAI(w);
+    }
+    if (v === 'entryidea') return journalIdea(w, null);
+    if (!a || a.data.entryId !== w.doc.id || a.data.result.safety === 'risk') return;
+    if (v === 'yes' || v === 'no') {
+      await updateAnalysis(a, { summaryApprovedAt: v === 'yes' ? Date.now() : null });
+      toast(v === 'yes' ? 'الملخص هيتستخدم المرة الجاية' : 'مش هنستخدم الملخص');
+    } else if (v === 'decline') {
+      await updateAnalysis(a, { memoryState: 'declined' });
+    } else if (v === 'remember' || v === 'edited') {
+      const text = v === 'remember' ? a.data.result.memory : b.closest('details').querySelector('textarea').value.trim();
+      if (!text) return toastErr('اكتب اللي تحب تفتكره');
+      if (a.data.memoryState !== 'pending') return;
+      await changeMemory({ id: a.id.split('/')[1], sourceAnalysisId: a.id }, text);
+      await updateAnalysis(a, { memoryState: 'saved' });
+      toast('هفتكرها');
+      render();
+    } else if (a.data.result.step && !a.data.acceptedAction) {
+      w.acting = true;
+      try { return await journalAction(w, a, v, id); }
+      finally { w.acting = false; }
+    }
+    drawJournalAI(w);
+  } catch (err) { journalError(err); }
+  finally { b.disabled = false; }
+}
+
+// 2026-12-15: الربط بعد الحفظ في بيت الخطوة، عشان قفل الفورم أو رفض التبديل مايتحسبش قرار
+async function recordDecision(a, action) {
+  try {
+    const acceptedAt = Date.now();
+    await flush();
+    await updateAnalysis(a, { acceptedAction: { ...action, acceptedAt } });
+    render();
+    if (writing) drawJournalAI(writing);
+  } catch {
+    toastErr('الخطوة اتضافت بس رابط المتابعة ماتحفظش');
+  }
+}
+
+function journalIdea(w, analysis) {
+  const text = analysis ? analysis.data.result.step.what : [w.fields.title, w.fields.text].filter(Boolean).join('\n');
+  if (!text.trim()) return;
+  const targetId = addIdeaFromForm(null, text);
+  if (analysis) return recordDecision(analysis, { kind: 'idea', targetId });
+}
+
+async function journalAction(w, a, kind, id) {
+  refreshToday();
+  const step = a.data.result.step;
+  if (kind === 'idea') return journalIdea(w, a);
+  if (kind === 'task') {
+    writing = null;
+    return openFilterSheet({ t: step.what, kind: 'task', journalAnalysis: a });
+  }
+  if (kind === 'tomorrow') {
+    await goTo(state.today);
+    if (writing !== w || w.busy) return;
+    writing = null;
+    const dayKey = addDays(state.today, 1);
+    return applyTomorrow({ ...step, journal: true }, { quiet: true, after: () => {
+      openNamed('nextp');
+      recordDecision(a, { kind: 'tomorrow', dayKey });
+    } });
+  }
+  if (kind === 'step') {
+    const sys = sysNow();
+    const projects = [sys.activeChain, ...sys.extraActiveProjects].filter(Boolean).map(ch => ch.project);
+    w.ai = { left: w.ai?.left, projectsFor: a.id, projects };
+    return drawJournalAI(w);
+  }
+  if (kind === 'project') {
+    const project = findGoal(id);
+    if (w.ai?.projectsFor !== a.id || !project || itemKind(project) !== 'project' || itemStatus(project) !== 'active') return;
+    const stepId = appendGoalStep(project, step.what);
+    w.ai = { left: w.ai.left };
+    return recordDecision(a, { kind: 'step', targetId: project.id, stepId });
+  }
+  if (kind === 'experiment' || kind === 'replace') {
+    const sat = weekStart(state.today);
+    const rules = seedRules(sat);
+    const old = rules?.next?.[0]?.trim();
+    if (old && old !== step.what && !(kind === 'replace' && w.ai?.replace?.old === old && w.ai.replace.sat === sat)) {
+      w.ai = { left: w.ai?.left, replace: { id: a.id, sat, old } };
+      return drawJournalAI(w);
+    }
+    await writeDayKey(sat, 'rvw', patchReview(rules, { rule: 0, value: step.what }));
+    w.ai = { left: w.ai?.left };
+    toast('بقت تجربة الأسبوع الجاي');
+    return recordDecision(a, { kind: 'experiment', ruleWeek: addDays(sat, 7), ruleSlot: 0 });
+  }
+}
+
+let armedDelete = null;
+function disarmDelete() {
+  if (!armedDelete) return;
+  clearTimeout(armedDelete.timer);
+  armedDelete.button.textContent = 'امسح الكتابة';
+  armedDelete = null;
+}
+document.addEventListener('pointerdown', e => {
+  if (armedDelete && !armedDelete.button.contains(e.target)) disarmDelete();
+}, true);
+
+async function removeWriting(button) {
+  const w = writing;
+  const sh = sheetEl();
+  if (!w?.doc) return;
+  if (armedDelete?.button !== button || Date.now() > armedDelete.until) {
+    disarmDelete();
+    button.textContent = 'دوس تاني عشان تمسح';
+    armedDelete = { button, until: Date.now() + 4000, timer: setTimeout(disarmDelete, 4000) };
+    return;
+  }
+  disarmDelete();
+  const body = sh.querySelector('.sh-body');
+  body.inert = true;
+  sh.querySelector('.sh-foot').inert = true;
+  try {
+    if (!(await w.flush()) || writing !== w || sh !== sheetEl()) return;
+    const old = w.doc;
+    const deleted = await deleteJournalEntry(old);
+    if (writing === w) writing = null;
+    if (sh === sheetEl()) showJournalArchive();
+    render();
+    toast('اتمسحت الكتابة', 'رجّع', async () => {
+      try {
+        await saveJournalEntry(deleted, old.data);
+        await refreshJournal();
+      } catch { toastErr('ماقدرتش أرجّع الكتابة'); }
+    });
+  } catch {
+    toastErr('الكتابة ماتمسحتش. افتح كتاباتي وجرّب تاني.');
+  } finally {
+    body.inert = false;
+    sh.querySelector('.sh-foot').inert = false;
+  }
 }
 
 // ---------- «حالتي» (views/state.js و state.js) ----------
@@ -1126,7 +1575,12 @@ function resolveTaskDue(when, customDate) {
   return '';
 }
 
-function addTaskFromForm(form) {
+function addTaskFromForm(form, options, analysis) {
+  if (options) {
+    const targetId = addTask(form.querySelector('[data-role="flttitle"]').value.trim(), options);
+    if (analysis) recordDecision(analysis, { kind: 'task', targetId });
+    return targetId;
+  }
   const inp = form.querySelector('[data-role="taskin"]');
   const v = inp.value.trim();
   if (!v) return inp.focus();
@@ -1215,14 +1669,17 @@ function deleteItem(name, id) {
   const r = removeItem(name, id);
   if (r) toast(name === 'tasks' ? 'اتمسحت المهمة' : 'اتمسحت الفكرة', 'رجّع', () => restoreItem(name, r));
 }
-function addIdeaFromForm(form) {
-  const inp = form.querySelector('[data-role="ideain"]');
-  const v = inp.value.trim();
-  if (!v) return inp.focus();
-  addIdea(v, ui.icat);
-  inp.value = '';
-  ui.drafts.ideain = '';
-  return toast('الفكرة اتحفظت');
+function addIdeaFromForm(form, text) {
+  const inp = form?.querySelector('[data-role="ideain"]');
+  const v = (text ?? inp?.value ?? '').trim();
+  if (!v) return inp?.focus();
+  const id = addIdea(v, ui.icat);
+  if (inp) {
+    inp.value = '';
+    ui.drafts.ideain = '';
+  }
+  toast('الفكرة اتحفظت');
+  return id;
 }
 function openIdeaEdit(id) {
   const it = state.ideas.find((x) => String(x.id) === String(id));
@@ -1974,11 +2431,12 @@ function openFilterSheet(prefill = {}) {
     linkActive: !!sys.activeProject,
     swapTaskId: '',
     fromReview: !!prefill.fromReview,
+    journalAnalysis: prefill.journalAnalysis,
     fromArea: !!prefill.fromArea && areas.some((a) => a.id === prefill.p),
   };
   openSheet({
     ...filterSheet(ui.flt, sys, state),
-    draft: 'flt:new',
+    draft: prefill.journalAnalysis ? null : 'flt:new',
     onClose: () => {
       ui.flt = null;
       if (ui.rev && !ui.rev._handoff) ui.rev = null;
@@ -2080,8 +2538,12 @@ function saveFilterSheet() {
     const goalId = f.linkActive && sys.activeProject ? sys.activeProject.id : '';
     const areaObj = activeLifeAreas(state.settings).find((a) => a.id === f.p);
     const cat = areaObj?.name || '';
+    const save = due => {
+      const options = { due, pri: !!f.pri, goalId, cat };
+      return f.journalAnalysis ? addTaskFromForm(sh, options, f.journalAnalysis) : addTask(t, options);
+    };
     if (f.st === 'frozen') {
-      addTask(t, { due: '', pri: !!f.pri, goalId, cat });
+      save('');
       requestClose();
       return toast(`اتجمّدت مهمة «${t}» لبعدين`);
     }
@@ -2089,15 +2551,15 @@ function saveFilterSheet() {
     if (!chk.ok) {
       if (f.swapTaskId) {
         patchItem('tasks', f.swapTaskId, { due: '' });
-        addTask(t, { due: state.today, pri: !!f.pri, goalId, cat });
+        save(state.today);
         requestClose();
         return toast('اتبدّلت المهمة واتضافت للنهاردة ✓');
       }
-      addTask(t, { due: '', pri: !!f.pri, goalId, cat });
+      save('');
       requestClose();
       return toast(`اتحفظت في المجمّد (عندك ${fmtNum(TODAY_TASK_LIMIT)} مهام للنهاردة)`);
     }
-    addTask(t, { due: state.today, pri: !!f.pri, goalId, cat });
+    save(state.today);
     requestClose();
     return toast('اتضافت لمهام النهاردة ✓');
   }
@@ -2299,7 +2761,7 @@ function openLifeAreaForm(id) {
   const areas = activeLifeAreas(state.settings);
   const a = id ? areas.find((x) => x.id === id) : null;
   ui.laf = a
-    ? { origId: a.id, name: a.name, icon: a.icon || 'target', note: a.note || '' }
+    ? { origId: a.id, name: a.name, icon: a.icon || 'target', note: a.note || '', roles: a.roles?.join('، ') || '' }
     : { origId: '', name: '', icon: 'compass', note: '' };
   openSheet({ ...lifeAreaFormSheet(ui.laf, areas.length > 1), draft: `area:${id || 'new'}`, onClose: () => { ui.laf = null; } });
 }
@@ -2314,12 +2776,15 @@ function saveLifeAreaForm() {
     return;
   }
   const note = (sh?.querySelector('[data-role="lanote"]')?.value || '').trim();
+  const roles = lifeRoles(sh.querySelector('[data-role="laroles"]').value.split(/[،,]/));
   const list = structuredClone(activeLifeAreas(state.settings));
   if (f.origId) {
     const it = list.find((x) => x.id === f.origId);
     if (it) {
       it.name = name;
       it.icon = f.icon || 'target';
+      if (roles.length) it.roles = roles;
+      else delete it.roles;
       if (note) it.note = note;
       else delete it.note;
     }
@@ -2327,6 +2792,7 @@ function saveLifeAreaForm() {
     toast(`اتحفظ مجال «${name}»`);
   } else {
     const newArea = { id: `la_${uid().slice(-5)}`, name, icon: f.icon || 'compass', ...(note ? { note } : {}) };
+    if (roles.length) newArea.roles = roles;
     list.push(newArea);
     patchSettings({ lifeAreas: list });
     toast(`اتضاف مجال «${name}»`);
@@ -2466,6 +2932,95 @@ function doMinimum(gid) {
     if (taskUndo) patchItem('tasks', taskUndo, { done: false, dAt: undefined });
   });
 }
+// 2026-12-15: العشر دقايق ممارسة بس، فحتى «رجّع» مالوش دعوة بالخطوات ولا المهام
+function minimumTen(gid) {
+  const g = findGoal(gid);
+  if (!g) return;
+  refreshToday();
+  const day = state.cur > state.today ? state.today : state.cur;
+  const before = g.minDays;
+  haptic('done');
+  patchItem('goals', gid, { minDays: withMinDay(before, day) });
+  toast('اتسجّل الحد الأدنى بس ✓', 'رجّع', () => patchItem('goals', gid, { minDays: before }));
+}
+
+// ---------- الحاجة الجاية وأولوية بكرة (2026-12-15) ----------
+/**
+ * «ابدأ» على الحاجة الجاية: بتفتح النص ساعة اللي إنت فيها والاسم مكتوب (اسم المشروع للخطوات، عشان الجزء يتجمع صح).
+ * ten: «١٠ دقايق بس»: الحد الأدنى بيتسجل في المشروع (من غير ما الخطوة تتعلّم)، عشان البداية الصغيرة تتحسب.
+ */
+function startNext(b, ten) {
+  refreshToday();
+  if (state.cur !== state.today) return undefined;
+  const now = new Date();
+  const h = b.dataset.h != null ? +b.dataset.h : now.getHours();
+  const half = b.dataset.half ?? (now.getMinutes() >= 30 ? '1' : '0');
+  const gid = b.dataset.gid;
+  if (ten && gid) {
+    const g = findGoal(gid);
+    if (g) {
+      const before = g.minDays ? [...g.minDays] : undefined;
+      patchItem('goals', gid, { minDays: withMinDay(g.minDays, state.today) });
+      haptic('done');
+      toast(`١٠ دقايق بس. الحد الأدنى في «${g.t}» اتسجل، والخطوة لسه مفتوحة`, 'رجّع', () => patchItem('goals', gid, { minDays: before }));
+    }
+  }
+  return openHourEdit(h, half, b.dataset.v || '');
+}
+
+/** «خلصت» على الحاجة الجاية: الأولوية بتتعلّم على النهارده، والمهمة بتخلص، والخطوة أو الحد الأدنى من «الحد الأدنى» نفسه. */
+function doneNext(kind, id, gid) {
+  refreshToday();
+  if (kind === 'np') {
+    if (state.cur === state.today) {
+      haptic('tap');
+      setK('npDone', '1');
+      return toast('أولوية النهارده اتعملت', 'رجّع', () => setK('npDone', ''));
+    }
+    return writeDayKey(state.today, 'npDone', '1');
+  }
+  if (kind === 'task' && id) {
+    toggleTask(id);
+    return toast('المهمة خلصت ✓', 'رجّع', () => toggleTask(id));
+  }
+  if (gid) return doMinimum(gid);
+  return undefined;
+}
+
+/**
+ * فورم بكرة الواحد (البند ٢): الاقتراح في القفلة، وتقرير اليوم، وتحليل «اللي في بالي» كلهم بيكتبوا هنا،
+ * في نفس الخانات الأربعة (nextp، npAmt، npAt، npWhere). ولبكرة أولوية واحدة بس: لو فيه أولوية معتمدة غيرها، بيسألك الأول.
+ */
+function applyTomorrow(nx, { after = null, quiet = false } = {}) {
+  if (!nx?.what) return undefined;
+  const cur = String(state.day.nextp || '').trim();
+  if (cur && cur !== nx.what) {
+    ui.tmrAsk = { ...nx, after };
+    withHistory();
+    return openSheet({
+      label: 'تبدّل أولوية بكرة؟',
+      head: '<h2>تبدّل أولوية بكرة؟</h2>',
+      body: `<p class="note">لبكرة أولوية واحدة بس.</p>
+        <div class="v-list"><div class="v-row"><span class="v-n">المعتمدة دلوقتي</span><span class="v-ref"><bdi>${esc(cur)}</bdi></span></div>
+        <div class="v-row"><span class="v-n">الجديدة</span><span class="v-ref"><bdi>${esc(nx.what)}</bdi></span></div></div>`,
+      foot: '<button class="b-pri" type="button" data-act="tmrswap">بدّلها</button><button class="b-sec" type="button" data-act="tmrkeep">سيب المعتمدة</button>',
+      onClose: () => { ui.tmrAsk = null; },
+    });
+  }
+  return writeTomorrow({ ...nx, after }, quiet);
+}
+function writeTomorrow(nx, quiet = false) {
+  const key = state.cur;
+  const before = { nextp: state.day.nextp || '', npAmt: state.day.npAmt || '', npAt: state.day.npAt || '', npWhere: state.day.npWhere || '' };
+  setMany({ nextp: nx.what, npAmt: nx.amt || '', npAt: nx.at || '', npWhere: nx.where || '' });
+  haptic('done');
+  nx.after?.();
+  if (quiet) return undefined;
+  return toast('بقت أولوية بكرة، وهتظهرلك الصبح', 'رجّع', () => {
+    if (state.cur === key) setMany(before);
+    else for (const [k, v] of Object.entries(before)) writeDayKey(key, k, v);
+  });
+}
 
 /** «اليوم باظ؟»: بيتحفظ في اليوم نفسه، فلو قفلت التطبيق وفتحته يفضل على الحد الأدنى لحد ما ترجّعه. */
 function setRescue(on) {
@@ -2542,8 +3097,13 @@ function addGoalStep(form) {
   const g = findGoal(gid);
   if (!g) return undefined;
   inp.value = '';
-  patchItem('goals', gid, { steps: [...(g.steps || []), { id: uid(), t: v, done: false }] });
-  return toast('اتضافت الخطوة');
+  return appendGoalStep(g, v);
+}
+function appendGoalStep(g, t) {
+  const id = uid();
+  patchItem('goals', g.id, { steps: [...(g.steps || []), { id, t, done: false }] });
+  toast('اتضافت الخطوة');
+  return id;
 }
 function addGoalTask(form) {
   const gid = form.dataset.gid;
@@ -2699,6 +3259,30 @@ document.addEventListener('click', async (e) => {
       const prev = win.days.get(addDays(state.today, -1)) || {};
       return openHourEdit(+b.dataset.h, b.dataset.half, String(prev.nextp || '').trim());
     }
+    // الحاجة الجاية (البند ١): «ابدأ» بتفتح النص ساعة اللي إنت فيها باسمها، و«١٠ دقايق بس» كمان بتسجّل الحد الأدنى
+    // من غير ما تعلّم الخطوة (الخطوة بتتعلّم لما تخلص فعلاً)، و«خلصت» بتعلّم على حسب نوعها
+    case 'nastart':
+      if (state.tab === 'tasks' && ui.planView === 'areas') await goTo(state.today);
+      return startNext(b, false);
+    case 'na10': return startNext(b, true);
+    case 'nadone': return doneNext(b.dataset.k, b.dataset.id, b.dataset.gid);
+    // اقتراح بكرة في القفلة: «اعتمد لبكرة» بتكتبه، و«عدّل» بتكتبه وتفتح الفورم تعدّل فيه
+    case 'tmrok': return applyTomorrow(winCtx().tmr);
+    case 'tmredit': {
+      const nx = winCtx().tmr;
+      if (!nx || String(state.day.nextp || '').trim()) return openNamed('nextp');
+      return applyTomorrow(nx, { after: () => openNamed('nextp'), quiet: true });
+    }
+    case 'tmrswap': {
+      const nx = ui.tmrAsk;
+      ui.tmrAsk = null;
+      if (nx?.journal) return writeTomorrow(nx, true);
+      requestClose();
+      return nx ? writeTomorrow(nx) : undefined;
+    }
+    case 'tmrkeep':
+      ui.tmrAsk = null;
+      return requestClose();
     case 'latefix': return openLateTriage();
     case 'lfix': return lateFix(b.dataset.v, b.dataset.id);
     // «حالتي»: الحالة (نفسها تاني = اقفل اللحظة)، والأسباب و«هتعمل إيه» بيتعلّموا في مكانهم من غير رسم.
@@ -2971,6 +3555,17 @@ document.addEventListener('click', async (e) => {
       return toast(`اتسجل «لأ» لـ ${n === 1 ? 'عادة واحدة' : n === 2 ? 'عادتين' : `${fmtNum(n)} ${n <= 10 ? 'عادات' : 'عادة'}`}`);
     }
     case 'gnext': return nextStep();
+    case 'jmoment':
+      ui.st = ui.mo = ui.stDays = null;
+      return openJournal({ day: state.cur, sourceMoment: id });
+    case 'jnew': return openJournal({ day: writing?.fields.day || state.today });
+    case 'jarchive': return openJournal({ archive: true });
+    case 'jedit': return openJournal({ id });
+    case 'jstorage': return openJournal({ settings: true });
+    case 'jchoose': return setJournalStorage(b.dataset.v);
+    case 'jai': return journalClick(b);
+    case 'jdelete': return removeWriting(b);
+    case 'jretry': return writing?.conflict ? writing.copy() : writing?.flush();
     case 'sheet': return openNamed(b.dataset.sheet);
     case 'workmore':
       ui.workRows = (ui.workRows || 1) + 1;
@@ -3019,14 +3614,38 @@ document.addEventListener('click', async (e) => {
     }
     case 'idel': return deleteItem('ideas', id);
     case 'igoal': return ideaToGoal(id);
-    // نظام الفلتر والربط الموحّد (دلوقتي · المجمّد · المجالات + حراس القواعد + المراجعة)
+    // 2026-12-15: الاختصار بيروح لنفس صفحة «حياتي» في الخطة عشان ميبقاش ليها بيتين
+    case 'life':
+      state.tab = 'tasks';
+      ui.planView = 'areas';
+      render();
+      return window.scrollTo(0, 0);
+    case 'lifehome':
+      state.tab = b.dataset.tab;
+      await goTo(state.today);
+      render();
+      return window.scrollTo(0, 0);
+    case 'lifehide':
+      ui.lifeHideMoney = !ui.lifeHideMoney;
+      try { localStorage.setItem(LIFE_HIDE_KEY, ui.lifeHideMoney ? '1' : '0'); } catch { /* 2026-12-15: لو التخزين مقفول الاختيار بيفضل للجلسة */ }
+      return render();
+    case 'lifeintro': return openSheet(lifeIntroSheet(state.settings.lifeIntro));
+    case 'lifeintrosave':
+      patchSettings({ lifeIntro: sheetEl().querySelector('[data-role="lifeintro"]').value });
+      return requestClose();
     case 'planview':
       ui.planView = b.dataset.v;
-      return render();
+      render();
+      return window.scrollTo(0, 0);
     // «اتجاهي»
     case 'dirrange':
       ui.dirRange = b.dataset.v;
       return render();
+    case 'expchange':
+      state.tab = 'dir';
+      ui.dirEdit = true;
+      render();
+      return $('#dir-rules')?.scrollIntoView({ block: 'start' });
     case 'diredit':
       flushReview();
       ui.dirEdit = !ui.dirEdit;
@@ -3035,12 +3654,11 @@ document.addEventListener('click', async (e) => {
       ui.dirMore = !ui.dirMore;
       return render();
     case 'dirrule': {
-      // الاقتراح بيبقى قاعدة في أول خانة فاضية
       const rn = rulesNow(allDaysSync(), state.today);
-      if (rn.free < 0) return toast('القواعد الـ ٣ مليانين: عدّل واحدة الأول');
+      if (rn.rules.length) return toast('عندك تجربة الأسبوع ده بالفعل');
       haptic('done');
       writeDayKey(rn.src, 'rvw', patchReview(seedRules(rn.src), { rule: rn.free, value: b.dataset.t }));
-      return toast('اتضافت لقواعدك، علّم عليها كل يوم');
+      return toast('اتضافت تجربة الأسبوع، علّم عليها كل يوم');
     }
     case 'rvtick': {
       const key = b.dataset.k;
@@ -3166,6 +3784,10 @@ document.addEventListener('click', async (e) => {
     case 'tswapfreeze': return doTaskSwapFreeze();
     case 'gstog': return toggleGoalStep(b.dataset.gid, b.dataset.sid);
     // ضد «كله أو مفيش»
+    case 'hgrp':
+      ui.hOpen[id] = !ui.hOpen[id];
+      return render();
+    case 'minten': return minimumTen(b.dataset.gid);
     case 'mindo': return doMinimum(b.dataset.gid);
     case 'rescue': return setRescue(b.dataset.v === '1');
     case 'tsplit': return splitTask(id);
@@ -3430,17 +4052,10 @@ document.addEventListener('click', async (e) => {
     case 'ai': return openAi(b.dataset.kind);
     case 'airegen': return makeReport(b.dataset.kind);
     case 'ainext': {
-      // «خطوة لبكرة» من التقرير → أولوية بكرة بخاناتها الأربعة، ومعاها «رجّع» لو كان فيه أولوية مكتوبة
+      // «خطوة لبكرة» من التقرير → نفس فورم بكرة الواحد (applyTomorrow): لو فيه أولوية معتمدة بيسألك الأول
       const nx = reportNext(state.day.ai?.t);
       if (!nx || state.cur !== state.today) return undefined;
-      const before = { nextp: state.day.nextp || '', npAmt: state.day.npAmt || '', npAt: state.day.npAt || '', npWhere: state.day.npWhere || '' };
-      setMany({ nextp: nx.what, npAmt: nx.amt, npAt: nx.at, npWhere: nx.where });
-      haptic('done');
-      openSheet(aiSheet('day', state));
-      return toast('بقت أولوية بكرة، وهتظهرلك الصبح', 'رجّع', () => {
-        setMany(before);
-        if (sheetEl()?.querySelector('[data-act="airegen"]')) openSheet(aiSheet('day', state));
-      });
+      return applyTomorrow(nx, { after: () => openSheet(aiSheet('day', state)) });
     }
     case 'sout':
       await signOut();
@@ -3586,6 +4201,11 @@ if (window.visualViewport) {
 document.addEventListener('input', (e) => {
   const el = e.target;
   const role = el.dataset.role;
+  if (writing && (role === 'jtext' || role === 'jtitle')) {
+    if (!writing.ai?.busy) writing.ai = {};
+    if (role === 'jtext') sizeWriting(el);
+    return writing.input(role === 'jtext' ? 'text' : 'title', el.value);
+  }
 
   // إعدادات الأهداف الرقمية والوقت
   if (el.dataset.setcfg) {
@@ -3677,6 +4297,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-jsection], [data-jextra]')) return journalToggle(e.target);
   const el = e.target;
   const role = el.dataset?.role;
   if (el.dataset?.ncfg) {
@@ -3712,13 +4333,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flush();
+  if (document.hidden) {
+    writing?.flush();
+    flush();
+  }
   else {
     refreshToday();
     scheduleNotifSync();
   }
 });
-window.addEventListener('pagehide', () => { flush(); });
+window.addEventListener('pagehide', () => { writing?.flush(); flush(); });
 
 // ---------- Service Worker ----------
 const devHost = ['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('sw');
@@ -3762,6 +4386,8 @@ initBidi(document.body);
     history.replaceState(null, '', clean);
   }
   hooks.saved = () => schedule();
+  hooks.journalChanged = refreshJournal;
+  await refreshJournal();
   hooks.daysPulled = () => refreshDaysCache();
   await initSync();
   await refreshDaysCache();

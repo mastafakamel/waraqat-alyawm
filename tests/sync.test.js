@@ -34,6 +34,7 @@ globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
   assert.equal(headers.Authorization, 'Bearer acc'); // باقي الطلبات لازم بالجلسة
   if (u.pathname === '/rest/v1/rpc/put_docs') {
     for (const d of b.p_docs) {
+      if (!/^(day\/\d{4}-\d{2}-\d{2}|list\/[a-z]{1,24})$/.test(d.id)) continue;
       const cur = server.docs.get(d.id);
       if (!cur || cur.updated_at < d.updated_at) server.docs.set(d.id, { ...d, synced_at: stamp() });
     }
@@ -159,4 +160,35 @@ test('لما المزامنة تسحب أيام جديدة بتقول لـ main.
   assert.equal(calls, 1);
 
   hooks.daysPulled = null;
+});
+
+test('كتابة بتترفع وكتابة بتتسحب لوحدها، والمحلي مابيطلعش وعلامة المسح بتفضل', async () => {
+  const { journalId, journalEntry, journalTombstone } = await import('../js/journal.js');
+  const { journal, loadJournal } = await import('../js/journal-store.js');
+  await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000 }, updatedAt: 1, dirty: 0 });
+  await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
+  const mine = journalId(), remote = journalId(), device = journalId('entry', 'device');
+  const data = journalEntry(null, { text: 'كتابة', day: '2026-12-15' }, 100);
+  await putDoc({ id: mine, data, updatedAt: 100, dirty: 1 });
+  await putDoc({ id: device, data, updatedAt: 100, dirty: 1 });
+  server.docs.set(remote, { id: remote, data, updated_at: 100, synced_at: stamp() });
+  hooks.journalChanged = loadJournal;
+  try {
+    await syncNow();
+    assert.equal(state.sync, 'ok');
+    assert.deepEqual(server.docs.get(mine).data, data);
+    assert.equal((await getDoc(mine)).dirty, 0);
+    assert.equal(server.docs.has(device), false);
+    assert.deepEqual((await getDoc(remote)).data, data);
+    assert.ok(journal.entries.some(d => d.id === remote));
+    const tomb = journalTombstone(data, 200);
+    server.docs.set(remote, { id: remote, data: tomb, updated_at: 200, synced_at: stamp() });
+    await syncNow();
+    assert.ok(!journal.entries.some(d => d.id === remote));
+    server.docs.set(remote, { id: remote, data, updated_at: 150, synced_at: stamp() });
+    await syncNow();
+    assert.deepEqual((await getDoc(remote)).data, tomb);
+  } finally {
+    hooks.journalChanged = null;
+  }
 });

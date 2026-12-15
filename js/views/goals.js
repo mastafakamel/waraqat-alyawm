@@ -8,6 +8,7 @@ import {
   fmtNum, fmtDays, isOverdue, shortDate, periodOf, periodDay, lateTasks, lateLine,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
+import { renderLife } from './life.js';
 import { periodCardToday } from './settings.js';
 
 export const LIFE_AREA_ICONS = [
@@ -41,7 +42,7 @@ function countWord(n, one, two, few, many) {
   return `${fmtNum(n)} ${n <= 10 ? few : many}`;
 }
 
-/** شريط التنقل فوق تبويبة «الخطة»: دلوقتي | المجمّد | المجالات.
+/** شريط التنقل فوق تبويبة «الخطة»: دلوقتي | المجمّد | حياتي.
  *  مفيش زرار إضافة هنا (2026-12-08): أي حاجة جديدة بتتضاف من صفحة مجالها بس («+ ضيف في …»). */
 export function planSwitch(sys, ui) {
   const cur = String(ui.planView || 'now');
@@ -49,8 +50,8 @@ export function planSwitch(sys, ui) {
   return `<div class="plan-top">
       <div class="seg-top seg-top3" role="tablist" aria-label="أقسام الخطة">
         <button type="button" role="tab" class="${tabCur === 'now' ? 'on' : ''}" data-act="planview" data-v="now" aria-selected="${tabCur === 'now'}">دلوقتي</button>
-        <button type="button" role="tab" class="${tabCur === 'frozen' ? 'on' : ''}" data-act="planview" data-v="frozen" aria-selected="${tabCur === 'frozen'}">المجمّد<span class="seg-cnt">${fmtNum(sys.frozenTotal)}</span></button>
-        <button type="button" role="tab" class="${tabCur === 'areas' ? 'on' : ''}" data-act="planview" data-v="areas" aria-selected="${tabCur === 'areas'}">المجالات</button>
+        <button type="button" role="tab" class="${tabCur === 'frozen' ? 'on' : ''}" data-act="planview" data-v="frozen" aria-selected="${tabCur === 'frozen'}">المجمّد<span class="seg-cnt">${sys.frozenTotal ? fmtNum(sys.frozenTotal) : 'صفر'}</span></button>
+        <button type="button" role="tab" class="${tabCur === 'areas' ? 'on' : ''}" data-act="planview" data-v="areas" aria-selected="${tabCur === 'areas'}">حياتي</button>
       </div>
     </div>`;
 }
@@ -265,7 +266,7 @@ function renderNowView(s, sys, ctx = {}) {
         <div class="btns" style="margin-top:12px">
           ${sys.frozenProjects.length
             ? `<button type="button" class="pri" data-act="planview" data-v="frozen">افتح مشروع من المجمّد (${fmtNum(sys.frozenProjects.length)})</button>`
-            : `<button type="button" class="pri" data-act="planview" data-v="areas">روح للمجالات وضيف مشروع</button>`}
+            : `<button type="button" class="pri" data-act="planview" data-v="areas">افتح «حياتي» وضيف مشروع من مجاله</button>`}
         </div>
       </div>`;
   }
@@ -505,56 +506,12 @@ function renderFrozenView(s, ui, sys, rev) {
   return `${topBar}${areaBar}${sections}${ideasRow}${doneLink}${pastLink}`;
 }
 
-// ---------- شاشة ٣: «المجالات» (خريطة الحياة + شجرة كل مجال) ----------
-/** عدد الحاجات في المجال (عشان الترتيب: اللي فيه المشروع الشغّال الأول، والفاضي في الآخر). */
-function areaWeight(entry) {
-  const projects = entry.goals.reduce((a, x) => a + x.projects.length, 0) + entry.standaloneProjects.length;
-  return entry.activeHabits.length + entry.goals.length + projects;
-}
-
-function renderAreasMap(sys) {
-  const sorted = [...sys.areas].sort((a, b) =>
-    (b.hasActiveProject ? 1 : 0) - (a.hasActiveProject ? 1 : 0) || (areaWeight(b) > 0) - (areaWeight(a) > 0));
-  const cards = sorted.map((entry) => {
-    const { area, activeHabits, goals, standaloneProjects } = entry;
-    const actives = entry.activeProjects || [];
-    const aid = esc(area.id);
-    const totalProjects = goals.reduce((a, x) => a + x.projects.length, 0) + standaloneProjects.length;
-    // سطر واحد للأعداد تحت الاسم، والصفر مابيتكتبش
-    const counts = [
-      activeHabits.length ? countWord(activeHabits.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة') : '',
-      goals.length ? countWord(goals.length, 'هدف واحد', 'هدفين', 'أهداف', 'هدف') : '',
-      totalProjects ? countWord(totalProjects, 'مشروع واحد', 'مشروعين', 'مشاريع', 'مشروع') : '',
-    ].filter(Boolean).join('، ') || 'لسه فاضي';
-    // الكارت كله زرار واحد بيفتح المجال، وتحته شريط لكل مشروع شغّال فيه.
-    // التعديل بقى جوه صفحة المجال («تعديل المجال»)، فمفيش قلم هنا.
-    const strips = actives.map((ch) =>
-      `<span class="area-now-strip"><i class="f-dot" aria-hidden="true"></i><span>شغّال دلوقتي: <b>${esc(ch.project.t)}</b></span></span>`).join('');
-    return `<button type="button" class="gcard acard${actives.length ? ' has-now' : ''}" data-act="planview" data-v="area:${aid}">
-        <span class="gcard-h">
-          <span class="g-med${actives.length ? ' ok' : ''}">${ico(area.icon)}</span>
-          <span class="acard-m">
-            <span class="g-title">${esc(area.name)}</span>
-            ${area.note ? `<span class="g-src">${esc(area.note)}</span>` : ''}
-            <span class="g-src">${counts}</span>
-          </span>
-          ${ic(P.chev)}
-        </span>
-        ${strips}
-      </button>`;
-  }).join('');
-
-  return `<div class="sec"><b>خريطة مجالات حياتك</b><span>${fmtNum(sys.areas.length)} مجالات</span></div>
-    <div class="pillars">${cards}</div>
-    <button type="button" class="gh full" data-act="laform">${ic(P.plus)} أضف مجال جديد</button>`;
-}
-
 function renderAreaTree(entry, sys) {
   const { area, activeHabits, frozenHabits, goals, standaloneProjects, completedProjects } = entry;
   const aid = esc(area.id);
 
   const topBar = `<div class="adet-top">
-      <button type="button" class="adet-back" data-act="planview" data-v="areas">${ic(P.prev)}<span>كل المجالات</span></button>
+      <button type="button" class="adet-back" data-act="planview" data-v="areas">${ic(P.prev)}<span>حياتي</span></button>
       <button type="button" class="adet-ed" data-act="laform" data-id="${aid}">${ic(P.edit)}<span>تعديل المجال</span></button>
     </div>`;
 
@@ -648,7 +605,7 @@ function renderAreaTree(entry, sys) {
   return `${topBar}${hero}${goalsBlock}${standaloneBlock}${habBlock}${doneBlock}`;
 }
 
-/** التبويبة الموحدة «الخطة»: دلوقتي · المجمّد · المجالات
+/** التبويبة الموحدة «الخطة»: دلوقتي · المجمّد · حياتي
  *  (كارت الأرقام الـ ٣ اتشال: كان بيكرر أزرار الأقسام وعناوينها — قرار ٥٩ في phase1). */
 export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
   const head = planSwitch(sys, ui);
@@ -661,7 +618,7 @@ export function renderPlan(s, ui, sys, rev = null, ctx = {}) {
     if (entry) return `${head}${renderAreaTree(entry, sys)}`;
   }
   if (view === 'frozen') return `${head}${ban}${renderFrozenView(s, ui, sys, rev)}`;
-  if (view === 'areas') return `${head}${ban}${renderAreasMap(sys)}`;
+  if (view === 'areas') return `${head}${ban}${renderLife(s, ui, sys, ctx)}`;
   // «مراجعة الأسبوع» اتشالت من هنا (٤ ديسمبر ٢٠٢٦): بقت تاب «اتجاهي»
   return `${head}${ban}${renderNowView(s, sys, ctx)}`;
 }
@@ -1064,7 +1021,10 @@ export function lifeAreaFormSheet(f, canDelete) {
     body: `<label class="f"><span class="lbl">اسم المجال</span>
         <input class="fld" data-role="laname" autocomplete="off" data-focus placeholder="مثلاً: شغل، ديني، صحة، علاقات، تعلم…" value="${esc(f.name || '')}">
       </label>
-      <label class="f"><span class="lbl">سطر رؤية أو معيار للمجال<small class="lbl-h">اختياري</small></span>
+      <label class="f"><span class="lbl">إيه أدوارك في الجزء ده من حياتك؟<small class="lbl-h">اختياري، لحد ٥ أدوار بينهم فاصلة</small></span>
+        <input class="fld" data-role="laroles" autocomplete="off" placeholder="صاحب شغل، باحث عن شغل في الأمن السيبراني" value="${esc(f.roles || '')}">
+      </label>
+      <label class="f"><span class="lbl">إيه اللي مهم تحافظ عليه هنا؟<small class="lbl-h">اختياري</small></span>
         <input class="fld" data-role="lanote" autocomplete="off" placeholder="مثلاً: أحافظ على هدوئي ووقت حقيقي مع أهلي" value="${esc(f.note || '')}">
       </label>
       <div><span class="lbl">الأيقونة</span>

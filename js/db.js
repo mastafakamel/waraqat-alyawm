@@ -49,24 +49,39 @@ export async function getDoc(id) {
   }
 }
 
-export async function putDoc(doc) {
+// 2026-12-15: الكتابة الخاصة محتاجة تعرف لو الحفظ فشل. شرط النسخة بيتفحص جوه نفس المعاملة عشان السحب والحفظ مايدوسوش على بعض
+export async function putDoc(doc, { durable = false, accept } = {}) {
   try {
-    await tx('readwrite', (s) => { s.put(doc); return {}; });
-  } catch {
-    memory?.set(doc.id, doc);
+    return await tx('readwrite', (s) => {
+      const out = { value: true };
+      if (!accept) s.put(doc);
+      else s.get(doc.id).onsuccess = e => {
+        out.value = accept(e.target.result);
+        if (out.value) s.put(doc);
+      };
+      return out;
+    });
+  } catch (err) {
+    if (durable || (accept && !memory)) throw err;
+    if (!memory || (accept && !accept(memory.get(doc.id)))) return false;
+    memory.set(doc.id, doc);
+    return true;
   }
 }
 
 /** كل المستندات اللي الـ id بتاعها بيبدأ بـ prefix (مثلاً 'day/'). */
-export async function allDocs(prefix = '') {
+export async function allDocs(prefix = '', { checked = false } = {}) {
   try {
     const all = await tx('readonly', (s) => {
       const out = {};
-      s.getAll().onsuccess = (e) => { out.value = e.target.result; };
+      // 2026-12-15: لما نطلب الأيام بس، مانحمّلش نصوص الكتابات الخاصة معاها
+      const range = prefix && globalThis.IDBKeyRange ? IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined;
+      s.getAll(range).onsuccess = (e) => { out.value = e.target.result; };
       return out;
     });
     return all.filter((d) => d.id.startsWith(prefix));
-  } catch {
+  } catch (err) {
+    if (checked && !memory) throw err;
     return [...(memory?.values() || [])].filter((d) => d.id.startsWith(prefix));
   }
 }

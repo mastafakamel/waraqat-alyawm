@@ -1,5 +1,7 @@
 // logic.js — حسابات ورقة اليوم. دوال من غير واجهة ومن غير تخزين، عشان تتختبر لوحدها (tests/logic.test.js).
 
+import { isJournalId } from './journal.js';
+
 const AR = '٠١٢٣٤٥٦٧٨٩';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 
@@ -152,6 +154,11 @@ function cleanPlays(raw) {
   return Object.keys(out).length ? out : null;
 }
 
+export function lifeRoles(values) {
+  if (!Array.isArray(values)) return [];
+  return values.filter(v => typeof v === 'string').map(v => v.trim().slice(0, 60).trimEnd()).filter(Boolean).slice(0, 5);
+}
+
 export function normalizeSettings(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const dayStart = [3, 4, 5].includes(+s.dayStart) ? +s.dayStart : DEFAULT_SETTINGS.dayStart;
@@ -168,12 +175,16 @@ export function normalizeSettings(raw) {
   const cleanAreas = Array.isArray(s.lifeAreas)
     ? s.lifeAreas
       .filter((a) => a && typeof a.id === 'string' && a.id.trim() && typeof a.name === 'string' && a.name.trim())
-      .map((a) => ({
-        id: a.id.trim(),
-        name: a.name.trim(),
-        icon: a.icon || 'target',
-        ...(a.note && String(a.note).trim() ? { note: String(a.note).trim() } : {}),
-      }))
+      .map((a) => {
+        const roles = lifeRoles(a.roles);
+        return {
+          id: a.id.trim(),
+          name: a.name.trim(),
+          icon: a.icon || 'target',
+          ...(roles.length ? { roles } : {}),
+          ...(a.note && String(a.note).trim() ? { note: String(a.note).trim() } : {}),
+        };
+      })
     : [];
   const lifeAreas = cleanAreas.length ? cleanAreas : DEFAULT_LIFE_AREAS;
   const timeCats = Array.isArray(s.timeCats) && s.timeCats.length ? s.timeCats : DEFAULT_TIME_CAT_LIST;
@@ -206,6 +217,7 @@ export function normalizeSettings(raw) {
     habits,
     habitGroups,
     lifeAreas,
+    lifeIntro: typeof s.lifeIntro === 'string' ? s.lifeIntro.trim().slice(0, 300).trimEnd() : '',
     timeCats,
     expCats,
     ideaCats,
@@ -1476,14 +1488,131 @@ export function closeFirst(cur, today, hour, dayStart = DAY_START) {
   return periodIndex(hour, dayStart) >= 2;
 }
 
-/** القفلة الأساسية بالترتيب، اللي لسه فاضي منها بس: العادات اللي من غير إجابة، والمزاج، وأولوية بكرة. */
+/**
+ * القفلة الأساسية بالترتيب، اللي لسه فاضي منها بس (2026-12-15): بكرة الأول، وبعده المزاج، وبعده العادات اللي من غير إجابة.
+ * بكرة الأول لأنه الحاجة الوحيدة في القفلة اللي بتغيّر اليوم الجاي، والطاقة آخر اليوم بتخلص بسرعة.
+ * والعادات آخر حاجة لأنها تتساب: العادة اللي ماجاوبتش عليها بتفضل «من غير إجابة»، مش «لأ».
+ */
 export function closeSteps(day = {}, settings) {
   const d = day || {};
   return [
-    habitsUnlogged(d, settings).length ? 'habits' : '',
-    +d.mood > 0 ? '' : 'mood',
     String(d.nextp ?? '').trim() ? '' : 'nextp',
+    +d.mood > 0 ? '' : 'mood',
+    habitsUnlogged(d, settings).length ? 'habits' : '',
   ].filter(Boolean);
+}
+
+// ---------- الحاجة الجاية (2026-12-15): حاجة واحدة بس، بنفس الترتيب في «الوقت» و«اليوم» و«حياتي» واقتراح بكرة ----------
+
+/** مدة البلوك الأساسية لخطوة في مشروع، لو مفيش حد أدنى مكتوب. */
+export const BLOCK_MIN = 45;
+
+/**
+ * الحاجة الجاية: دالة واحدة بتختارها لكل الأماكن، عشان مايبقاش فيه مكانين بيقولوا حاجتين مختلفتين.
+ * الترتيب:
+ * ١. أولوية النهارده اللي اعتمدتها امبارح، لو لسه ماتعلّمتش «خلصت». حتى لو ميعادها فات بتفضل موجودة.
+ * ٢. مهمة مستعجلة: من مهام النهارده المفتوحة اللي عليها أولوية (⚑).
+ * ٣. الخطوة الجاية في المشروع الأول (⚑) لو الحد الأدنى بتاعه لسه ماتعملش النهارده.
+ * ٤. الحد الأدنى في باقي المشاريع، بالترتيب.
+ * عادتك سياق بس، مش هدف، فمش داخلة هنا.
+ * dec: قرار امبارح ({ nextp, npAmt, npAt, npWhere }). tasks: مهام النهارده المفتوحة. items: [{ ch, st, tg }] زي minList في today.js.
+ * بيرجع null لو مفيش حاجة، أو { kind: 'np'|'task'|'step'|'min', what, amt, at, where, gid, id, pname, flag }.
+ */
+export function nextAction({ dec = null, npDone = false, tasks = [], items = [] } = {}) {
+  const npWhat = String(dec?.nextp ?? '').trim();
+  if (npWhat && !npDone) {
+    return {
+      kind: 'np', what: npWhat, amt: String(dec.npAmt ?? '').trim(), at: String(dec.npAt ?? '').trim(), where: String(dec.npWhere ?? '').trim(),
+    };
+  }
+  const urgent = (tasks || []).find((t) => t && !t.done && t.pri);
+  if (urgent) return { kind: 'task', what: String(urgent.t ?? '').trim(), id: String(urgent.id), amt: '', at: '', where: '' };
+  for (const x of items || []) {
+    if (!x || x.st?.done) continue;
+    const p = x.ch?.project || {};
+    const tg = x.tg || {};
+    const base = { gid: String(p.id ?? ''), pname: String(p.t ?? '').trim(), flag: !!p.pri, at: '', where: '' };
+    if (tg.custom) return { ...base, kind: 'min', what: tg.custom, amt: '' };
+    const t = tg.step || tg.task;
+    if (t) return { ...base, kind: 'step', what: String(t.t ?? '').trim(), amt: `${fmtNum(BLOCK_MIN)} دقيقة`, id: String(t.id ?? '') };
+  }
+  return null;
+}
+
+/** اسم الزرار اللي بيعلّم الحاجة الجاية إنها خلصت، بيقول بيسجّل إيه بالظبط. */
+export function nextDoneLabel(na) {
+  return { np: 'خلصت', task: 'خلصت المهمة', step: 'خلّصت الخطوة', min: 'عملت الحد الأدنى' }[na?.kind] || 'خلصت';
+}
+
+/** بيحرّك ميعاد HH:MM بدقايق (من غير ما يعدّي اليوم). */
+export function shiftHHMM(at, delta) {
+  const m = mins(at);
+  if (m == null) return '';
+  return hhmm((((m + delta) % 1440) + 1440) % 1440);
+}
+
+/**
+ * اقتراح أولوية بكرة (البند ٢): الخطوة الجاية في المشروع الأول، ومدة البلوك، ونص ساعة بعد ميعاد صحيانك، وآخر مكان كتبته.
+ * items زي nextAction. lastWhere: آخر «فين» اتكتبت. بيرجع null لو مفيش مشروع فيه خطوة أو حد أدنى.
+ * ده اقتراح بس: مفيش حاجة بتتحفظ غير لما تدوس «اعتمد لبكرة».
+ */
+export function tomorrowProposal({ items = [], settings = {}, lastWhere = '' } = {}) {
+  const at = shiftHHMM(settings.sleepWake || DEFAULT_SETTINGS.sleepWake, 30);
+  const where = String(lastWhere ?? '').trim();
+  for (const x of items || []) {
+    const p = x?.ch?.project;
+    if (!p) continue;
+    const tg = x.tg || {};
+    const step = tg.step || tg.task;
+    if (step) return { what: String(step.t ?? '').trim(), amt: `${fmtNum(BLOCK_MIN)} دقيقة`, at, where, gid: String(p.id ?? '') };
+    if (tg.custom) return { what: `${String(p.t ?? '').trim()}: ${tg.custom}`, amt: '', at, where, gid: String(p.id ?? '') };
+  }
+  return null;
+}
+
+// ---------- ميعاد الصحيان (البند ٣): نص ساعة قبل ميعادك ونص ساعة بعده ----------
+export const WAKE_WINDOW = 30;
+
+/**
+ * حكم الصحيان: wake اللي اتسجل (من ساعات النوم في «الوقت»)، وtarget ميعادك من الإعدادات (sleepWake).
+ * 'on' جوه النص ساعة قبل أو بعد، و'late' أو 'early' برّه ومعاهم الفرق بالدقايق. ولو مش متسجل: null (مفيش حكم).
+ */
+export function wakeVerdict(wake, target) {
+  const w = mins(wake);
+  const t = mins(target);
+  if (w == null || t == null || !has(wake)) return null;
+  let diff = w - t;
+  if (diff > 720) diff -= 1440;
+  if (diff < -720) diff += 1440;
+  if (Math.abs(diff) <= WAKE_WINDOW) return { state: 'on', diff };
+  return { state: diff > 0 ? 'late' : 'early', diff };
+}
+
+/** «صحيت ٨:٤٠، في معادك» أو «بعد معادك بـ ٤٥ دقيقة». */
+export function wakeLine(wake, target) {
+  const v = wakeVerdict(wake, target);
+  if (!v) return null;
+  const at = fmtRemTime(wake);
+  if (v.state === 'on') return { state: 'on', text: `صحيت ${at}، في معادك` };
+  const d = durAr(Math.abs(v.diff));
+  return { state: v.state, text: v.state === 'late' ? `صحيت ${at}، بعد معادك بـ ${d}` : `صحيت ${at}، قبل معادك بـ ${d}` };
+}
+
+/** الصحيان على كذا يوم ({ key, data }): كام يوم في المعاد من الأيام اللي اتسجلت، وكام يوم من غير تسجيل. */
+export function wakeStats(days = [], keys = [], target = '') {
+  const map = new Map((days || []).map((x) => [x.key, x.data || {}]));
+  let on = 0;
+  let of = 0;
+  let none = 0;
+  for (const k of keys || []) {
+    const v = wakeVerdict(map.get(k)?.wake, target);
+    if (!v) none += 1;
+    else {
+      of += 1;
+      if (v.state === 'on') on += 1;
+    }
+  }
+  return { on, of, none };
 }
 
 /** المهام المتأخرة من مهام النهارده المفتوحة، الأقدم الأول: دي اللي بتترتب واحدة واحدة. */
@@ -1769,7 +1898,14 @@ export function decisionText(d = {}) {
   const amt = String(d.npAmt ?? '').trim();
   const at = fmtRemTime(d.npAt);
   const where = String(d.npWhere ?? '').trim();
-  return [`${what}${amt ? ` (${amt})` : ''}`, at ? `الساعة ${at}` : '', where ? `في ${where}` : ''].filter(Boolean).join('، ');
+  return [`${what}${amt ? ` (${amt})` : ''}`, at ? `الساعة ${at}` : '', inWhere(where)].filter(Boolean).join('، ');
+}
+
+/** «في المكتب»: ولو المكان مكتوب أصلاً بـ «في» (زي «في البيت») مابتتكررش. */
+export function inWhere(w) {
+  const t = String(w ?? '').trim();
+  if (!t) return '';
+  return /^(في|فى)\s/.test(t) ? t : `في ${t}`;
 }
 
 /** الدقايق من بداية اليوم المنطقي: الساعة قبل dayStart تبع آخر الليلة، مش أول النهار. */
@@ -2583,7 +2719,10 @@ export function mergeDoc(id, local, incoming) {
   if (!local?.data) return { data: incoming.data, changed: true };
   const newer = (incoming.updatedAt || 0) > (local.updatedAt || 0);
   let data;
-  if (id === 'list/settings') {
+  if (isJournalId(id)) {
+    // 2026-12-15: الكتابة مستند كامل، دمج الخانات بيرجّع كلام اتمسح
+    return { data: newer ? incoming.data : local.data, changed: newer };
+  } else if (id === 'list/settings') {
     data = newer ? { ...local.data, ...incoming.data } : { ...incoming.data, ...local.data };
   } else if (id.startsWith('list/')) {
     const items = [...(local.data.items || [])];
@@ -2616,7 +2755,8 @@ export function parseBackup(text) {
   }
   if (!j || j.app !== BACKUP_APP || !Array.isArray(j.docs)) throw new Error('الملف ده مش نسخة من ورقة اليوم');
   const ok = (d) => d && typeof d.id === 'string' && /^(day\/\d{4}-\d{2}-\d{2}|list\/(tasks|ideas|metrics|periods|goals|settings))$/.test(d.id) && d.data && typeof d.data === 'object';
-  return j.docs.filter(ok);
+  return j.docs.filter(d => ok(d) || (typeof d?.id === 'string' && d.id.startsWith('list/') &&
+    isJournalId(d.id) && d.data && typeof d.data === 'object' && Number.isFinite(d.updatedAt)));
 }
 
 /** المزامنة: آخر تعديل بيكسب على مستوى المستند كله. */
@@ -2690,9 +2830,46 @@ export const GOAL_HORIZONS = [
 
 const HABIT_NUM_MAP = new Map(HABIT_NUMS.map(([k, l, u]) => [k, { l, u }]));
 
-/** جوانب الحياة القابلة للتخصيص (بيتها «الخطة ← المجالات»). */
+/** جوانب الحياة القابلة للتخصيص (بيتها «الخطة ← حياتي»، 2026-12-15). */
 export function activeLifeAreas(settings) {
   return normalizeSettings(settings).lifeAreas;
+}
+
+// 2026-12-15: العادات من السبت، والراحة والوقت آخر سبع أيام. اليوم الفاضي مابيدخلش في متوسط النوم أو المزاج
+export function lifeSummary(s, sys, days) {
+  const { today, settings } = s;
+  const keys = weekKeys(today);
+  const map = new Map(days.map(d => [d.key, d.data || {}]));
+  const recent = keys.map(k => map.get(k) || {});
+  const week = satWeekKeys(today).filter(k => k <= today).map(k => map.get(k) || {});
+  const areas = sys.areas.map(({ area, goals, activeProjects, activeHabits }) => ({
+    area, goals, activeProjects,
+    habits: activeHabits.map(h => ({
+      name: h.n, done: week.filter(d => +d[h.k] > 0).length, of: week.length,
+    })),
+    empty: !(area.note || area.roles?.length || goals.length || activeProjects.length || activeHabits.length),
+  }));
+  const cats = new Map();
+  let total = 0;
+  for (const d of recent) {
+    const tb = timeByCat(d, settings);
+    total += tb.total;
+    for (const r of tb.rows) cats.set(r.id, { ...r, hours: (cats.get(r.id)?.hours || 0) + r.hours });
+  }
+  const due = rcDue(s.recurring, days, today);
+  const month = moneySummary(days, today.slice(0, 7) + '-01', today, settings.budget);
+  return {
+    areas, goal: sys.activeChain?.goal || sys.activeGoals[0],
+    prayers: prayerSummary(map.get(today)).count,
+    sleep: avgOf(recent.map(d => sleepTotal(d))).avg,
+    mood: avgOf(recent.map(d => d.mood).filter(v => +v > 0)).avg,
+    wake: wakeStats(days, keys, settings.sleepWake),
+    time: { total, rows: [...cats.values()].sort((a, b) => b.hours - a.hours) },
+    money: {
+      spent: month.spent, fixed: month.fixed, cap: month.budget, saved: svView(s.savings, today).total,
+      upcoming: [...due.now, ...due.soon].filter(x => !x.getting).length,
+    },
+  };
 }
 
 /** خريطة id ← جانب حياة (بتحتفظ بالافتراضي كاحتياطي لأي هدف قديم). */
@@ -3801,4 +3978,52 @@ export function draftToRestore(stored, base, now) {
 /** بيشيل المسودات اللي عدّى عليها أكتر من DRAFT_DAYS. */
 export function pruneDrafts(all = {}, now) {
   return Object.fromEntries(Object.entries(all || {}).filter(([, d]) => d && now - (d.at || 0) <= DRAFT_MS));
+}
+
+// 2026-12-15: القرار بنقراه من الحاجة نفسها، فلو اختفت أو مفيش تسجيل مانفترضش إنها ما نفعتش
+export function decisionStatus(action, { days = [], tasks = [], goals = [], today = dayKeyAt() } = {}) {
+  if (!action || action.kind === 'idea') return null;
+  const { kind, targetId, stepId, dayKey, ruleWeek, ruleSlot } = action;
+  const status = item => !item ? 'unknown' : item.done ? 'done' : 'open';
+  const target = list => list.find(x => String(x.id) === String(targetId));
+  if (kind === 'task') return status(target(tasks));
+  if (kind === 'step') return status(target(goals)?.steps?.find(s => String(s.id) === String(stepId)));
+  if (kind === 'tomorrow') {
+    if (['1', 1, true].includes(days.find(d => d.key === dayKey)?.data?.npDone)) return 'done';
+    return dayKey >= today ? 'open' : 'unknown';
+  }
+  if (kind === 'experiment' && ruleWeek) {
+    const end = addDays(ruleWeek, 6);
+    const ticks = days.filter(d => d.key >= ruleWeek && d.key <= end && d.key <= today)
+      .map(d => d.data?.rvt?.[ruleSlot]).filter(v => v === 2 || v === -1);
+    if (ticks.includes(2)) return 'done';
+    if (ticks.length >= 3) return 'failed';
+    return end >= today ? 'open' : 'unknown';
+  }
+  return 'unknown';
+}
+
+export function followUpLine(analysis, status) {
+  const a = analysis?.data || analysis;
+  const kind = a?.acceptedAction?.kind;
+  const where = { tomorrow: 'بقت أولوية بكرة', task: 'راحت لمهمة', step: 'بقت خطوة في مشروع', experiment: 'بقت تجربة أسبوع' };
+  const line = {
+    done: 'اتسجّل إنها اتعملت. فرقت معاك إزاي؟',
+    open: 'التطبيق بيوضح إنها لسه مفتوحة. عملتها ونسيت تسجّل، ولا فيه حاجة عطّلتك؟',
+    failed: 'اتسجّل إنها ما نفعتش كذا مرة. تحب تصغّرها؟',
+    unknown: 'مش معروف حصل إيه. تحب تحكيلي؟',
+  };
+  if (!line[status] || !where[kind] || !a.result?.step?.what) return '';
+  return `آخر مرة اخترت «${a.result.step.what}» (${where[kind]}). ${line[status]}`;
+}
+
+export function journalWeek(days, today, settings) {
+  const keys = weekKeys(today);
+  const recent = days.filter(d => keys.includes(d.key));
+  const sleep = avgOf(recent.map(d => sleepTotal(d.data))).avg;
+  return {
+    sleep: sleep == null ? '' : durAr(sleep),
+    wake: wakeStats(recent, keys, settings.sleepWake),
+    logged: recent.filter(d => logged(d.data)).length,
+  };
 }

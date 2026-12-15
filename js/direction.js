@@ -578,6 +578,28 @@ export function rulesNow(days, today) {
   };
 }
 
+/**
+ * تجربة الأسبوع (2026-12-15): تجربة واحدة كأساس، وهي أول قاعدة في قواعد الأسبوع (rulesNow).
+ * بتتعد بصراحة على الأيام اللي فاتت من الأسبوع: نجحت، وما نفعتش، ومن غير تسجيل (عمره ما يتحسب «ما نفعتش»).
+ * change: بعد ٣ «ما نفعتش» ومفيش ولا نجاح، التطبيق بيسألك تغيّرها. ومفيش حاجة بتتغيّر لوحدها.
+ * extra: القواعد التانية من أيام الـ ٣ قواعد، بتفضل تتقري وتتعلّم، بس مش هي التجربة.
+ */
+export function experimentOf(rn) {
+  const r = rn?.rules?.[0];
+  if (!r) return null;
+  const passed = r.cells.filter((c) => c !== 'future');
+  const done = passed.filter((c) => c === 'done').length;
+  const no = passed.filter((c) => c === 'no').length;
+  return { i: r.i, t: r.t, cells: r.cells, done, no, none: passed.length - done - no, change: no >= 3 && done === 0, extra: rn.rules.slice(1) };
+}
+
+/** «نجحت ٢، ما نفعتش ٣، من غير تسجيل ١». الصفر بالكلام (الصفر العربي شكله نقطة). */
+export function experimentLine(ex) {
+  if (!ex) return '';
+  const n = (x) => (x ? fmtNum(x) : 'صفر');
+  return `نجحت ${n(ex.done)}، ما نفعتش ${n(ex.no)}، من غير تسجيل ${n(ex.none)}`;
+}
+
 // ---------- لتقرير الذكاء الاصطناعي: اللي اتجمّع في كل مشروع ----------
 const cut = (s, m) => (s.length > m ? `${s.slice(0, m - 1)}…` : s);
 const stepsEn = (n) => (n === 1 ? 'خطوة واحدة' : n === 2 ? 'خطوتين' : `${n} ${n <= 10 ? 'خطوات' : 'خطوة'}`);
