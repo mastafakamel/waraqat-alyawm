@@ -69,28 +69,118 @@ test('الراحة والوقت آخر ٧ أيام والمصاريف من أو�
   assert.deepEqual(life.money, { spent: 20, fixed: 5, cap: 500, saved: 0, upcoming: 0 });
 });
 
-test('الخطة بتفتح حياتي، والجملة والمشروع والفلوس بيظهروا في مكانهم', async () => {
-  globalThis.document = globalThis.window = { addEventListener() {} };
-  const { renderPlan, lifeAreaFormSheet } = await import('../js/views/goals.js');
-  const settings = normalizeSettings({ lifeIntro: 'تعلم <eCIR>', budget: 12345 });
+globalThis.document = globalThis.window = { addEventListener() {} };
+const { renderPlan, lifeAreaFormSheet } = await import('../js/views/goals.js');
+
+function page({ config = {}, goals = [], days = [], ideas = [] } = {}) {
+  const settings = normalizeSettings(config);
+  const s = { settings, today, goals, tasks: [], ideas };
+  const sys = systemState(goals, [], settings, { today, days });
+  const life = lifeSummary(s, sys, days);
+  life.projects = projectsPace(goals, [], today);
+  const ctx = { life };
+  const render = (lifeHideMoney = false) => renderPlan(s, { planView: 'areas', lifeHideMoney }, sys, null, ctx);
+  return { life, ctx, render };
+}
+
+function checkZones(html) {
+  const body = html.slice(html.indexOf('<div class="life">'));
+  assert.match(body, /أنا مين[\s\S]*شغّال على[\s\S]*مجالات حياتي[\s\S]*توازن الأسبوع[\s\S]*في بالي واللي خلّصته/);
+  assert.equal(body.match(/class="life-hero"/g)?.length, 1);
+  assert.equal(body.match(/class="life-grp"/g)?.length, 3);
+  assert.doesNotMatch(body, /class="(?:panel|b-pri|life-card)|[0-9٠-٩]\s*·|·\s*[0-9٠-٩]/);
+  for (const action of ['lifeintro', 'laform', 'lifehide', 'jarchive', 'jai', 'planfrozen', 'tab']) {
+    assert.ok(body.includes(`data-act="${action}"`), action);
+  }
+}
+
+test('الخمس مجموعات من أول يوم، والبدء من غير مشروع', () => {
+  const { render, ctx } = page();
+  const html = render();
+  checkZones(html);
+  assert.doesNotMatch(html, /life-roles|life-lead|life-track life-over/);
+  for (const label of ['اكتب جملتك', 'لسه مفيش فترة شغّالة', 'ابدأ فترة', 'لسه مفيش مشروع شغّال', 'لسه فاضي',
+    'لسه مفيش تسجيل', 'صفر من ٣٥', 'لسه مفيش وقت صاحي متسجّل', 'من غير سقف', 'لسه مفيش تجربة']) assert.ok(html.includes(label), label);
+  assert.equal(html.match(/data-v="area:/g).length, 5);
+  assert.doesNotMatch(html, /life-wide/);
+  ctx.na = { kind: 'task', what: 'مهمة', gid: 'غير مرتبط' };
+  assert.match(render(), /data-act="na10" data-v="مهمة">/);
+});
+
+test('الصلاة بتجمع آخر سبع أيام بس بما فيهم النهارده', () => {
+  const days = [
+    { key: '2026-12-08', data: { salah: 5 } },
+    { key: '2026-12-09', data: { salah: 4 } },
+    { key: today, data: { prayers: { asr: 1, fajr: 4 } } },
+    { key: '2026-12-16', data: { salah: 5 } },
+  ];
+  const { life, render } = page({ days });
+  assert.equal(life.prayersWeek, 6);
+  assert.match(render(), /٦ من ٣٥<\/b><small>فرض اتصلّى/);
+});
+
+test('الأدوار بترتيب المجالات مرة واحدة والعادات مجموعها في كل بلاطة', () => {
+  const areas = normalizeSettings({}).lifeAreas.map((a, i) => ({ ...a, roles: [`دور${i}أ`, `دور${i}ب`] }));
+  const { life, render } = page({ config: { lifeAreas: areas } });
+  life.areas[0].habits = [{ done: 2, of: 4 }, { done: 1, of: 4 }];
+  life.areas[1].habits = [{ done: 0, of: 4 }];
+  const html = render();
+  assert.deepEqual(html.match(/دور\d[أب]/g), areas.flatMap(a => a.roles).slice(0, 8));
+  assert.match(html, /\+٢<\/bdi>/);
+  assert.match(html, /عادات ٣ من ٨.*width:37\.5%/);
+  assert.match(html, /عادات صفر من ٤/);
+  life.areas.pop();
+  assert.match(render(), /life-add life-wide".*أضف مجال جديد/s);
+});
+
+test('الوقت الصاحي بيشيل النوم من الشريط والشرح وبيسمّي أول تلاتة بس', () => {
+  const { life, render } = page();
+  life.time.rows = ['sleep', 'work', 'learn', 'phone', 'life'].map((id, i) => ({ id, name: 'cat-' + id, hours: 5 - i }));
+  const html = render();
+  assert.doesNotMatch(html, /tc-sleep|cat-sleep/);
+  assert.match(html, /tc-work" style="width:40%/);
+  assert.match(html, /tc-life" style="width:10%/);
+  assert.equal(html.match(/class="life-leg"/g).length, 3);
+  assert.deepEqual(html.match(/<bdi>cat-\w+/g), ['<bdi>cat-work', '<bdi>cat-learn', '<bdi>cat-phone']);
+  life.time.rows.length = 1;
+  assert.match(render(), /لسه مفيش وقت صاحي متسجّل/);
+});
+
+test('الخطة بتفتح الصورة كاملة والتحدّي بيبان مرة واحدة والسقف بيتخبّى', () => {
   const goal = { kind: 'goal', id: 'g', t: 'هدف', why: 'ليه', p: 'work' };
-  const project = { id: 'p', parentId: 'g', t: 'مشروع eCIR', from: '2026-12-10', to: '2026-12-20',
+  const project = { id: 'p', flag: true, parentId: 'g', t: 'مشروع eCIR', from: '2026-12-10', to: '2026-12-20',
     steps: [{ done: true, t: 'أول' }, { t: 'تاني' }] };
-  const s = { settings, today, goals: [goal, project], tasks: [], ideas: [] };
-  const sys = systemState(s.goals, [], settings, { today, days: [] });
-  const life = lifeSummary(s, sys, []);
-  life.projects = projectsPace(s.goals, [], today);
-  const ctx = { life, na: { kind: 'step', what: 'تاني', pname: project.t } };
-  const plan = lifeHideMoney => renderPlan(s, { planView: 'areas', lifeHideMoney }, sys, null, ctx);
-  const html = plan(false);
+  const other = { id: 'q', t: 'رسم', steps: Array.from({ length: 35 }, () => ({ t: 'وردة' })) };
+  const { life, ctx, render } = page({ config: { lifeIntro: 'تعلم <eCIR>', budget: 12345 }, goals: [goal, project, other],
+    days: [{ key: today, data: { mood: 4, sleep: '22:00', wake: '06:00', exp: [{ a: 14000 }] } }], ideas: [{}] });
+  Object.assign(life, { experiment: { t: 'جرب', done: 2, no: 1, none: 1 }, journalWeek: 2, memoryCount: 3 });
+  life.areas[0].area.roles = ['كاتب'];
+  Object.assign(ctx, { hour: 9, minute: 30, na: { kind: 'step', gid: 'p', what: 'تاني', pname: project.t, amt: '٤٥ دقيقة', where: 'البيت' },
+    curPeriod: { id: 'c', name: 'ديسمبر', from: '2026-12-01', to: today, goal: { source: 'goal:p' } },
+    periodEv: { title: 'عنوان التحدّي' } });
+  const html = render();
+  checkZones(html);
   assert.equal(life.goal.t, goal.t);
   assert.match(html, /تعلم &lt;eCIR&gt;/);
-  assert.match(html, /خلّصت ١ من ٢ · فاضل ١/);
+  assert.match(html, /تحدّي «<bdi>ديسمبر/);
+  assert.doesNotMatch(html, /التحدّي:|عنوان التحدّي/);
+  assert.match(html, /آخر يوم/);
+  assert.match(html, /فاضل ١،/);
   assert.match(html, /معادك ٢٠/);
-  assert.match(html, /data-act="nastart" data-v="مشروع eCIR"/);
-  assert.equal(html.match(/data-v="area:/g).length, 5);
-  assert.match(html, /لسه فاضي/);
-  assert.match(html, /السقف ١٢/);
-  assert.doesNotMatch(plan(true), /السقف ١٢/);
+  assert.match(html, /--cols:35/);
+  assert.match(html, /data-act="nastart" data-h="9" data-half="1" data-v="مشروع eCIR"/);
+  assert.match(html, /data-act="na10" data-h="9" data-half="1" data-v="مشروع eCIR" data-gid="p"/);
+  assert.match(html, /٤٥ دقيقة<\/bdi>، <bdi>في البيت/);
+  assert.match(html, /من سقف ١٢/);
+  assert.match(html, /life-track life-over/);
+  assert.match(html, /٣ حاجات/);
+  assert.match(html, /٢ الأسبوع ده/);
+  assert.match(render(true), /الأرقام مخفية/);
+  assert.doesNotMatch(render(true), /من سقف|محوّش|life-over|١٤٬٠٠٠/);
+  ctx.curPeriod.goal.source = 'goal:q';
+  assert.match(render(), /التحدّي: <bdi>عنوان التحدّي/);
+  assert.doesNotMatch(render(), /تحدّي «/);
+  life.projects[0].total = 81;
+  assert.match(render(), /class="rv-pbar"/);
   assert.match(lifeAreaFormSheet({ roles: 'دور، test' }, true).body, /value="دور، test"/);
 });

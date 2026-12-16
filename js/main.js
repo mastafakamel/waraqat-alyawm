@@ -3264,7 +3264,9 @@ document.addEventListener('click', async (e) => {
     case 'nastart':
       if (state.tab === 'tasks' && ui.planView === 'areas') await goTo(state.today);
       return startNext(b, false);
-    case 'na10': return startNext(b, true);
+    case 'na10':
+      if (state.tab === 'tasks' && ui.planView === 'areas') await goTo(state.today);
+      return startNext(b, true);
     case 'nadone': return doneNext(b.dataset.k, b.dataset.id, b.dataset.gid);
     // اقتراح بكرة في القفلة: «اعتمد لبكرة» بتكتبه، و«عدّل» بتكتبه وتفتح الفورم تعدّل فيه
     case 'tmrok': return applyTomorrow(winCtx().tmr);

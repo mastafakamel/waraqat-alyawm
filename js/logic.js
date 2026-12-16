@@ -2861,6 +2861,7 @@ export function lifeSummary(s, sys, days) {
   return {
     areas, goal: sys.activeChain?.goal || sys.activeGoals[0],
     prayers: prayerSummary(map.get(today)).count,
+    prayersWeek: recent.reduce((sum, d) => sum + prayerSummary(d).count, 0),
     sleep: avgOf(recent.map(d => sleepTotal(d))).avg,
     mood: avgOf(recent.map(d => d.mood).filter(v => +v > 0)).avg,
     wake: wakeStats(days, keys, settings.sleepWake),

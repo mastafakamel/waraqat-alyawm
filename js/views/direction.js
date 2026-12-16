@@ -119,8 +119,12 @@ function barHtml(p, acc) {
   if (p.kind === 'steps' && p.total && p.total <= SEG_MAX) {
     return segHtml({ total: p.total, cur: p.cur, added: p.added || 0, expected: p.expected }, { label: label.join('، ') });
   }
+  return progressBar(p, label.join('، '));
+}
+
+export function progressBar(p, label) {
   const tot = Math.max(1, p.total);
-  return `<div class="rv-pbar" role="img" aria-label="${esc(label.join('، '))}"><i style="width:${Math.min(100, (p.cur / tot) * 100)}%"></i>${p.expected != null ? `<b style="inset-inline-start:${Math.min(100, (p.expected / tot) * 100)}%"></b>` : ''}</div>`;
+  return `<div class="rv-pbar" role="img" aria-label="${esc(label)}"><i style="width:${Math.min(100, (p.cur / tot) * 100)}%"></i>${p.expected != null ? `<b style="inset-inline-start:${Math.min(100, (p.expected / tot) * 100)}%"></b>` : ''}</div>`;
 }
 
 /** سطر واحد: وصلت فين، واتحرّك قد إيه في المدة (أو آخر خطوة كانت إمتى). */
