@@ -551,7 +551,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
 
   // ٥. النسخة الاحتياطية والمزامنة
   const syncHtml = `<div class="blk">
-      <div class="card"><div class="pad"><b>نسخة احتياطية</b><span>ملف JSON فيه كل أيامك وقوايمك وإعداداتك. الاستيراد بيدمج ومابيمسحش حاجة.</span>
+      <div class="card"><div class="pad"><b>نسخة احتياطية</b><span>ملف JSON فيه الأيام والقوايم والإعدادات والكتابات اللي اخترت مزامنتها. الكتابات المحفوظة على الجهاز بس مش فيه. صدّر نسخة قبل الاستيراد، لأن الدمج ممكن يغيّر خانات موجودة.</span>
         <div class="btns"><button type="button" data-act="export">تصدير JSON</button><button type="button" data-act="import">استيراد JSON</button></div>
       </div></div>
       <div class="card">${syncCard(s, sx)}</div>

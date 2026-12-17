@@ -248,8 +248,11 @@ export function toast(msg, action, fn, { err = false } = {}) {
   t.classList.toggle('err', err);
   t.innerHTML = `<span class="tm">${ic(err ? P.alert : P.check)}<span>${esc(msg)}</span></span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
   t.hidden = false;
-  const hide = () => { t.hidden = true; };
-  if (action) t.querySelector('button').onclick = () => { hide(); fn?.(); };
+  const hide = () => { t.hidden = true; t.replaceChildren(); };
+  if (action) t.querySelector('button').onclick = async () => {
+    hide();
+    try { await fn?.(); } catch { toastErr('العملية ماكملتش. راجع بياناتك وجرب تاني.'); }
+  };
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hide, action ? 4500 : err ? 3000 : 1800);
 }

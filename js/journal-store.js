@@ -1,4 +1,4 @@
-import { allDocs, putDoc } from './db.js';
+import { allDocs, changeDocs, putDoc } from './db.js';
 import { hooks } from './store.js';
 import {
   isJournalEntry, isJournalId, journalArchive, journalConfig, journalCounts, journalEntry, journalId, journalTombstone,
@@ -104,11 +104,44 @@ export async function changeMemory(item, text) {
   return commit(docId, before, { items, updatedAt: Math.max(Date.now(), (before?.updatedAt || 0) + 1) });
 }
 
+// الكتابة وكل التحليلات المرتبطة بيها بيتغيروا مع بعض. محتوى الرجوع في الذاكرة فقط.
+async function writeGroup(before, data, now) {
+  const docs = await changeDocs(before.map(d => d.id), current => before.map((d, i) => {
+    if (current.get(d.id)?.updatedAt !== d.updatedAt) throw new Error('journal-conflict');
+    return { id: d.id, data: data[i], updatedAt: now, dirty: Number(d.id.startsWith('list/')) };
+  }));
+  ++generation;
+  const [entry, ...analyses] = docs;
+  updateEntries([...journal.entries.filter(d => d.id !== entry.id), entry]);
+  const ids = new Set(analyses.map(d => d.id));
+  journal.analyses = [...journal.analyses.filter(d => !ids.has(d.id)), ...analyses.filter(d => !d.data.deletedAt)].sort(newest);
+  if (docs.some(d => d.dirty)) hooks.saved?.();
+  return docs;
+}
+
+export async function deleteJournalWithUndo(doc) {
+  if (!isJournalEntry(doc.id) || doc.data.deletedAt) throw new Error('journal-id');
+  const rows = await Promise.all(['list/ja', 'local/ja'].map(prefix => allDocs(prefix, { checked: true })));
+  const analyses = rows.flat().filter(d => isJournalId(d.id) && d.data.entryId === doc.id && !d.data.deletedAt);
+  const original = [doc, ...analyses];
+  const now = Math.max(Date.now(), ...original.map(d => d.updatedAt + 1));
+  const removed = await writeGroup(original, [
+    journalTombstone(doc.data, now),
+    ...analyses.map(a => ({ entryId: doc.id, createdAt: a.data.createdAt, deletedAt: now })),
+  ], now);
+  return {
+    deleted: removed[0],
+    async undo() {
+      const at = Math.max(Date.now(), now + 1);
+      const entry = journalEntry(removed[0].data, doc.data, at);
+      await writeGroup(removed, [entry, ...analyses.map(a => a.data.entryRevision === doc.data.revision
+        ? { ...a.data, entryRevision: entry.revision } : a.data)], at);
+    },
+  };
+}
+
 export async function deleteJournalEntry(doc) {
-  const now = Math.max(Date.now(), doc.updatedAt + 1);
-  const deleted = await commit(doc.id, doc, journalTombstone(doc.data, now));
-  await deleteJournalAnalysis(doc.id);
-  return deleted;
+  return (await deleteJournalWithUndo(doc)).deleted;
 }
 
 // 2026-12-15: كل حفظ بيستنى اللي قبله عشان دوسة الرجوع وقت الحفظ ماتعملش نسختين أو تضيّع آخر حرف

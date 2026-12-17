@@ -25,10 +25,9 @@ function tx(mode, fn) {
   return open().then(
     (db) => new Promise((resolve, reject) => {
       const t = db.transaction(STORE, mode);
-      const result = fn(t.objectStore(STORE));
+      const result = fn(t.objectStore(STORE), t);
       t.oncomplete = () => resolve(result.value);
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      t.onabort = () => reject(result.error || t.error || new Error('transaction-aborted'));
     }),
   );
 }
@@ -37,14 +36,15 @@ export function isMemoryOnly() {
   return memory !== null;
 }
 
-export async function getDoc(id) {
+export async function getDoc(id, { checked = false } = {}) {
   try {
     return await tx('readonly', (s) => {
       const out = {};
       s.get(id).onsuccess = (e) => { out.value = e.target.result || null; };
       return out;
     });
-  } catch {
+  } catch (err) {
+    if (checked && !memory) throw err;
     return memory?.get(id) || null;
   }
 }
@@ -67,6 +67,38 @@ export async function putDoc(doc, { durable = false, accept } = {}) {
     memory.set(doc.id, doc);
     return true;
   }
+}
+
+// القراءة والدمج والكتابة في معاملة واحدة. change متزامنة عشان المعاملة تفضل مفتوحة.
+export async function changeDocs(ids, change, { durable = true } = {}) {
+  if (!ids.length) return [];
+  try {
+    await open();
+  } catch (err) {
+    if (durable || !memory) throw err;
+    const rows = change(new Map(ids.map(id => [id, structuredClone(memory.get(id))])));
+    for (const row of rows) memory.set(row.id, structuredClone(row));
+    return rows;
+  }
+  return tx('readwrite', (s, t) => {
+    const out = {};
+    const current = new Map();
+    let left = ids.length;
+    for (const id of ids) {
+      s.get(id).onsuccess = e => {
+        current.set(id, e.target.result);
+        if (--left) return;
+        try {
+          out.value = change(current);
+          for (const doc of out.value) s.put(doc);
+        } catch (err) {
+          out.error = err;
+          t.abort();
+        }
+      };
+    }
+    return out;
+  });
 }
 
 /** كل المستندات اللي الـ id بتاعها بيبدأ بـ prefix (مثلاً 'day/'). */

@@ -170,20 +170,15 @@ export async function removePushSub(endpoint) {
 
 // ---------- الرفع والسحب ----------
 async function push() {
-  const dirty = (await allDocs('')).filter((d) => d.dirty && isData(d.id));
+  const dirty = (await allDocs('', { checked: true })).filter((d) => d.dirty && isData(d.id));
   if (!dirty.length) return 0;
   await api('/rest/v1/rpc/put_docs', {
     method: 'POST',
     body: { p_docs: dirty.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) },
   });
   for (const d of dirty) {
-    if (isJournalId(d.id)) {
-      await putDoc({ ...d, dirty: 0 }, { accept: current => current?.updatedAt === d.updatedAt });
-      continue;
-    }
-    const now = await getDoc(d.id);
-    // لو اتعدّل تاني وإحنا بنرفع، يفضل dirty عشان يترفع المرة الجاية
-    if (now && now.updatedAt === d.updatedAt) await putDoc({ ...now, dirty: 0 });
+    // شرط النسخة والكتابة في نفس المعاملة عشان مانشيلش علامة الرفع من تعديل أحدث.
+    await putDoc({ ...d, dirty: 0 }, { accept: current => current?.updatedAt === d.updatedAt });
   }
   return dirty.length;
 }
@@ -199,14 +194,9 @@ async function pull() {
   for (const r of rows || []) {
     if (r.synced_at > max) max = r.synced_at;
     if (!isData(r.id)) continue;
-    if (isJournalId(r.id)) {
-      const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
-        { accept: current => takeRemote(current, r) });
-      if (saved) changed.push(r.id);
-    } else if (takeRemote(await getDoc(r.id), r)) {
-      await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 });
-      changed.push(r.id);
-    }
+    const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
+      { accept: current => takeRemote(current, r) });
+    if (saved) changed.push(r.id);
   }
   if (max !== since) await setMeta('cursor', { at: max });
   return changed;
@@ -230,7 +220,7 @@ export async function syncNow() {
   running = (async () => {
     set('busy');
     try {
-      await flush();
+      if (!await flush()) return set('error', 'احفظ التعديلات المعلقة الأول');
       await resyncOnce();
       await push();
       const changed = await pull();

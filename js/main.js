@@ -1,11 +1,11 @@
 // main.js — تشغيل ورقة اليوم. كل الدوسات والكتابة بتتسمع هنا من مكان واحد (event delegation).
 
 import {
-  state, subscribe, loadDay, setK, setMany, setKOn, flush, loadLists, refreshToday, addIdea, addTask, getDayData,
-  patchItem, removeItem, restoreItem, allDays, setMetric, addItem, saveList, patchSettings, hooks,
+  state, subscribe, loadDay, setK, setMany, setKOn, setManyOn, saveCategoryHours, flush, loadLists, refreshToday, addIdea, addTask, getDayData,
+  patchItem, removeItem, restoreItem, allDays, setMetric, addItem, patchSettings, hooks,
 } from './store.js';
 import { exportFile, importFile } from './backup.js';
-import { journal, loadJournal, chooseJournalStorage, journalWriter, saveJournalEntry, deleteJournalEntry } from './journal-store.js';
+import { journal, loadJournal, chooseJournalStorage, journalWriter, deleteJournalWithUndo } from './journal-store.js';
 import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storageLabel } from './views/journal.js';
 import { analysisPanel, memorySheet, previewLine } from './views/journal-ai.js';
 import { buildJournalDigest, riskCheck } from './journal.js';
@@ -16,7 +16,7 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, undoHours, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
@@ -101,7 +101,8 @@ const ui = {
 let daysCache = [];
 let daysLoaded = false;
 async function refreshDaysCache() {
-  daysCache = await allDays();
+  try { daysCache = await allDays({ checked: true }); }
+  catch { return toastErr('ماقدرتش أقرأ سجل الأيام. جرّب تاني.'); }
   daysLoaded = true;
   render();
   if (ui.st) openState({ keep: true }); // «اللي باين» كانت مستنية الأيام
@@ -279,6 +280,13 @@ function restoreScroll(view, keep) {
 }
 
 function render() {
+  const warning = $('#save-warning');
+  warning.hidden = !['conflict', 'failed', 'memory'].includes(state.status);
+  warning.querySelector('[data-act="retry-save"]').hidden = state.status !== 'failed';
+  if (!warning.hidden) warning.querySelector('span').textContent = state.status === 'conflict'
+    ? 'نفس البيانات اتعدّلت في مكان تاني. تعديلاتك لسه هنا. صدّر نسخة إنقاذ قبل إعادة التحميل.'
+    : state.status === 'memory' ? 'تخزين الجهاز مش متاح. أي تعديل هنا مؤقت. صدّر نسخة إنقاذ قبل ما تقفل التطبيق.'
+    : 'الحفظ ماكملش. ماتقفلش التطبيق. فضّي مساحة وجرب تاني أو صدّر نسخة إنقاذ.';
   const ctx = winCtx();
   const onDir = state.tab === 'dir';
   // «آخر ٧ أيام» مكتوبة على الزرار المختار، فالهيدر بيقول المدة بس لـ «من أول الفترة» (فيها عدد الأيام)
@@ -732,7 +740,7 @@ async function journalClick(b) {
 async function recordDecision(a, action) {
   try {
     const acceptedAt = Date.now();
-    await flush();
+    if (!await flush()) throw new Error('save-failed');
     await updateAnalysis(a, { acceptedAction: { ...action, acceptedAt } });
     render();
     if (writing) drawJournalAI(writing);
@@ -757,8 +765,7 @@ async function journalAction(w, a, kind, id) {
     return openFilterSheet({ t: step.what, kind: 'task', journalAnalysis: a });
   }
   if (kind === 'tomorrow') {
-    await goTo(state.today);
-    if (writing !== w || w.busy) return;
+    if (!await goTo(state.today) || writing !== w || w.busy) return;
     writing = null;
     const dayKey = addDays(state.today, 1);
     return applyTomorrow({ ...step, journal: true }, { quiet: true, after: () => {
@@ -821,14 +828,13 @@ async function removeWriting(button) {
   sh.querySelector('.sh-foot').inert = true;
   try {
     if (!(await w.flush()) || writing !== w || sh !== sheetEl()) return;
-    const old = w.doc;
-    const deleted = await deleteJournalEntry(old);
+    const { undo } = await deleteJournalWithUndo(w.doc);
     if (writing === w) writing = null;
     if (sh === sheetEl()) showJournalArchive();
     render();
     toast('اتمسحت الكتابة', 'رجّع', async () => {
       try {
-        await saveJournalEntry(deleted, old.data);
+        await undo();
         await refreshJournal();
       } catch { toastErr('ماقدرتش أرجّع الكتابة'); }
     });
@@ -1006,7 +1012,7 @@ function addMoney(form) {
   ui.catManual = false;
   const ac = acStamp(ui.mac);
   ui.mac = null; // الاختيار لمرة واحدة، والجاي يرجع للأساسي (قبل الحفظ، عشان الرسم اللي بعده يبان صح)
-  setMany({ exp: [...(state.day.exp || []), { a: r.a, w, c: ui.cat, ...ac }], noSpend: '' });
+  setMany({ exp: [...(state.day.exp || []), { id: uid(), a: r.a, w, c: ui.cat, ...ac }], noSpend: '' });
   toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
 }
 
@@ -1054,9 +1060,11 @@ async function restoreToDay(key, k, i, item) {
     cur.splice(Math.min(i, cur.length), 0, item);
     return cur;
   };
-  if (state.cur === key) return setK(k, put(state.day[k]));
-  const doc = await getDoc(`day/${key}`);
-  return setKOn(key, k, put(doc?.data?.[k]));
+  const data = await getDayData(key);
+  if (item.id && data[k]?.some(x => x.id === item.id)) return;
+  const patch = { [k]: put(data[k]) };
+  if (k === 'exp') patch.noSpend = '';
+  if (await setManyOn(key, patch, { [k]: data[k] }) && key !== state.cur) await refreshAfterUndo();
 }
 
 function addIncome(form) {
@@ -1075,7 +1083,7 @@ function addIncome(form) {
   ui.drafts.idesc = '';
   const ac = acStamp(ui.mac);
   ui.mac = null;
-  setK('inc', [...(state.day.inc || []), { a, w, c: ui.inccat, ...ac }]);
+  setK('inc', [...(state.day.inc || []), { id: uid(), a, w, c: ui.inccat, ...ac }]);
   toast(`اتسجل دخل ${fmtNum(a)} جنيه`);
 }
 
@@ -1144,7 +1152,7 @@ function payDebt(form) {
   }
   const nd = addDebtPay(d, a, state.today);
   if (!nd) return undefined;
-  nd.pays[nd.pays.length - 1] = { ...nd.pays.at(-1), ...acStamp(null) };
+  nd.pays[nd.pays.length - 1] = { id: uid(), ...nd.pays.at(-1), ...acStamp(null) };
   patchItem('debts', d.id, { pays: nd.pays });
   const left = debtLeft(nd);
   return toast(left > 0 ? `اتسجلت ${fmtNum(nd.pays.at(-1).a)} ج، وفاضل ${fmtNum(left)} ج` : `خلصت ✓ ${d.who}`);
@@ -1202,11 +1210,19 @@ function refreshAcInfo() {
   const acc = findAc(ui.ac);
   if (!acc) return;
   const my = ++acTok;
-  allDays().then((days) => {
+  allDays({ checked: true }).then((days) => {
     if (my !== acTok || !ui.ac) return;
     const el = sheetEl()?.querySelector('[data-out="acinfo"]');
     if (el) setHtml(el, acInfo(acc, state, days));
-  });
+  }).catch(() => toastErr('تعذّر قراءة الحركات، جرّب تاني'));
+}
+async function daysForBalance() {
+  if (!await flush()) return null;
+  try { return await allDays({ checked: true }); }
+  catch {
+    toastErr('تعذّر قراءة الحركات، الرصيد ماتغيّرش');
+    return null;
+  }
 }
 function openAcNew() {
   openSheet({ ...acNewSheet(state), draft: 'ac:new' });
@@ -1230,7 +1246,8 @@ async function saveAcNew(form) {
   const raw = (form.querySelector('[data-role="acbal"]')?.value || '').trim();
   const real = raw ? readNumber(raw) : 0;
   if (raw && !Number.isFinite(real)) return toastErr('اكتب الرصيد رقم');
-  const days = await allDays();
+  const days = await daysForBalance();
+  if (!days) return;
   const acc = acNew({ id: uid(), n, at: Date.now() }, real, acCtx(state, days), state.today);
   addItem('accounts', acc);
   requestClose();
@@ -1253,14 +1270,16 @@ async function reconcileAc(form) {
     toastErr('اكتب اللي معاك فعلاً');
     return inp?.focus();
   }
-  const days = await allDays();
+  const days = await daysForBalance();
+  if (!days) return;
   const r = acReconcile(acc, real, acCtx(state, days), state.today);
   inp.value = '';
   if (!r.diff) {
     // مظبوط: بنسجّل إنه اتطابق النهارده (حركة صفر مابتغيّرش الرصيد)
-    patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { d: state.today, a: 0 }] });
+    patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { id: uid(), d: state.today, a: 0 }] });
     return toast(`مظبوط ✓ ${acc.n} فيه ${fmtNum(real)} ج`);
   }
+  r.acc.adj.at(-1).id = uid();
   patchItem('accounts', acc.id, { adj: r.acc.adj });
   return toast(`اتطابق. كان فيه فرق ${r.diff > 0 ? 'زيادة' : 'ناقص'} ${fmtNum(Math.abs(r.diff))} ج، واتسجل`);
 }
@@ -1269,11 +1288,12 @@ async function delAcFlow(b) {
   const { k, d } = b.dataset;
   const i = +b.dataset.i;
   if (k === 'tr') {
-    const list = [...((d === state.cur ? state.day.tr : (await getDoc(`day/${d}`))?.data?.tr) || [])];
+    const { tr } = await getDayData(d);
+    const list = [...(tr || [])];
     const [gone] = list.splice(i, 1);
     if (!gone) return;
     if (d === state.cur) setK('tr', list);
-    else await setKOn(d, 'tr', list);
+    else if (!await setManyOn(d, { tr: list }, { tr })) return;
     toast(`اتمسح تحويل ${fmtNum(gone.a)} ج`, 'رجّع', () => restoreToDay(d, 'tr', i, gone));
     return;
   }
@@ -1342,7 +1362,7 @@ function saveTr(form) {
   }
   const { f, t } = ui.tr;
   if (!findAc(f) || !findAc(t) || String(f) === String(t)) return toastErr('اختار حسابين مختلفين');
-  setK('tr', [...(state.day.tr || []), { f, t, a }]);
+  setK('tr', [...(state.day.tr || []), { id: uid(), f, t, a }]);
   requestClose();
   return toast(`اتحوّل ${fmtNum(a)} ج من ${findAc(f).n} لـ ${findAc(t).n}`);
 }
@@ -1371,7 +1391,7 @@ function saveSvNew(form) {
   }
   const by = form.querySelector('[data-role="svby"]')?.value || '';
   const have = readNumber(form.querySelector('[data-role="svhave"]')?.value || '') || 0;
-  const g = { id: uid(), n, target, ...(by ? { by } : {}), moves: have > 0 ? [{ d: state.today, a: have }] : [], at: Date.now() };
+  const g = { id: uid(), n, target, ...(by ? { by } : {}), moves: have > 0 ? [{ id: uid(), d: state.today, a: have }] : [], at: Date.now() };
   addItem('savings', g);
   requestClose();
   const p = svPlan(g, state.today);
@@ -1397,6 +1417,7 @@ function svMove(sign) {
   }
   const ng = addSvMove(g, sign * a, state.today);
   if (!ng) return undefined;
+  ng.moves.at(-1).id = uid();
   patchItem('savings', g.id, { moves: ng.moves });
   const np = svPlan(ng, state.today);
   const m = ng.moves.at(-1);
@@ -1539,21 +1560,22 @@ function doRc(b) {
   const rec = it.k === 'inc' ? { a, w: it.n, c: it.c || INC_CATS[0], rc: it.id, ...acStamp(null) }
     : it.k === 'bill' ? { a, w: it.n, c: it.c || 'بيت', rc: it.id, ...acStamp(null) }
       : { rc: it.id, a, ...(got ? { got: true } : {}), ...acStamp(null) };
-  const list = [...(state.day[field] || []), rec];
+  const list = [...(state.day[field] || []), { id: uid(), ...rec }];
   if (field === 'exp') setMany({ exp: list, noSpend: '' });
   else setK(field, list);
   const verb = got ? 'قبضت' : { inc: 'نزل', bill: 'اتدفع', inst: 'اتدفع', gam: 'دفعت' }[it.k];
-  return toast(`${verb} ${it.n}: ${fmtNum(a)} ج`, 'رجّع', () => undoRc(it.id, got, state.today));
+  const key = state.cur;
+  return toast(`${verb} ${it.n}: ${fmtNum(a)} ج`, 'رجّع', () => undoRc(it.id, got, key, list.at(-1).id));
 }
 /** بيشيل آخر تسجيل للبند في اليوم ده (key محفوظ وقت التسجيل). */
-async function undoRc(id, got, key = state.today) {
+async function undoRc(id, got, key = state.today, movementId = null) {
   const it = findRc(id);
   if (!it) return;
   const field = RC_FIELD[it.k];
   const drop = (list) => {
     const cur = [...(list || [])];
     for (let i = cur.length - 1; i >= 0; i -= 1) {
-      if (String(cur[i].rc) === String(id) && !!cur[i].got === !!got) {
+      if (String(cur[i].rc) === String(id) && !!cur[i].got === !!got && (!movementId || cur[i].id === movementId)) {
         cur.splice(i, 1);
         break;
       }
@@ -1562,8 +1584,9 @@ async function undoRc(id, got, key = state.today) {
   };
   if (state.cur === key) setK(field, drop(state.day[field]));
   else {
-    const doc = await getDoc(`day/${key}`);
-    await setKOn(key, field, drop(doc?.data?.[field]));
+    const data = await getDayData(key);
+    await setManyOn(key, { [field]: drop(data[field]) }, { [field]: data[field] });
+    await refreshAfterUndo();
   }
 }
 
@@ -1879,24 +1902,38 @@ async function mergeTimeCatForm() {
   if (!target) return toastErr('اختار المجال اللي هتدمج فيه');
   const from = f.origId;
   const catsBefore = structuredClone(state.settings.timeCats);
-  const days = await allDays();
-  const undo = [];
+  if (!await flush()) return;
+  let days;
+  try { days = await allDays({ checked: true }); }
+  catch { return toastErr('تعذّر قراءة الأيام. مفيش حاجة اتدمجت.'); }
+  const changes = [];
   let n = 0;
   for (const { key, data } of days) {
     const r = mergeCatHrs(data.hrs, from, target.id);
     if (!r) continue;
-    undo.push([key, structuredClone(data.hrs)]);
+    changes.push({ key, before: data.hrs, after: r.hrs });
     n += r.n;
-    await setKOn(key, 'hrs', r.hrs);
   }
-  patchSettings({ timeCats: catsBefore.filter((x) => x.id !== from) });
+  try {
+    if (!await saveCategoryHours(changes, catsBefore.filter(x => x.id !== from))) return;
+  } catch { return toastErr('فيه تعديلات جديدة. جرّب الدمج تاني.'); }
   openSettings('cats');
   refreshDaysCache();
-  const hrsTxt = n ? `${fmtHours(n / 2)} في ${fmtDays(undo.length)}` : 'مفيش ساعات';
+  const hrsTxt = n ? `${fmtHours(n / 2)} في ${fmtDays(changes.length)}` : 'مفيش ساعات';
   return toast(`اتدمج «${f.name}» في «${target.name}»: ${hrsTxt}`, 'رجّع', async () => {
-    for (const [key, hrs] of undo) await setKOn(key, 'hrs', hrs);
-    patchSettings({ timeCats: catsBefore });
-    refreshDaysCache();
+    if (!await flush()) return;
+    const days = new Map((await allDays({ checked: true })).map(d => [d.key, d.data]));
+    const reverse = [];
+    for (const { key, before, after } of changes) {
+      const current = days.get(key)?.hrs;
+      const restored = undoHours(before, after, current || {});
+      if (!restored) return toastErr('الساعات اتعدّلت بعد الدمج، ماقدرناش نرجّعها');
+      reverse.push({ key, before: current, after: restored });
+    }
+    const cats = [...state.settings.timeCats];
+    const index = catsBefore.findIndex(c => c.id === from);
+    if (index >= 0 && !cats.some(c => c.id === from)) cats.splice(index, 0, catsBefore[index]);
+    if (await saveCategoryHours(reverse, cats)) await refreshAfterUndo();
   });
 }
 function deleteTimeCatForm() {
@@ -2038,12 +2075,12 @@ function savePeriodForm() {
     return;
   }
 
-  const before = structuredClone(state.periods);
   const cur = periodOf(state.periods, from);
+  const previousEnd = cur?.to;
   if (cur && cur.from < from) patchItem('periods', cur.id, { to: addDays(from, -1) });
   const p = newPeriod(from, 1, { to, ...(name ? { name } : {}), ...(goal ? { goal } : {}) });
   addItem('periods', p);
-  if (f.fromBacklogId) removeItem('goals', f.fromBacklogId);
+  const backlog = f.fromBacklogId && removeItem('goals', f.fromBacklogId);
   if (f.fromReview && ui.rev) {
     ui.rev.stats.period += 1;
     ui.rev.i += 1;
@@ -2055,8 +2092,9 @@ function savePeriodForm() {
   }
   requestClose();
   toast(`بدأت فترة جديدة: ${name || periodLabel(p)}`, 'رجّع', () => {
-    state.periods = before;
-    saveList('periods');
+    removeItem('periods', p.id);
+    if (cur && cur.from < from && cur.to === addDays(from, -1)) patchItem('periods', cur.id, { to: previousEnd });
+    if (backlog) restoreItem('goals', backlog);
   });
 }
 
@@ -2134,7 +2172,9 @@ async function doImport(input) {
     const parts = [];
     if (r.days) parts.push(count(r.days, 'يوم واحد', 'يومين', 'أيام', 'يوم'));
     if (r.lists) parts.push(count(r.lists, 'قايمة واحدة', 'قايمتين', 'قوايم', 'قايمة'));
-    toast(parts.length ? `اتدمج: ${parts.join(' و')}` : 'مفيش جديد في الملف، كل اللي فيه موجود عندك');
+    const summary = parts.length ? `اتدمج: ${parts.join(' و')}` : 'مفيش بيانات جديدة اتضافت';
+    if (r.skipped) toastErr(`${summary}. اتخطّينا ${fmtNum(r.skipped)} مستند محلي أو غير معروف من ${fmtNum(r.total)}`);
+    else toast(summary);
   } catch (e) {
     toastErr(e.message || 'الاستيراد ماشتغلش');
   }
@@ -2196,10 +2236,16 @@ async function makeReport(kind) {
 
 // ---------- التنقل ----------
 async function goTo(key) {
-  if (!key || key === state.cur) return;
-  await loadDay(key);
+  if (!key || key === state.cur) return !!key;
+  try {
+    if (!await loadDay(key)) return false;
+  } catch {
+    toastErr('ماقدرتش أفتح اليوم ده. جرّب تاني.');
+    return false;
+  }
   refreshDaysCache();
   window.scrollTo(0, 0);
+  return true;
 }
 
 // ---------- sheet الشهر ----------
@@ -2221,6 +2267,36 @@ function moveMonth(n) {
 }
 
 // ---------- سجل الوقت ساعة بساعة ----------
+// احتفظ بتاريخ العملية وقت التسجيل، حتى لو التوست لسه ظاهر بعد تغيير اليوم.
+function undoDay(before) {
+  const key = state.cur;
+  const expected = Object.entries(before).map(([k]) => [k, state.day[k]]);
+  return async () => {
+    const data = await getDayData(key);
+    if (expected.some(([k, v]) => data[k] !== v)) return toastErr('البيانات اتغيّرت بعد التسجيل');
+    if (await setManyOn(key, before, Object.fromEntries(expected)) && key !== state.cur) await refreshAfterUndo();
+  };
+}
+
+async function refreshAfterUndo() {
+  await Promise.all([refreshDaysCache(), loadWindow()]);
+}
+
+function undoTime(before) {
+  const key = state.cur;
+  const after = structuredClone(state.day.hrs || {});
+  return async () => {
+    const { hrs } = await getDayData(key);
+    const current = hrs || {};
+    const restored = undoHours(before, after, current);
+    if (!restored) return toastErr('الوقت ده اتغيّر بعد التسجيل');
+    if (key === state.cur) return saveHrs(restored);
+    if (!await setManyOn(key, { hrs: Object.keys(restored).length ? restored : '' }, { hrs })) return;
+    if (sleepSlotsKey(current) !== sleepSlotsKey(restored)) await syncSleepFromTime(key, current, restored);
+    await refreshAfterUndo();
+  };
+}
+
 function saveHrs(next, syncSleep = true) {
   const before = state.day.hrs || {};
   setK('hrs', Object.keys(next).length ? next : '');
@@ -2264,7 +2340,7 @@ async function syncSleepFromTime(pageKey, beforeHrs, afterHrs) {
     if (key === state.cur) {
       setMany(vals);
     } else {
-      for (const [k, v] of Object.entries(vals)) await setKOn(key, k, v);
+      await setManyOn(key, vals);
       other = true;
     }
   }
@@ -2309,7 +2385,7 @@ function paintNow(hStr, c, halfStr) {
   const at = half != null ? fmtHalfHour(+hStr, half) : `الساعة ${fmtHour(+hStr)}`;
   // «تشتيت»: التوست بيسأل «ليه؟» بدل «رجّع» (و«غيّر» في الكارت نفسه لو كانت غلط)
   if (c === 'distract' && distractAsk(+hStr, half ?? 0, at)) return;
-  toast(`${at}: ${cat.name}`, 'رجّع', () => saveHrs(before));
+  toast(`${at}: ${cat.name}`, 'رجّع', undoTime(before));
 }
 /**
  * أسماء الأجزاء اللي تختار منها في شاشة النص ساعة، للمجال c: من اليوم المفتوح، وبعدين الأيام اللي حواليه
@@ -2354,7 +2430,7 @@ function clearHourSheet() {
   }).length;
   if (had) {
     saveHrs(applySpan(before, list, '', '', state.settings.dayStart));
-    toast(`اتمسح ${fmtHours(had / 2)}`, 'رجّع', () => saveHrs(before));
+    toast(`اتمسح ${fmtHours(had / 2)}`, 'رجّع', undoTime(before));
   }
   return requestClose();
 }
@@ -2975,7 +3051,7 @@ function doneNext(kind, id, gid) {
     if (state.cur === state.today) {
       haptic('tap');
       setK('npDone', '1');
-      return toast('أولوية النهارده اتعملت', 'رجّع', () => setK('npDone', ''));
+      return toast('أولوية النهارده اتعملت', 'رجّع', undoDay({ npDone: '' }));
     }
     return writeDayKey(state.today, 'npDone', '1');
   }
@@ -3010,16 +3086,12 @@ function applyTomorrow(nx, { after = null, quiet = false } = {}) {
   return writeTomorrow({ ...nx, after }, quiet);
 }
 function writeTomorrow(nx, quiet = false) {
-  const key = state.cur;
   const before = { nextp: state.day.nextp || '', npAmt: state.day.npAmt || '', npAt: state.day.npAt || '', npWhere: state.day.npWhere || '' };
   setMany({ nextp: nx.what, npAmt: nx.amt || '', npAt: nx.at || '', npWhere: nx.where || '' });
   haptic('done');
   nx.after?.();
   if (quiet) return undefined;
-  return toast('بقت أولوية بكرة، وهتظهرلك الصبح', 'رجّع', () => {
-    if (state.cur === key) setMany(before);
-    else for (const [k, v] of Object.entries(before)) writeDayKey(key, k, v);
-  });
+  return toast('بقت أولوية بكرة، وهتظهرلك الصبح', 'رجّع', undoDay(before));
 }
 
 /** «اليوم باظ؟»: بيتحفظ في اليوم نفسه، فلو قفلت التطبيق وفتحته يفضل على الحد الأدنى لحد ما ترجّعه. */
@@ -3242,7 +3314,7 @@ document.addEventListener('click', async (e) => {
       if (b.dataset.v === '1') {
         ui.closeOpen = false;
         setK('closed', '1');
-        return toast(state.cur === state.today ? 'اليوم اتقفل. تصبح على خير' : 'اليوم ده اتقفل', 'رجّع', () => setK('closed', ''));
+        return toast(state.cur === state.today ? 'اليوم اتقفل. تصبح على خير' : 'اليوم ده اتقفل', 'رجّع', undoDay({ closed: '' }));
       }
       return setK('closed', '');
     case 'closeguide': return startCloseGuide();
@@ -3254,7 +3326,7 @@ document.addEventListener('click', async (e) => {
       if (state.cur !== state.today) return undefined;
       haptic('tap');
       setK('npDone', '1');
-      return toast('أولوية النهارده اتعملت', 'رجّع', () => setK('npDone', ''));
+      return toast('أولوية النهارده اتعملت', 'رجّع', undoDay({ npDone: '' }));
     case 'npstart': {
       const prev = win.days.get(addDays(state.today, -1)) || {};
       return openHourEdit(+b.dataset.h, b.dataset.half, String(prev.nextp || '').trim());
@@ -3262,11 +3334,9 @@ document.addEventListener('click', async (e) => {
     // الحاجة الجاية (البند ١): «ابدأ» بتفتح النص ساعة اللي إنت فيها باسمها، و«١٠ دقايق بس» كمان بتسجّل الحد الأدنى
     // من غير ما تعلّم الخطوة (الخطوة بتتعلّم لما تخلص فعلاً)، و«خلصت» بتعلّم على حسب نوعها
     case 'nastart':
-      if (state.tab === 'tasks' && ui.planView === 'areas') await goTo(state.today);
-      return startNext(b, false);
     case 'na10':
-      if (state.tab === 'tasks' && ui.planView === 'areas') await goTo(state.today);
-      return startNext(b, true);
+      if (state.tab === 'tasks' && ui.planView === 'areas' && !await goTo(state.today)) return;
+      return startNext(b, b.dataset.act === 'na10');
     case 'nadone': return doneNext(b.dataset.k, b.dataset.id, b.dataset.gid);
     // اقتراح بكرة في القفلة: «اعتمد لبكرة» بتكتبه، و«عدّل» بتكتبه وتفتح الفورم تعدّل فيه
     case 'tmrok': return applyTomorrow(winCtx().tmr);
@@ -3388,12 +3458,12 @@ document.addEventListener('click', async (e) => {
         else openNamed('work', { keepRows: true });
         const total = rows.reduce((a, r) => a + r.h, 0);
         const where = rows.length === 1 ? 'لتصنيف ١' : rows.length === 2 ? 'لتصنيفين' : `لـ ${fmtNum(rows.length)} تصنيفات`;
-        return toast(`اتنقلت ${fmtHours(total)} ${where}`, 'رجّع', () => setMany(before));
+        return toast(`اتنقلت ${fmtHours(total)} ${where}`, 'رجّع', undoDay(before));
       }
       const h = b.dataset.h;
       const before = state.day.w1h ?? '';
       setK('w1h', h);
-      return toast(`اتنقلت ${fmtHours(+h)} لتصنيف ١`, before ? 'رجّع' : null, () => setK('w1h', before));
+      return toast(`اتنقلت ${fmtHours(+h)} لتصنيف ١`, 'رجّع', undoDay({ w1h: before }));
     }
     // الفلوس: ماصرفتش + تعديل مصروف + دخل
     case 'nospend':
@@ -3480,9 +3550,8 @@ document.addEventListener('click', async (e) => {
       return undefined;
     case 'delleginc': {
       const old = state.day.income;
-      const key = state.cur;
       setK('income', '');
-      return toast('اتمسح الدخل', 'رجّع', () => (state.cur === key ? setK('income', old) : setKOn(key, 'income', old)));
+      return toast('اتمسح الدخل', 'رجّع', undoDay({ income: old }));
     }
     // أولوية امبارح ← لمهامي (مع احترام حد الـ ٣ مهام)
     case 'nextptask':
@@ -3567,6 +3636,9 @@ document.addEventListener('click', async (e) => {
     case 'jchoose': return setJournalStorage(b.dataset.v);
     case 'jai': return journalClick(b);
     case 'jdelete': return removeWriting(b);
+    case 'retry-save':
+      if (await flush()) toast('التعديلات اتحفظت على الجهاز');
+      return;
     case 'jretry': return writing?.conflict ? writing.copy() : writing?.flush();
     case 'sheet': return openNamed(b.dataset.sheet);
     case 'workmore':
@@ -4344,6 +4416,12 @@ document.addEventListener('visibilitychange', () => {
     scheduleNotifSync();
   }
 });
+window.addEventListener('beforeunload', e => {
+  if (writing?.busy || ['failed', 'conflict', 'saving', 'memory'].includes(state.status)) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 window.addEventListener('pagehide', () => { writing?.flush(); flush(); });
 
 // ---------- Service Worker ----------
@@ -4356,16 +4434,19 @@ if ('serviceWorker' in navigator && !devHost) {
     });
   }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadOld) toast('فيه نسخة جديدة من التطبيق', 'حدّث', () => flush().then(() => location.reload()));
+    if (hadOld) toast('فيه نسخة جديدة من التطبيق', 'حدّث', async () => {
+      if (writing && !await writing.flush()) return;
+      if (await flush() && state.status !== 'memory') location.reload();
+    });
   });
   navigator.serviceWorker.addEventListener('message', async (e) => {
     const msg = e.data || {};
     if (msg.type === 'waraqa-nav' && msg.url) {
       handleOpenTarget(msg.url);
     } else if (msg.type === 'waraqa-updated') {
-      await loadLists();
-      await loadDay(state.cur);
-      await refreshDaysCache();
+      try {
+        if (await loadLists() && await loadDay(state.cur)) await refreshDaysCache();
+      } catch { toastErr('تعذّر تحديث البيانات، جرّب تفتح التطبيق تاني'); }
     }
   });
 }
@@ -4375,11 +4456,17 @@ if ('serviceWorker' in navigator && !devHost) {
 initBidi(document.body);
 (async () => {
   await askPersist();
-  await loadLists();
-  ui.cat = state.settings.expCats[0] || 'أكل';
-  ui.icat = state.settings.ideaCats.at(-1) || 'تاني';
-  ui.tbrush = activeTimeCats(state.settings)[1]?.id || 'work';
-  await loadDay(state.today);
+  try {
+    await loadLists();
+    ui.cat = state.settings.expCats[0] || 'أكل';
+    ui.icat = state.settings.ideaCats.at(-1) || 'تاني';
+    ui.tbrush = activeTimeCats(state.settings)[1]?.id || 'work';
+    await loadDay(state.today);
+  } catch {
+    $('#view').innerHTML = '<section class="card pad" role="alert"><p>مش قادر أقرأ بياناتك. جرّب تفتح التطبيق تاني من غير ما تمسح بيانات المتصفح.</p><button type="button">إعادة المحاولة</button></section>';
+    $('#view button').onclick = () => location.reload();
+    return;
+  }
   await refreshDaysCache();
   if (new URLSearchParams(location.search).has('open')) {
     handleOpenTarget(location.href);

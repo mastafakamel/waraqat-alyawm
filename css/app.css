@@ -718,6 +718,9 @@ h3.blk-h { display: block; }
 .toast .tm .ic { width: 20px; height: 20px; color: var(--done); }
 .toast.err { border-color: var(--attn); }
 .toast.err .tm .ic { color: var(--attn); }
+.save-warning { position: fixed; z-index: 29; inset-inline: 12px; bottom: calc(76px + var(--sab) + var(--kb, 0px)); max-width: 512px; margin: auto; padding: 12px; background: var(--surf); border: 2px solid var(--attn); border-radius: var(--r-ctl); font-size: 14px; }
+.save-warning span { display: block; margin-bottom: 8px; }
+.save-warning button { min-height: 44px; padding: 0 8px; background: var(--surf2); color: var(--ink); border-radius: var(--r-ctl); }
 .addrow .sbtn { width: auto; flex: none; height: 48px; padding: 0 16px; font-size: 14px; }
 .sform { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 

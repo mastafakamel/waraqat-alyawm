@@ -1,8 +1,8 @@
 // store.js — حالة التطبيق والحفظ. أي تعديل بيغيّر الحالة ويحدّث الشاشة على طول،
 // والكتابة في IndexedDB بتحصل بعد 600ms من آخر تعديل (ومفيش زرار حفظ).
 
-import { getDoc, putDoc, allDocs, isMemoryOnly } from './db.js';
-import { dayKeyAt, uid, normalizeSettings } from './logic.js';
+import { getDoc, changeDocs, allDocs, isMemoryOnly } from './db.js';
+import { dayKeyAt, uid, normalizeSettings, LIST_NAMES } from './logic.js';
 
 // "النهارده" = اليوم المنطقي (بيبدأ من ساعة بداية اليوم في الإعدادات، افتراضياً ٤ الفجر)
 export const state = {
@@ -20,7 +20,7 @@ export const state = {
   accounts: [], // فلوسي فين: { id, n, since, def?, adj: [{ d, a, first? }], at } — الرصيد بيتحسب (logic.js: acFlows)
   settings: normalizeSettings(), // الإعدادات القابلة للتخصيص (list/settings)
   tab: 'time', // التطبيق بيفتح على «الوقت»: أهم حاجة بتتسجل
-  status: 'loading', // loading | saving | saved | memory
+  status: 'loading', // loading | saving | saved | memory | failed | conflict
   sync: 'off', // off | signedout | busy | ok | offline | error | capped (sync.js)
   aiBusy: null, // 'day' أو 'week' وإحنا مستنيين تقرير الذكاء الاصطناعي (مابيتحفظش)
 };
@@ -40,9 +40,50 @@ export function emit() {
 
 // ---------- الحفظ بعد 600ms ----------
 const SAVE_DELAY = 600;
-const pending = new Map(); // id → البيانات (مرجع حي)
+const pending = new Map();
+// آخر حالة قراها التبويب. بنقارن المحتوى كمان لأن تبويبين ممكن يكتبوا في نفس المللي ثانية.
+const loaded = new Map();
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const object = x => x && typeof x === 'object' && !Array.isArray(x);
+const keyed = xs => Array.isArray(xs) && xs.every(x => x?.id != null)
+  && new Set(xs.map(x => String(x.id))).size === xs.length;
+
+// التعديلات المستقلة تتجمع. لو نفس الخانة اتغيّرت بطريقتين مانختارش واحدة ونضيّع التانية.
+function reconcile(base, mine, disk) {
+  if (equal(base, disk) || equal(mine, disk)) return mine;
+  if (equal(base, mine)) return disk;
+  if (object(mine) && object(disk) && (base === undefined || object(base))) {
+    const result = {};
+    for (const key of new Set([...Object.keys(disk), ...Object.keys(mine)])) {
+      const val = reconcile(base?.[key], mine[key], disk[key]);
+      if (val !== undefined) result[key] = val;
+    }
+    return result;
+  }
+  if (keyed(mine) && keyed(disk) && keyed(base ?? [])) {
+    const byId = rows => new Map(rows.map(x => [String(x.id), x]));
+    const a = byId(base ?? []), b = byId(mine), c = byId(disk);
+    return [...new Set([...c.keys(), ...b.keys()])]
+      .map(id => reconcile(a.get(id), b.get(id), c.get(id))).filter(Boolean);
+  }
+  throw new Error('edit-conflict');
+}
+
+function viewOf(id, data) {
+  if (id === 'list/settings') return normalizeSettings(data);
+  return data ?? (id.startsWith('list/') ? { items: [] } : {});
+}
+
+function displayDoc(id, data) {
+  if (id === 'list/settings') {
+    state.settings = data;
+    state.today = dayKeyAt(new Date(), data.dayStart);
+  } else if (id.startsWith('list/')) state[id.slice(5)] = data.items;
+  else if (id === `day/${state.cur}`) state.day = data;
+}
+
 let timer = null;
-let flushing = Promise.resolve();
+let flushing = Promise.resolve(true);
 
 function setStatus(s) {
   if (state.status !== s) {
@@ -51,37 +92,80 @@ function setStatus(s) {
   }
 }
 
-function mark(id, data) {
-  pending.set(id, data);
-  setStatus('saving');
+function mark(id, data, patch = false, expected) {
+  pending.set(id, { data, patch, expected });
+  if (!['failed', 'conflict'].includes(state.status)) setStatus('saving');
   clearTimeout(timer);
   timer = setTimeout(flush, SAVE_DELAY);
 }
 
-/** يكتب كل اللي مستني على طول. بنناديه قبل التنقل بين الأيام، ولما التطبيق يروح للخلفية. */
+// اليوم غير المفتوح بيتعدّل بالخانات المطلوبة بس، على آخر نسخة جوه المعاملة.
+function applyPatch(data, patch) {
+  const next = { ...data };
+  for (const [k, v] of Object.entries(patch)) applyField(next, k, v);
+  return next;
+}
+
+export function pendingDocs() {
+  return structuredClone([...pending]);
+}
+
+async function savePending() {
+  if (!pending.size) return true;
+  const batch = new Map(pending);
+  const snapshot = pendingDocs();
+  try {
+    const saved = await changeDocs([...batch.keys()], current => snapshot.map(([id, item]) => {
+      const old = current.get(id);
+      if (item.expected && !matches(old?.data, item.expected)) throw new Error('edit-conflict');
+      const data = item.patch ? applyPatch(old?.data, item.data)
+        : reconcile(loaded.get(id) ?? viewOf(id), item.data, viewOf(id, old?.data));
+      return { id, data, updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1), dirty: 1 };
+    }), { durable: false });
+    saved.forEach(({ id, data }, i) => {
+      const item = snapshot[i][1];
+      if (item.patch) return;
+      // لو اتكتب حرف تاني وإحنا مستنيين، هنقارن النسخة اللي بدأنا بيها في المحاولة الجاية.
+      if (batch.get(id) !== pending.get(id)) loaded.set(id, item.data);
+      else {
+        loaded.set(id, structuredClone(data));
+        if (!equal(item.data, data)) displayDoc(id, data);
+      }
+    });
+  } catch (err) {
+    setStatus(err?.message === 'edit-conflict' ? 'conflict' : 'failed');
+    return false;
+  }
+  // أي تعديل جديد حصل وإحنا بنكتب يفضل في الطابور لحد ما هو كمان يتأكد.
+  for (const [id, item] of batch) if (pending.get(id) === item) pending.delete(id);
+  setStatus(pending.size ? 'saving' : isMemoryOnly() ? 'memory' : 'saved');
+  hooks.saved?.();
+  return true;
+}
+
+async function drain() {
+  while (pending.size) if (!await savePending()) return false;
+  return true;
+}
+
 export function flush() {
   clearTimeout(timer);
-  if (!pending.size) return flushing;
-  const items = [...pending];
-  pending.clear();
-  flushing = flushing.then(async () => {
-    for (const [id, data] of items) {
-      await putDoc({ id, data: structuredClone(data), updatedAt: Date.now(), dirty: 1 });
-    }
-    if (!pending.size) setStatus(isMemoryOnly() ? 'memory' : 'saved');
-    hooks.saved?.();
-  });
+  if (pending.size) flushing = flushing.then(drain, drain);
   return flushing;
 }
 
 // ---------- اليوم ----------
 export async function loadDay(key) {
-  await flush();
-  const doc = await getDoc(`day/${key}`);
+  if (!await flush()) return false;
+  const doc = await getDoc(`day/${key}`, { checked: true });
+  if (pending.has(`day/${key}`) || pending.has(`day/${state.cur}`)) return false;
+  loaded.delete(`day/${state.cur}`);
   state.cur = key;
-  state.day = doc?.data || {};
+  state.day = structuredClone(doc?.data || {});
+  loaded.set(`day/${key}`, structuredClone(state.day));
   if (state.status === 'loading') state.status = isMemoryOnly() ? 'memory' : 'saved';
   emit();
+  return true;
 }
 
 function applyField(obj, k, v) {
@@ -104,23 +188,51 @@ export function setMany(patch) {
 }
 
 /** يعدّل في يوم معيّن حتى لو مش هو المفتوح (المصروف والسطر، والنوم اللي جاي من «الوقت» لليوم اللي جنبه). */
-export async function setKOn(key, k, v) {
-  if (key === state.cur) return setK(k, v);
-  await flush();
-  const doc = await getDoc(`day/${key}`);
-  const data = doc?.data || {};
-  applyField(data, k, v);
-  mark(`day/${key}`, data);
+export function setKOn(key, k, v) {
+  return setManyOn(key, { [k]: v });
+}
+
+function matches(data, expected) {
+  return Object.entries(expected).every(([k, v]) => equal(data?.[k], v));
+}
+
+export async function setManyOn(key, patch, expected) {
+  if (key === state.cur) {
+    if (expected && !matches(state.day, expected)) return false;
+    setMany(patch);
+    return true;
+  }
+  const id = `day/${key}`;
+  const previous = pending.get(id);
+  mark(id, { ...previous?.data, ...patch }, true, { ...expected, ...previous?.expected });
+  return flush();
+}
+
+// بنجهّز كل الأيام والإعدادات قبل أول انتظار، عشان يتكتبوا مع بعض أو يفضلوا في طابور الحفظ.
+export function saveCategoryHours(changes, timeCats) {
+  if (pending.size) throw new Error('changes-pending');
+  for (const { key, before, after } of changes) {
+    if (key === state.cur) setK('hrs', after);
+    else mark('day/' + key, { hrs: after }, true, { hrs: before });
+  }
+  patchSettings({ timeCats });
   return flush();
 }
 
 // ---------- القوايم والإعدادات ----------
 export async function loadLists() {
-  const names = ['tasks', 'ideas', 'metrics', 'periods', 'goals', 'debts', 'recurring', 'savings', 'accounts'];
-  const [setDoc, ...docs] = await Promise.all([getDoc('list/settings'), ...names.map((n) => getDoc(`list/${n}`))]);
+  if (!await flush()) return false;
+  const names = LIST_NAMES;
+  const [setDoc, ...docs] = await Promise.all([getDoc('list/settings', { checked: true }), ...names.map((n) => getDoc(`list/${n}`, { checked: true }))]);
+  if ([...pending.keys()].some(id => id.startsWith('list/'))) return false;
   state.settings = normalizeSettings(setDoc?.data);
-  names.forEach((n, i) => { state[n] = docs[i]?.data?.items || []; });
+  loaded.set('list/settings', structuredClone(state.settings));
+  names.forEach((n, i) => {
+    state[n] = structuredClone(docs[i]?.data?.items || []);
+    loaded.set(`list/${n}`, { items: structuredClone(state[n]) });
+  });
   state.today = dayKeyAt(new Date(), state.settings.dayStart);
+  return true;
 }
 export function saveList(name) {
   mark(`list/${name}`, { items: state[name] });
@@ -192,8 +304,8 @@ export function restoreItem(name, { item, i }) {
 }
 
 /** كل الأيام المتسجلة [{ key, data }]. اليوم المفتوح بييجي من الذاكرة. */
-export async function allDays() {
-  const docs = await allDocs('day/');
+export async function allDays(options) {
+  const docs = await allDocs('day/', options);
   const out = docs.filter((d) => d.id !== `day/${state.cur}`).map((d) => ({ key: d.id.slice(4), data: d.data || {} }));
   out.push({ key: state.cur, data: state.day });
   return out;
@@ -203,8 +315,9 @@ export async function allDays() {
 export async function getDayData(key) {
   if (key === state.cur) return state.day;
   await flush();
-  const doc = await getDoc(`day/${key}`);
-  return doc?.data || {};
+  const id = `day/${key}`;
+  const doc = await getDoc(id, { checked: true });
+  return pending.has(id) ? applyPatch(doc?.data, pending.get(id).data) : doc?.data || {};
 }
 
 /** لو اليوم اتغيّر وإحنا فاتحين التطبيق (عدّت ساعة بداية اليوم). */

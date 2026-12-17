@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = 'b04392045d';
+const VERSION = '91a7028381';
 const FILES = [
   './',
   'index.html',
@@ -131,6 +131,22 @@ function idbPut(doc) {
   }));
 }
 
+// التعديل من الإشعار لازم يشوف آخر كتابة للتبويبات في نفس المعاملة.
+function idbUpdate(id, change) {
+  return openIdb().then((db) => new Promise((resolve, reject) => {
+    const t = db.transaction(STORE, 'readwrite');
+    const store = t.objectStore(STORE);
+    const request = store.get(id);
+    let next;
+    request.onsuccess = () => {
+      next = change(request.result);
+      if (next) store.put(next);
+    };
+    t.oncomplete = () => resolve(next);
+    t.onabort = () => reject(t.error);
+  }));
+}
+
 function dayKeyNow(dayStart = 4) {
   const d = new Date();
   if (d.getHours() < dayStart) d.setDate(d.getDate() - 1);
@@ -188,8 +204,7 @@ async function bgPushDocs(docs) {
     });
     if (!res.ok) return;
     for (const d of docs) {
-      const cur = await idbGet(d.id);
-      if (cur && cur.updatedAt === d.updatedAt) await idbPut({ ...cur, dirty: 0 });
+      await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt ? { ...cur, dirty: 0 } : null);
     }
   } catch { /* محفوظة في IndexedDB وهتترفع أول ما التطبيق يفتح */ }
 }
@@ -225,18 +240,18 @@ async function completeTaskFromNotif(firstId) {
   const dayStart = [3, 4, 5].includes(+setDoc?.data?.dayStart) ? +setDoc.data.dayStart : 4;
   const badgeOn = setDoc?.data?.notify?.badge !== false;
   const today = dayKeyNow(dayStart);
-  const doc = await idbGet('list/tasks');
-  const items = Array.isArray(doc?.data?.items) ? doc.data.items.slice() : [];
-  let target = firstId ? items.find((t) => String(t.id) === String(firstId) && !t.done) : null;
-  if (!target) target = openTodayTasks(items, today)[0] || null;
-  if (!target) {
-    await setBadgeSafe(0, badgeOn);
-    return;
-  }
-  target.done = true;
-  target.dAt = Date.now();
-  const nextDoc = { id: 'list/tasks', data: { items }, updatedAt: Date.now(), dirty: 1 };
-  await idbPut(nextDoc);
+  let target, remaining;
+  const nextDoc = await idbUpdate('list/tasks', doc => {
+    const items = doc?.data?.items || [];
+    remaining = openTodayTasks(items, today);
+    target = firstId ? items.find(t => String(t.id) === String(firstId) && !t.done) : remaining[0];
+    if (!target) return null;
+    target.done = true;
+    target.dAt = Date.now();
+    return { ...doc, updatedAt: Math.max(Date.now(), (doc.updatedAt || 0) + 1), dirty: 1 };
+  });
+  if (!nextDoc) return setBadgeSafe(remaining.length, badgeOn);
+  const { items } = nextDoc.data;
   const hasMore = await showTodayTasksNotif(items, today, { badgeOn, silent: true });
   if (!hasMore) {
     await self.registration.showNotification('عاش! خلّصت كل مهام النهارده ✓', {
@@ -260,10 +275,9 @@ async function completeHabitFromNotif(k, todayArg) {
   const dayStart = [3, 4, 5].includes(+setDoc?.data?.dayStart) ? +setDoc.data.dayStart : 4;
   const today = todayArg || dayKeyNow(dayStart);
   const id = `day/${today}`;
-  const doc = await idbGet(id);
-  const data = { ...(doc?.data || {}), [k]: 2 };
-  const nextDoc = { id, data, updatedAt: Date.now(), dirty: 1 };
-  await idbPut(nextDoc);
+  const nextDoc = await idbUpdate(id, doc => ({
+    id, data: { ...doc?.data, [k]: 2 }, updatedAt: Math.max(Date.now(), (doc?.updatedAt || 0) + 1), dirty: 1,
+  }));
   await notifyClients({ type: 'waraqa-updated', id });
   await bgPushDocs([nextDoc]);
 }

@@ -71,31 +71,33 @@ test('استيراد مستند كتابة بياخد النسخة الأحدث 
 
 // 2026-12-15: بنأخّر نهاية المعاملة عشان نختبر إن «اتحفظ» ماتظهرش قبلها وإن فشل الكتابة مابيضيعش النص
 const disk = new Map();
-let fail = false;
+let fail = false, failRead = false;
 globalThis.indexedDB = {
   open() {
     const request = { result: {
       transaction() {
-        const tx = { objectStore: () => ({
+        const tx = { writes: [], abort() { tx.aborted = true; }, objectStore: () => ({
           get(id) {
             const r = {};
             queueMicrotask(() => r.onsuccess({ target: { result: disk.get(id) } }));
             return r;
           },
           getAll() {
+            if (failRead) throw new Error('read-failed');
             const r = {};
             queueMicrotask(() => r.onsuccess({ target: { result: [...disk.values()] } }));
             return r;
           },
-          put(value) { tx.write = structuredClone(value); },
+          put(value) { tx.writes.push(structuredClone(value)); },
         }) };
         setTimeout(() => {
-          if (fail && tx.write) {
+          if (tx.aborted) return tx.onabort();
+          if (fail && tx.writes.length) {
             tx.error = new Error('quota');
             return tx.onabort();
           }
-          if (tx.write) disk.set(tx.write.id, tx.write);
-          tx.oncomplete();
+          for (const value of tx.writes) disk.set(value.id, value);
+          tx.oncomplete?.();
         }, 2);
         return tx;
       },
@@ -225,7 +227,14 @@ test('الموافقة والذاكرة بيفضلوا بعد الفتح، وم�
   await changeMemory(item, '');
   assert.equal(memoryItems().length, 0);
   await changeMemory(item, item.text);
-  await deleteJournalEntry(writing);
+  const { deleteJournalWithUndo } = await import('../js/journal-store.js');
+  fail = true;
+  try {
+    await assert.rejects(deleteJournalWithUndo(writing), /quota/);
+    assert.equal((await getDoc(writing.id)).data.text, fields.text);
+    assert.equal((await getDoc(local.id)).data.summaryApprovedAt, 55);
+  } finally { fail = false; }
+  const { undo } = await deleteJournalWithUndo(writing);
   await loadJournal();
   assert.equal(memoryItems()[0].text, result.memory);
   for (const a of [local, synced]) {
@@ -234,6 +243,17 @@ test('الموافقة والذاكرة بيفضلوا بعد الفتح، وم�
     assert.equal(tomb.dirty, Number(a === synced));
     assert.ok(!journal.analyses.some(d => d.id === a.id));
   }
+  await undo();
+  await loadJournal();
+  const restored = await getDoc(writing.id);
+  assert.equal(restored.data.text, fields.text);
+  assert.equal(restored.data.revision, 3);
+  for (const a of [local, synced]) {
+    const analysis = journal.analyses.find(d => d.id === a.id);
+    assert.deepEqual(analysis.data, { ...(a === local ? approved : synced.data), entryRevision: 3 });
+    assert.equal(analysis.dirty, Number(a === synced));
+  }
+  await assert.rejects(undo(), /journal-conflict/);
 });
 
 test('النسخة العادية بتستبعد المحلي وبتحافظ على وقت المسح بعد الاستيراد', async () => {
@@ -251,4 +271,63 @@ test('النسخة العادية بتستبعد المحلي وبتحافظ ع�
   await exportFile();
   assert.ok(!exported.docs.some(d => d.id.startsWith('local/')));
   assert.deepEqual(exported.docs.find(d => d.id === id), doc(id, deleted));
+});
+
+test('استيراد النسخة يتوقف بالكامل لو المعاملة فشلت', async () => {
+  const id = 'day/2026-12-01';
+  fail = true;
+  try {
+    await assert.rejects(importFile({ text: async () => JSON.stringify({ app: BACKUP_APP,
+      docs: [{ id, data: { mood: 3 } }, { id: 'list/accounts', data: { items: [] } }] }) }));
+    assert.equal(await getDoc(id), null);
+  } finally { fail = false; }
+});
+
+test('لو التخزين رفض المهمة تفضل معلّقة وتتكتب لما نجرب تاني', async () => {
+  const { state, addTask, flush, loadLists } = await import('../js/store.js');
+  await loadLists();
+  fail = true;
+  const id = addTask('حفظها مهم');
+  try {
+    assert.equal(await flush(), false);
+    assert.equal(state.status, 'failed');
+    assert.equal((await getDoc('list/tasks'))?.data.items.some(x => x.id === id) || false, false);
+  } finally { fail = false; }
+  assert.equal(await flush(), true);
+  assert.ok((await getDoc('list/tasks')).data.items.some(x => x.id === id));
+});
+
+test('فشل قراءة قاعدة البيانات يوقف التصدير من غير إنشاء ملف', async () => {
+  failRead = true;
+  try { await assert.rejects(exportFile(), /read-failed/); }
+  finally { failRead = false; }
+});
+
+test('انتظار الحفظ يشمل التعديلات اللي حصلت أثناء الكتابة', async () => {
+  const { addTask, flush } = await import('../js/store.js');
+  addTask('قبل');
+  const saving = flush();
+  await Promise.resolve();
+  const id = addTask('أثناء');
+  assert.equal(await saving, true);
+  assert.ok((await getDoc('list/tasks')).data.items.some(x => x.id === id));
+});
+
+test('دمج مجالات الوقت يحفظ الأيام والإعدادات مع بعض حتى مع إعادة المحاولة', async () => {
+  const { saveCategoryHours, state, flush, setKOn } = await import('../js/store.js');
+  const before = { 10: { c: 'work' } };
+  const after = { 10: { c: 'learn' } };
+  const changes = ['2026-06-03', '2026-06-04'].map(key => ({ key, before, after }));
+  for (const { key } of changes) await setKOn(key, 'hrs', before);
+  const settings = await getDoc('list/settings');
+  const cats = state.settings.timeCats.filter(x => x.id !== 'work');
+  fail = true;
+  try {
+    assert.equal(await saveCategoryHours(changes, cats), false);
+    for (const { key } of changes) assert.deepEqual((await getDoc('day/' + key)).data.hrs, before);
+    assert.deepEqual(await getDoc('list/settings'), settings);
+  } finally { fail = false; }
+  assert.equal(await flush(), true);
+  for (const { key } of changes) assert.deepEqual((await getDoc('day/' + key)).data.hrs, after);
+  assert.deepEqual((await getDoc('list/settings')).data.timeCats, cats);
 });

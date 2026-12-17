@@ -91,6 +91,7 @@ export function renderHeader(s, ctx = {}) {
 
 const SAVE = {
   loading: ['بيحمّل…', '', 'wait'], saving: ['بيحفظ…', '', 'wait'],
+  failed: ['الحفظ ماكملش', 'alert', 'warn'], conflict: ['تعديل متعارض', 'alert', 'warn'],
   memory: ['مش بيتحفظ على الجهاز', 'alert', 'warn'], saved: ['على الجهاز', 'check', 'ok'],
 };
 const SYNC = {

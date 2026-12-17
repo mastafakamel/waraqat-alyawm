@@ -920,6 +920,24 @@ export function setHalf(entry, half, part = {}) {
   return packHour(halves[0], halves[1]);
 }
 
+/** بنرجّع الخانات اللي العملية غيّرتها بس، وبنوقف لو اتكتب فوقها بعد كده. */
+export function undoHours(before, after, current) {
+  const out = { ...current };
+  for (const h of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (same(before[h], after[h])) continue;
+    const a = hourSlots(before[h]), b = hourSlots(after[h]), now = hourSlots(current[h]);
+    for (const i of [0, 1]) {
+      if (same(a[i], b[i])) continue;
+      if (!same(now[i], b[i])) return null;
+      now[i] = a[i];
+    }
+    const restored = packHour(...now);
+    if (restored) out[h] = restored;
+    else delete out[h];
+  }
+  return out;
+}
+
 /** الساعة كلها (half = null)، أو نص منها (الساعة الكاملة: النص الأول فيه ملاحظتها، والتاني من غير ملاحظة). */
 export function hourPartAt(entry, half) {
   if (half == null) return { c: entry?.c || '', t: entry?.t || '' };
@@ -2711,8 +2729,27 @@ export function acLastCheck(acc) {
 }
 
 // ---------- النسخة الاحتياطية والمزامنة ----------
+export const LIST_NAMES = ['tasks', 'ideas', 'metrics', 'periods', 'goals', 'debts', 'recurring', 'savings', 'accounts'];
 export const BACKUP_APP = 'waraqat-alyawm';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// الحركات القديمة مالهاش معرّف. بنطابق كل نسخة من الحركة مرة واحدة حتى لو المبلغ والوصف اتكرروا.
+function mergeRows(local, incoming, newer, adjustments = false) {
+  const out = local.slice();
+  const indices = new Map();
+  const key = row => adjustments && row.first ? 'opening' : row.id != null ? 'id:' + row.id : JSON.stringify(row, Object.keys(row).sort());
+  local.forEach((row, i) => {
+    const k = key(row);
+    if (!indices.has(k)) indices.set(k, []);
+    indices.get(k).push(i);
+  });
+  for (const row of incoming) {
+    const i = indices.get(key(row))?.shift();
+    if (i === undefined) out.push(row);
+    else if (newer && (row.id != null || (adjustments && row.first))) out[i] = row;
+  }
+  return out;
+}
 
 export function mergeDoc(id, local, incoming) {
   if (!incoming?.data || typeof incoming.data !== 'object') return null;
@@ -2729,24 +2766,75 @@ export function mergeDoc(id, local, incoming) {
     for (const it of incoming.data.items || []) {
       const i = items.findIndex((x) => String(x.id) === String(it.id));
       if (i < 0) items.push(it);
-      else if (newer) items[i] = it;
+      else {
+        const prev = items[i];
+        const item = { ...(newer ? it : prev) };
+        for (const k of ['moves', 'pays', 'adj']) {
+          if (prev[k] || it[k]) item[k] = mergeRows(prev[k] || [], it[k] || [], newer, k === 'adj');
+        }
+        items[i] = item;
+      }
     }
     data = { ...local.data, items };
   } else {
     data = { ...local.data };
     for (const [k, v] of Object.entries(incoming.data)) {
-      if ((k === 'm' || k === 'hrs') && v && typeof v === 'object' && data[k] && typeof data[k] === 'object') {
+      if (['exp', 'inc', 'mv', 'tr', 'moments'].includes(k) && Array.isArray(v)) {
+        data[k] = mergeRows(data[k] || [], v, newer);
+      } else if ((k === 'm' || k === 'hrs') && v && typeof v === 'object' && data[k] && typeof data[k] === 'object') {
         data[k] = newer ? { ...data[k], ...v } : { ...v, ...data[k] };
       } else if (!(k in data) || newer) {
         data[k] = v;
       }
     }
   }
+  if (id.startsWith('day/') && data.exp?.length) delete data.noSpend;
   return { data, changed: !same(data, local.data) };
 }
 
-/** بيقرا ملف النسخة الاحتياطية، ولو مش ملفنا بيرمي رسالة مفهومة. */
-export function parseBackup(text) {
+const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const records = xs => Array.isArray(xs) && xs.every(record);
+const hasId = x => (typeof x.id === 'string' && !!x.id.trim()) || Number.isFinite(x.id);
+const validDay = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && addDays(k, 0) === k;
+const strings = (x, keys) => keys.every(k => x[k] == null || typeof x[k] === 'string');
+const validHalf = x => record(x) && strings(x, ['c', 't']);
+function validRows(rows) {
+  if (!records(rows)) return false;
+  const ids = new Set();
+  for (const row of rows) {
+    if (row.id == null) continue;
+    if (!hasId(row) || ids.has(String(row.id))) return false;
+    ids.add(String(row.id));
+  }
+  return true;
+}
+
+function validBackupData(id, data) {
+  if (!record(data)) return false;
+  if (id.startsWith('day/')) {
+    return validDay(id.slice(4)) &&
+      ['moments', 'exp', 'inc', 'mv', 'tr'].every(k => !(k in data) || validRows(data[k])) &&
+      (!data.moments || data.moments.every(m => m.why == null || Array.isArray(m.why))) &&
+      ['hrs', 'm', 'rvw'].every(k => !(k in data) || record(data[k])) &&
+      (!data.hrs || Object.values(data.hrs).every(h => validHalf(h) && (h.b == null || validHalf(h.b)))) &&
+      strings(data, ['nextp', 'npWhere', 'npAt']);
+  }
+  if (id === 'list/settings') {
+    return ['habits', 'habitGroups', 'timeCats', 'lifeAreas'].every(k => !(k in data) || records(data[k])) &&
+      (!data.habits || data.habits.every(h => typeof h.k === 'string' && (h.chips == null || Array.isArray(h.chips)))) &&
+      ['expCats', 'ideaCats', 'projects'].every(k => !(k in data) ||
+        (Array.isArray(data[k]) && data[k].every(x => typeof x === 'string')));
+  }
+  if (isJournalId(id)) return true; // تركيب الكتابة والتحليل بيتراجع قبل الاستيراد في backup.js
+  return validRows(data.items) && data.items.every(x => hasId(x) &&
+    strings(x, ['t', 'n', 'title', 'who']) &&
+    ['steps', 'moves', 'pays', 'adj'].every(k => !(k in x) || validRows(x[k])) &&
+    (id !== 'list/periods' || x.goal == null || (record(x.goal) && (x.goal.steps == null || validRows(x.goal.steps)))) &&
+    ['from', 'to', 'due', 'since'].every(k => !x[k] || validDay(x[k])));
+}
+
+/** المحلي والمستندات المجهولة مابتدخلش. أي مستند معروف تالف يوقف الملف كله. */
+export function parseBackup(text, stats = {}) {
   let j;
   try {
     j = JSON.parse(text);
@@ -2754,9 +2842,24 @@ export function parseBackup(text) {
     throw new Error('الملف ده مش JSON');
   }
   if (!j || j.app !== BACKUP_APP || !Array.isArray(j.docs)) throw new Error('الملف ده مش نسخة من ورقة اليوم');
-  const ok = (d) => d && typeof d.id === 'string' && /^(day\/\d{4}-\d{2}-\d{2}|list\/(tasks|ideas|metrics|periods|goals|settings))$/.test(d.id) && d.data && typeof d.data === 'object';
-  return j.docs.filter(d => ok(d) || (typeof d?.id === 'string' && d.id.startsWith('list/') &&
-    isJournalId(d.id) && d.data && typeof d.data === 'object' && Number.isFinite(d.updatedAt)));
+  if (j.v !== undefined && j.v !== 1) throw new Error('إصدار النسخة دي مش مدعوم');
+  const seen = new Set();
+  stats.skipped = 0;
+  return j.docs.filter(d => {
+    const id = d?.id;
+    if (typeof id !== 'string' || !(/^day\/\d{4}-\d{2}-\d{2}$/.test(id) ||
+        id === 'list/settings' || LIST_NAMES.some(name => id === 'list/' + name) ||
+        (id.startsWith('list/') && isJournalId(id)))) {
+      stats.skipped++;
+      return false;
+    }
+    if (seen.has(id) || !validBackupData(id, d.data) ||
+        ((isJournalId(id) || d.updatedAt !== undefined) && !Number.isSafeInteger(d.updatedAt))) {
+      throw new Error(`النسخة فيها بيانات مش سليمة أو مكررة في ${id}. مفيش حاجة اتغيرت`);
+    }
+    seen.add(id);
+    return true;
+  });
 }
 
 /** المزامنة: آخر تعديل بيكسب على مستوى المستند كله. */
