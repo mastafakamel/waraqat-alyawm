@@ -7,8 +7,8 @@ import {
 import { exportFile, importFile } from './backup.js';
 import { journal, loadJournal, chooseJournalStorage, journalWriter, deleteJournalWithUndo } from './journal-store.js';
 import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storageLabel } from './views/journal.js';
-import { analysisPanel, memorySheet, previewLine } from './views/journal-ai.js';
-import { buildJournalDigest, riskCheck } from './journal.js';
+import { analysisPanel, memorySheet, previewLine, journalOmissionLine } from './views/journal-ai.js';
+import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js';
 import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
 import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt } from './logic.js';
 import {
@@ -49,9 +49,9 @@ import {
   settingsSheet, updateSettings, updateCfgWarn, periodFormSheet, updatePeriodForm, periodDetailSheet, updatePeriodDetail,
   habitFormSheet, timeCatFormSheet, pastPeriodsSheet,
 } from './views/settings.js';
-import { requestReport, requestJournal, aiError, AI_FIELD } from './ai.js';
+import { requestReport, requestJournal, buildDigest, aiError, AI_FIELD } from './ai.js';
 import { initBidi } from './bidi.js';
-import { aiSheet, updateAiSheet } from './views/ai.js';
+import { aiSheet, aiPreviewSheet, filterReportLines, updateAiSheet } from './views/ai.js';
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
 import { patchReview, cycleRule, patchRuleTick, weekStart } from './week.js';
 import {
@@ -592,8 +592,9 @@ function journalContext(entry) {
   const { today, settings, periods } = state;
   const days = allDaysSync();
   const activeId = sysNow().activeProject?.id;
-  const project = projectsPace(state.goals, state.tasks, today, periods, { days, settings, metrics: state.metrics })
-    .find(p => p.id === activeId);
+  const activeGoal = state.goals.find(g => g.id === activeId);
+  const project = journalPlanProject(projectsPace(state.goals, state.tasks, today, periods, { days, settings, metrics: state.metrics })
+    .find(p => p.id === activeId), activeGoal);
   const period = periodOf(periods, today);
   const week = journalWeek(days, today, settings);
   const ex = experimentOf(rulesNow(days, today));
@@ -616,7 +617,9 @@ function drawJournalAI(w) {
 
 function prepareJournal(w) {
   const context = journalContext(w.doc.data);
-  w.ai = { context, entry: w.doc, storage: journal.config.storage, digest: buildJournalDigest(context) };
+  const digestMeta = {};
+  const digest = buildJournalDigest(context, digestMeta);
+  w.ai = { context, entry: w.doc, storage: journal.config.storage, digest, digestMeta };
   drawJournalAI(w);
 }
 
@@ -634,7 +637,8 @@ function journalToggle(el) {
   const extras = [...box.querySelectorAll('[data-jextra]')];
   ai.context.chosenExtra = extras.filter(x => x.checked).map(x => x.dataset.jextra).slice(0, 2);
   for (const x of extras) x.disabled = !x.checked && ai.context.chosenExtra.length >= 2;
-  ai.digest = buildJournalDigest(ai.context);
+  ai.digest = buildJournalDigest(ai.context, ai.digestMeta);
+  box.querySelector('[data-jomitted]').textContent = journalOmissionLine(ai.digestMeta);
   box.querySelector('[data-jline]').textContent = previewLine(ai.context.include);
   box.querySelector('[data-jdigest]').textContent = ai.digest;
 }
@@ -649,7 +653,7 @@ async function sendJournal(w) {
   try {
     reply = await requestJournal(preview.digest, preview.entry.data.text);
   } catch (e) {
-    w.ai = { error: aiError(e, 'journal') };
+    w.ai = { error: aiError(e, 'journal'), left: preview.left };
     return drawJournalAI(w);
   }
   w.ai = { left: reply.left };
@@ -780,7 +784,7 @@ async function journalAction(w, a, kind, id) {
     const dayKey = addDays(state.today, 1);
     return applyTomorrow({ ...step, journal: true }, { quiet: true, after: () => {
       openNamed('nextp');
-      recordDecision(a, { kind: 'tomorrow', dayKey });
+      recordDecision(a, { kind: 'tomorrow', dayKey, expectedText: step.what });
     } });
   }
   if (kind === 'step') {
@@ -807,7 +811,7 @@ async function journalAction(w, a, kind, id) {
     await writeDayKey(sat, 'rvw', patchReview(rules, { rule: 0, value: step.what }));
     w.ai = { left: w.ai?.left };
     toast('بقت تجربة الأسبوع الجاي');
-    return recordDecision(a, { kind: 'experiment', ruleWeek: addDays(sat, 7), ruleSlot: 0 });
+    return recordDecision(a, { kind: 'experiment', ruleWeek: addDays(sat, 7), ruleSlot: 0, expectedText: step.what });
   }
 }
 
@@ -2237,20 +2241,34 @@ async function login(form, isNew) {
 // ---------- تقرير الذكاء الاصطناعي ----------
 function openAi(kind) {
   if (state.day[AI_FIELD[kind]]?.t) return openSheet(aiSheet(kind, state));
-  return makeReport(kind);
+  return previewReport(kind);
 }
-async function makeReport(kind) {
-  if (state.aiBusy) return undefined;
+let reportPreview = null;
+async function previewReport(kind) {
+  if (state.aiBusy) return;
   if (!configured()) return toastErr(aiError({ code: 'off' }));
   if (state.sync === 'signedout') return toastErr(aiError({ signedOut: true }));
+  try {
+    const key = state.cur;
+    const digest = await buildDigest(kind, key);
+    if (state.cur !== key) return;
+    reportPreview = { kind, key };
+    openSheet(aiPreviewSheet(kind, digest));
+  } catch (e) { toastErr(aiError(e)); }
+}
+async function makeReport(kind) {
+  if (state.aiBusy || reportPreview?.kind !== kind || reportPreview.key !== state.cur) return undefined;
+  const digest = sheetEl()?.querySelector('[data-role="aidigest"]')?.value;
+  if (typeof digest !== 'string' || digest.trim().length < 10 || digest.length > 12000) return toastErr(aiError({ code: 'digest_size' }));
   const key = state.cur;
   state.aiBusy = kind;
   render();
   try {
-    const r = await requestReport(kind);
+    const r = await requestReport(kind, digest);
+    reportPreview = null;
     toast(Number.isFinite(r.left) ? `التقرير جاهز، فاضلك ${fmtNum(r.left)} النهارده` : 'التقرير جاهز');
     const sh = sheetEl();
-    if (state.cur === key && (!sh || sh.querySelector('[data-act="airegen"]'))) openSheet(aiSheet(kind, state));
+    if (state.cur === key && (!sh || sh.querySelector('[data-act="airegen"]') || sh.querySelector('[data-role="aidigest"]'))) openSheet(aiSheet(kind, state));
   } catch (e) {
     toastErr(aiError(e));
   } finally {
@@ -4154,7 +4172,13 @@ document.addEventListener('click', async (e) => {
     case 'ssignup': return login(b.closest('form'), true);
     case 'ssync': return syncNow().then(() => refreshDaysCache());
     case 'ai': return openAi(b.dataset.kind);
-    case 'airegen': return makeReport(b.dataset.kind);
+    case 'airegen': return previewReport(b.dataset.kind);
+    case 'aisend': return makeReport(b.dataset.kind);
+    case 'aifilter': {
+      const field = sheetEl()?.querySelector('[data-role="aidigest"]');
+      if (field) field.value = filterReportLines(field.value, b.dataset.filter);
+      return;
+    }
     case 'ainext': {
       // «خطوة لبكرة» من التقرير → نفس فورم بكرة الواحد (applyTomorrow): لو فيه أولوية معتمدة بيسألك الأول
       const nx = reportNext(state.day.ai?.t);

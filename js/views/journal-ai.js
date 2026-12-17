@@ -18,6 +18,11 @@ export function previewLine(include) {
   return omitted.length ? `هيتبعت كلامك مع اللي اخترته. استبعدت ${omitted.join('، ')}.` : 'هيتبعت كلامك، وآخر تحليل وافقت عليه، واللي فاكره عنك، وملخص خطتك وأسبوعك.';
 }
 
+export function journalOmissionLine(meta = {}) {
+  if (meta.truncatedEntry) return 'الكتابة الحالية اتقصّ منها جزء بسبب حد الحروف.';
+  return meta.omitted?.length ? `اتشال بسبب حد الحروف: ${meta.omitted.join('، ')}.` : '';
+}
+
 function preview(ai) {
   const { include, analyses, chosenExtra } = ai.context;
   const checks = JOURNAL_SECTIONS.map(key => `<label><input type="checkbox" data-jsection="${key}" ${include[key] === false ? '' : 'checked'}>${labels[key]}</label>`).join('');
@@ -28,6 +33,8 @@ function preview(ai) {
     <small>متابعة آخر قرار لو موجودة ومختارها. التحليل الجديد · ${storageLabel(ai.storage)}</small>
     <details data-joptions><summary>غيّر</summary>
       ${checks}${extras ? `<b>ملخصات زيادة، اختار اتنين بالكتير</b>${extras}` : ''}
+      <small>النص المعروض هنا وحده هو اللي هيتبعت. بيانات الفلوس مستبعدة من ملخص المشروع تلقائيًا، وراجع كلامك وملخصاتك لو فيها أرقام خاصة.</small>
+      <small data-jomitted>${esc(journalOmissionLine(ai.digestMeta))}</small>
       <b>ده اللي هيتبعت بالظبط</b><pre dir="auto" data-nobidi data-jdigest>${esc(ai.digest)}</pre>
     </details>
     ${group(button('send', 'ابعت') + button('cancel', 'لأ'))}</section>`;
@@ -70,7 +77,8 @@ export function analysisPanel(w, docs) {
   const quota = Number.isFinite(ai.left) ? `<small>فاضل ${ai.left ? fmtNum(ai.left) : 'صفر'} تحليلات النهارده</small>` : '';
   if (ai.risk || (docs.length && riskCheck([w.fields.title, w.fields.text].join(' '))) ||
       (docs[0]?.data.result.safety === 'risk' && w.doc.data.revision === docs[0].data.entryRevision)) return safetyCard + quota;
-  if (ai.invalid) return `<p role="alert">${esc(ai.error)}</p>${quota}`;
+  // The invalid response still consumes quota; keep previous analyses and a retry action visible.
+  if (ai.invalid) return `<p role="alert">${esc(ai.error)}</p>${quota}${group(button('start', 'جرّب تحليل جديد'))}${docs.map(d => analysisCard(d, w.doc?.data.revision, ai)).join('')}`;
   if (ai.busy) return '<p role="status">براجع كلامك…</p>';
   if (ai.ack) return `<section class="panel ja-card"><p>التحليل محتاج يبعت الكلام لـ Groq عن طريق Supabase. راجع اللي هيتبعت، وشيل أي تفاصيل مش عايز تشاركها.</p>
     ${group(button('ack', 'كمّل') + button('cancel', 'لأ'))}</section>`;

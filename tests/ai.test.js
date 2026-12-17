@@ -88,3 +88,23 @@ test('الأخطاء بتترجم لرسايل مفهومة', async () => {
   const out = await requestReport('day').catch((x) => x);
   assert.equal(aiError(out), 'ادخل بحسابك الأول: الإعدادات ← المزامنة');
 });
+
+
+test('المعاينة هي النص المرسل حرفيًا والفلاتر مساعدة فقط', async () => {
+  globalThis.document = globalThis.window = { addEventListener() {} };
+  const { aiPreviewSheet, filterReportLines } = await import('../js/views/ai.js');
+  const original = 'أهم حاجة حصلت: شيء خاص\nالفلوس: صرف 1250 جنيه\nالمزاج: 4 من 5';
+  const sheet = aiPreviewSheet('day', original);
+  assert.match(sheet.body, /راجع النص كله/);
+  assert.match(sheet.body, /data-role="aidigest"/);
+  assert.equal(filterReportLines(original, 'money'), 'أهم حاجة حصلت: شيء خاص\nالمزاج: 4 من 5');
+  assert.equal(filterReportLines(original, 'notes'), 'الفلوس: صرف 1250 جنيه\nالمزاج: 4 من 5');
+  await session();
+  await loadDay('2026-11-20');
+  server.reply = { json: { text: 'تقرير', left: 3 } };
+  await requestReport('day', 'المزاج: 4 من 5');
+  assert.equal(server.calls.at(-1).body.digest, 'المزاج: 4 من 5');
+  const before = server.calls.length;
+  await assert.rejects(requestReport('day', 'قصير'), e => e.code === 'digest_size');
+  assert.equal(server.calls.length, before);
+});

@@ -109,18 +109,27 @@ export function approvedSummaries(analyses) {
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+// The plan excerpt must not turn an old spending/income target into journal AI context.
+export function journalPlanProject(project, goal) {
+  return ['income', 'exp_cap'].includes(goal?.src?.kind) ? null : project;
+}
+
 export const JOURNAL_SECTIONS = ['memory', 'last', 'plan', 'week', 'followUp'];
 
-export function buildJournalDigest({ entry, memory, analyses = [], chosenExtra = [], plan, week, followUp, include = {} }) {
+export function buildJournalDigest({ entry, memory, analyses = [], chosenExtra = [], plan, week, followUp, include = {} }, meta = null) {
+  if (meta) { meta.omitted = []; meta.truncatedEntry = false; }
   const e = entry.data || entry;
   const body = ['الكتابة الحالية', e.title, e.text].filter(Boolean).join('\n');
   const limit = 12000;
   const marker = '\n[باقي الكتابة اتقصّ عشان حد الحروف]';
-  if (body.length > limit) return body.slice(0, limit - marker.length).replace(/[\uD800-\uDBFF]$/, '') + marker;
+  if (body.length > limit) {
+    if (meta) meta.truncatedEntry = true;
+    return body.slice(0, limit - marker.length).replace(/[\uD800-\uDBFF]$/, '') + marker;
+  }
   const parts = [];
   const add = (key, label, lines, priority) => {
     const content = lines.filter(Boolean).join('\n');
-    if (content && include[key] !== false) parts.push({ text: '\n\n' + label + '\n' + content, priority });
+    if (content && include[key] !== false) parts.push({ text: '\n\n' + label + '\n' + content, label, priority });
   };
   const [last, ...older] = approvedSummaries(analyses);
   add('memory', 'اللي فاكره عنك', (memory?.items || memory || []).map(m => m.text), 3);
@@ -145,7 +154,10 @@ export function buildJournalDigest({ entry, memory, analyses = [], chosenExtra =
   let left = limit - body.length;
   for (const part of [...parts].sort((a, b) => b.priority - a.priority)) {
     if (part.text.length <= left) left -= part.text.length;
-    else part.text = '';
+    else {
+      if (meta) meta.omitted.push(part.label);
+      part.text = '';
+    }
   }
   return body + parts.map(p => p.text).join('');
 }

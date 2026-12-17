@@ -580,7 +580,6 @@ function optionalClose(s, closeOpen) {
   const drawer = closeOpen ? `<div class="eod-drawer">
       ${row({ sheet: 'top', t: 'أهم حاجة حصلت', sub: ts, subCls: tc, st: tst })}
       ${row({ sheet: 'post', t: 'قرار وتأجيل', sub: ps, subCls: pc, st: pst })}
-      <button class="eod-btn ai" type="button" data-act="ai" data-kind="day">تقرير اليوم (AI)</button>
     </div>` : '';
   return `<button class="eod-more" type="button" data-act="eodtoggle" aria-expanded="${!!closeOpen}">
       <span>زيادة لو حابب<small>أهم حاجة حصلت، وأجّلت إيه، وتقرير اليوم${loggedN ? `، اتكتب ${fmtNum(loggedN)}` : ''}</small></span>${ic(P.chev)}

@@ -4137,10 +4137,16 @@ export function decisionStatus(action, { days = [], tasks = [], goals = [], toda
   if (kind === 'task') return status(target(tasks));
   if (kind === 'step') return status(target(goals)?.steps?.find(s => String(s.id) === String(stepId)));
   if (kind === 'tomorrow') {
+    const expected = String(action.expectedText || '').trim();
+    const source = days.find(d => d.key === addDays(dayKey, -1))?.data;
+    if (!expected || String(source?.nextp || '').trim() !== expected) return 'unknown';
     if (['1', 1, true].includes(days.find(d => d.key === dayKey)?.data?.npDone)) return 'done';
     return dayKey >= today ? 'open' : 'unknown';
   }
   if (kind === 'experiment' && ruleWeek) {
+    const expected = String(action.expectedText || '').trim();
+    const source = days.find(d => d.key === addDays(ruleWeek, -7))?.data?.rvw?.next?.[ruleSlot];
+    if (!expected || String(source || '').trim() !== expected) return 'unknown';
     const end = addDays(ruleWeek, 6);
     const ticks = days.filter(d => d.key >= ruleWeek && d.key <= end && d.key <= today)
       .map(d => d.data?.rvt?.[ruleSlot]).filter(v => v === 2 || v === -1);

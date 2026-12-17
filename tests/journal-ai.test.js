@@ -4,14 +4,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as moduleApi from 'node:module';
-import { journalId, isJournalId, validateJournalResult, riskCheck, buildJournalDigest } from '../js/journal.js';
+import { journalId, isJournalId, validateJournalResult, riskCheck, buildJournalDigest, journalPlanProject } from '../js/journal.js';
 import { decisionStatus, followUpLine, journalWeek, mergeDoc, parseBackup, BACKUP_APP } from '../js/logic.js';
 import { requestJournal, aiError } from '../js/ai.js';
 import { state } from '../js/store.js';
 import { allDocs } from '../js/db.js';
 
 globalThis.document = globalThis.window = { addEventListener() {} };
-const { analysisCard, analysisPanel, openDecisionRows } = await import('../js/views/journal-ai.js');
+const { analysisCard, analysisPanel, openDecisionRows, journalOmissionLine } = await import('../js/views/journal-ai.js');
 const entry = { title: 'وقت فاضي', text: 'نفسي أتعلم أرسم' };
 const valid = {
   safety: 'ok', understood: 'عايز تتعلم الرسم', facts: ['قلت إنك مهتم بالرسم'],
@@ -73,6 +73,13 @@ test('الكتابة الحالية قبل السياق حتى لو عدّت ا�
   assert.ok(cut.length <= 12000);
   assert.match(cut, /^الكتابة الحالية\nس+/);
   assert.match(cut, /اتقصّ/);
+  const meta = {};
+  buildJournalDigest({ entry: { text }, memory }, meta);
+  assert.deepEqual(meta.omitted, ['اللي فاكره عنك']);
+  assert.match(journalOmissionLine(meta), /اتشال بسبب حد الحروف/);
+  buildJournalDigest({ entry: { text: text + text } }, meta);
+  assert.equal(meta.truncatedEntry, true);
+  assert.match(journalOmissionLine(meta), /الكتابة الحالية اتقصّ/);
 });
 
 test('اختيار السياق بيستبعد أي كتابة قديمة وأي بيانات فلوس أو لحظات، وبياخد الملخصات الموافق عليها بس', () => {
@@ -96,6 +103,14 @@ test('اختيار السياق بيستبعد أي كتابة قديمة وأي
   const week = journalWeek([{ key: '2026-12-15', data: { sleep: '23:00', wake: '06:00' } }], '2026-12-15', { sleepWake: '06:30' });
   assert.equal(week.wake.on, 1);
   assert.equal(week.logged, 1);
+});
+
+test('الهدف المالي القديم لا يدخل سياق تحليل الكتابة كخطة', () => {
+  const pace = { t: 'مصروف الأسبوع', cur: 1300, total: 1000, next: '' };
+  assert.equal(journalPlanProject(pace, { src: { kind: 'exp_cap' } }), null);
+  assert.equal(journalPlanProject(pace, { src: { kind: 'income' } }), null);
+  assert.deepEqual(journalPlanProject(pace, { src: { kind: 'habit' } }), pace);
+  assert.doesNotMatch(buildJournalDigest({ entry, plan: { project: journalPlanProject(pace, { src: { kind: 'exp_cap' } }) } }), /1300|1000/);
 });
 
 test('الموافقة الأولانية منفصلة عن الإرسال، والمعاينة بتعرض النص نفسه وبترجّع اختيارات المشاركة', () => {
@@ -144,10 +159,13 @@ test('الرد الناقص أو البايظ مبيتخزنش ومبيطلعش 
   const r = await requestJournal('مثال تجربة', '', async () => ({ text: 'oops', left: 3 }));
   assert.equal(r.ok, false);
   const panel = analysisPanel({ fields: entry, ai: { invalid: true, error: 'رد ناقص', left: r.left } }, []);
-  assert.doesNotMatch(panel, /<button/);
+  assert.match(panel, /data-v="start".*جرّب تحليل جديد/);
+  assert.doesNotMatch(panel, /data-v="tomorrow"|data-v="task"/);
   assert.match(panel, /رد ناقص.*فاضل ٣/);
+  const old = analysisPanel({ fields: entry, doc: { data: { revision: 1 } }, ai: { invalid: true, error: 'رد ناقص' } }, [doc(valid)]);
+  assert.match(old, /اللي فهمته منك/);
   assert.deepEqual(await allDocs(), before);
-  assert.match(aiError({ status: 400, code: 'bad_request' }, 'journal'), /تتنشر تاني/);
+  assert.match(aiError({ status: 400, code: 'bad_request' }, 'journal'), /راجع حجم النص/);
 });
 
 test('تعليمات جوه الكتابة أو مفاتيح زيادة في الرد مش بتغيّر أي حاجة في التطبيق', async () => {
@@ -172,17 +190,24 @@ test('المتابعة بتقرا من الهدف، والمجهول غير ما
     assert.equal(status('task', { targetId: id }), value);
     assert.equal(status('step', { targetId: 'g', stepId: id }), value);
   }
-  assert.equal(status('tomorrow', { dayKey: '2026-12-16' }), 'open');
-  assert.equal(status('tomorrow', { dayKey: '2026-12-14' }), 'unknown');
-  ctx.days = [{ key: '2026-12-14', data: { npDone: '1' } }];
-  assert.equal(status('tomorrow', { dayKey: '2026-12-14' }), 'done');
-  const experiment = { ruleWeek: '2026-12-05', ruleSlot: 0 };
+  assert.equal(status('tomorrow', { dayKey: '2026-12-16' }), 'unknown'); // legacy decision has no bound text
+  ctx.days = [{ key: '2026-12-15', data: { nextp: 'ارسم دايرة' } }];
+  const tomorrow = { dayKey: '2026-12-16', expectedText: 'ارسم دايرة' };
+  assert.equal(status('tomorrow', tomorrow), 'open');
+  ctx.days.push({ key: '2026-12-16', data: { npDone: '1' } });
+  assert.equal(status('tomorrow', tomorrow), 'done');
+  ctx.days[0].data.nextp = 'خطوة تانية';
+  assert.equal(status('tomorrow', tomorrow), 'unknown');
+  const experiment = { ruleWeek: '2026-12-12', ruleSlot: 0, expectedText: 'ارسم دايرة' };
   assert.equal(status('experiment', experiment), 'unknown');
-  assert.equal(status('experiment', { ...experiment, ruleWeek: '2026-12-12' }), 'open');
-  ctx.days = [5, 6, 7].map(i => ({ key: '2026-12-0' + i, data: { rvt: { 0: -1, 1: 2 } } }));
+  ctx.days = [{ key: '2026-12-05', data: { rvw: { next: ['ارسم دايرة'] } } }];
+  assert.equal(status('experiment', experiment), 'open');
+  ctx.days.push(...[12, 13, 14].map(i => ({ key: '2026-12-' + i, data: { rvt: { 0: -1, 1: 2 } } })));
   assert.equal(status('experiment', experiment), 'failed');
-  ctx.days.push({ key: '2026-12-09', data: { rvt: { 0: 2 } } });
+  ctx.days.push({ key: '2026-12-15', data: { rvt: { 0: 2 } } });
   assert.equal(status('experiment', experiment), 'done');
+  ctx.days[0].data.rvw.next[0] = 'تجربة جديدة';
+  assert.equal(status('experiment', experiment), 'unknown');
   const a = doc(valid);
   a.data.acceptedAction = { kind: 'task' };
   for (const s of ['open', 'unknown', 'done', 'failed']) {

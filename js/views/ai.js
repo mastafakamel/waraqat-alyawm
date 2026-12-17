@@ -48,6 +48,28 @@ export function aiSection(s) {
     </section>`;
 }
 
+// The editable preview is the exact request body; no digest is rebuilt after confirmation.
+export function aiPreviewSheet(kind, digest) {
+  return {
+    label: `مراجعة ${TITLE[kind]}`,
+    head: `<h2>راجع اللي هيتبعت</h2>`,
+    body: `<p class="note">التحليل هيبعت النص ده إلى Groq عن طريق Supabase. ممكن يحتوي على ملاحظات شخصية ومبالغ من تسجيلاتك. احذف أي سطر أو قسم مش عايز تشاركه قبل الإرسال.</p>
+      <p class="note">الأزرار دي بتشيل سطور واضحة فقط؛ راجع النص كله قبل ما تبعت.</p>
+      <div class="ja-actions"><button type="button" class="b-sec" data-act="aifilter" data-filter="money">شيل سطور الفلوس</button>
+      <button type="button" class="b-sec" data-act="aifilter" data-filter="notes">شيل سطور الملاحظات</button></div>
+      <textarea class="fld" data-role="aidigest" aria-label="النص اللي هيتبعت" rows="16" maxlength="12000" dir="auto">${esc(digest)}</textarea>
+      <small>النص اللي في الخانة هو اللي هيتبعت بالضبط. من ١٠ لـ ١٢٠٠٠ حرف.</small>`,
+    foot: `<div class="foot2"><button class="b-sec" type="button" data-close>لأ</button>
+      <button class="b-pri" type="button" data-act="aisend" data-kind="${kind}">ابعت وحلّل</button></div>`,
+  };
+}
+
+export function filterReportLines(digest, category) {
+  const pattern = category === 'money' ? /الفلوس|المصاريف|مصروف|صرف |دخل|صافي|ميزاني|جنيه|سقف المصروف|تحويش|ادخار|\bexp_cap\b/
+    : /أهم حاجة|أولوية بكرة|تفاصيل الساعات|رفع طاقته|وطّى طاقته|اتعلم:|توتر:|قرار:|أجّل:|الناتج:|لحظات|أنماط محسوبة/;
+  return String(digest).split('\n').filter(line => !pattern.test(line)).join('\n');
+}
+
 function when(at) {
   const d = new Date(at);
   return `${shortDate(at)}، الساعة ${d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`;
@@ -75,7 +97,7 @@ export function aiSheet(kind, s) {
     ? `<p class="note" style="margin:0">${range}</p>
       <div class="airep">${reportHtml(rep.t)}</div>
       ${kind === 'day' ? nextBox(rep, s) : ''}
-      <p class="note" style="margin:0">اتعمل ${when(rep.at)}. الملخص بيتبعت لـ Groq من غير اسمك ولا إيميلك.</p>`
+      <p class="note" style="margin:0">اتعمل ${when(rep.at)}. التقرير اتبعت لـ Groq عبر Supabase بالنص اللي راجعته قبل الإرسال.</p>`
     : '<p class="empty-s">لسه مفيش تقرير.</p>';
   return {
     label: TITLE[kind],

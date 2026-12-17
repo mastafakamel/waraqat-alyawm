@@ -67,9 +67,10 @@ export async function buildDigest(kind, key = state.cur) {
 }
 
 /** يطلب التقرير ويحفظه في اليوم اللي اتطلب له (حتى لو اتنقلت ليوم تاني وإحنا مستنيين). بيرجّع { text, left }. */
-export async function requestReport(kind) {
+export async function requestReport(kind, reviewedDigest = null) {
   const key = state.cur;
-  const digest = await buildDigest(kind, key);
+  const digest = reviewedDigest == null ? await buildDigest(kind, key) : reviewedDigest;
+  if (typeof digest !== 'string' || digest.trim().length < 10 || digest.length > 12000) throw Object.assign(new Error('digest-size'), { code: 'digest_size' });
   const r = await callFunction('report', { kind, digest });
   await setKOn(key, AI_FIELD[kind], { t: r.text, at: Date.now() });
   return { text: r.text, left: r.left };
@@ -77,7 +78,8 @@ export async function requestReport(kind) {
 
 /** رسالة مفهومة لأي غلط. */
 export function aiError(e, kind = '') {
-  if (kind === 'journal' && e?.status === 400 && e.code === 'bad_request') return 'دالة report على Supabase محتاجة تتنشر تاني (README)';
+  if (e?.code === 'digest_size') return 'النص اللي هيتبعت لازم يكون من ١٠ لـ ١٢٠٠٠ حرف';
+  if (e?.status === 400 && e.code === 'bad_request') return 'الطلب مرفوض: راجع حجم النص اللي هيتبعت وجرّب تاني';
   if (e?.signedOut || e?.code === 'signed_out') return 'ادخل بحسابك الأول: الإعدادات ← المزامنة';
   if (e?.code === 'off') return 'المزامنة مش متظبطة، والتقرير محتاجها';
   if (e?.capped) return 'المزامنة وصلت حد النهارده، جرّب بكرة';
