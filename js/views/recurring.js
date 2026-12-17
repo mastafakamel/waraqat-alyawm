@@ -1,7 +1,7 @@
 // views/recurring.js — «الثابت كل شهر»: الدخل الثابت، والمصاريف الثابتة، والأقساط، والجمعية.
 // بتتعرّف مرة، وفي ميعادها بتظهر في «مستحق النهارده» وتتسجل بدوسة. الدفع نفسه في مستند اليوم (logic.js: rcState).
 
-import { RC_KINDS, INC_CATS, rcState, rcMonthly, monthName, fmtNum, shortDate } from '../logic.js';
+import { RC_KINDS, INC_CATS, rcState, rcMonthly, monthName, fmtMoney as fmtNum, shortDate } from '../logic.js';
 import { delLink, esc } from '../ui.js';
 
 const KIND = Object.fromEntries(RC_KINDS);

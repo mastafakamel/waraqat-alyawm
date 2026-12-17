@@ -184,3 +184,12 @@ test('الخطة بتفتح الصورة كاملة والتحدّي بيبان 
   assert.match(render(), /class="rv-pbar"/);
   assert.match(lifeAreaFormSheet({ roles: 'دور، test' }, true).body, /value="دور، test"/);
 });
+
+test('حياتي تعرض الإجمالي والمستهلك من السقف كل واحد بقيمته', () => {
+  const days = [{ key: today, data: { exp: [{ a: 1300, rc: 'rent', c: 'بيت' }, { a: 100, c: 'أكل' }] } }];
+  const { render } = page({ config: { budget: 1000 }, days });
+  const html = render();
+  assert.match(html, /إجمالي المصروفات/);
+  assert.match(html, /المستهلك من سقف ١٬٠٠٠ ج: ١٠٠ ج/);
+  assert.match(html, /١٬٤٠٠/);
+});

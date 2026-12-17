@@ -1,7 +1,7 @@
 // views/debts.js — «اللي عليّا واللي ليّا»: سلف عليك لناس، وفلوس ليك عند ناس، والدفعات على مراحل.
 // السداد مش صرف ولا دخل، فمابيدخلش في مصاريف اليوم ولا السقف (logic.js: debtsView).
 
-import { debtLeft, debtPaid, debtsView, fmtNum, shortDate } from '../logic.js';
+import { debtLeft, debtPaid, debtsView, fmtMoney as fmtNum, shortDate } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 
 const DIRS = [['owe', 'عليّا لحد'], ['owed', 'ليّا عند حد']];

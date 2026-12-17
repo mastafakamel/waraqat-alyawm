@@ -158,9 +158,9 @@ function moneyLine(m, hidden) {
       <b>فلوسي الشهر ده</b>
       ${hidden ? '<span class="life-muted">الأرقام مخفية</span>' : `
         <span class="life-wrap"><b class="life-num">${amount(m.spent)}</b>
-          <small>${m.cap ? 'من سقف ' + amount(m.cap) : 'من غير سقف'}</small></span>
-        ${m.cap > 0 ? track(m.spent, m.cap, m.spent > m.cap) : ''}
-        <small>محوّش ${amount(m.saved)}، التزامات ٣ أيام: ${n(m.upcoming)}${m.fixed > 0 ? '، ثابت ' + amount(m.fixed) : ''}</small>`}
+          <small>إجمالي المصروفات${m.fixed > 0 ? '، منها ثابت ' + amount(m.fixed) : ''}</small></span>
+        ${m.cap > 0 ? `<small>المستهلك من سقف ${amount(m.cap)}: ${amount(m.spent - m.fixed)}</small>${track(m.spent - m.fixed, m.cap, m.spent - m.fixed > m.cap)}` : '<small>من غير سقف</small>'}
+        <small>محوّش ${amount(m.saved)}، التزامات ٣ أيام: ${n(m.upcoming)}</small>`}
     </button>
     <button type="button" class="life-eye" data-act="lifehide" aria-label="${hidden ? 'اظهر الأرقام' : 'اخفي الأرقام'}">${ic(eye)}</button>
   </div>`;

@@ -9,8 +9,47 @@ import {
   svSaved, svPlan, addSvMove, svView, monthName,
   acDefault, acFlows, acBalance, acNew, acReconcile,
 } from '../js/logic.js';
+import { fmtMoney, parseExpense, validSvMoves, canDeleteAccount, readMoney } from '../js/logic.js';
 
 const day = (key, exp = [], extra = {}) => ({ key, data: { exp: exp.map(([a, c]) => ({ a, w: '', c })), ...extra } });
+
+test('المبلغ يحافظ على القروش ويرفض السالب أو المدخل الملتبس', () => {
+  assert.equal(fmtMoney(12.25), '١٢٫٢٥');
+  assert.equal(fmtMoney(1.04), '١٫٠٤');
+  assert.deepEqual(parseExpense('1,250,000 غدا'), { a: 1250000, w: 'غدا' });
+  assert.equal(parseExpense('-٥٠ غدا'), null);
+  assert.equal(parseExpense('٥٠ و ٢٠ غدا'), null);
+  assert.equal(parseExpense('١٫٢٥ غدا')?.a, 1.25);
+});
+
+test('سداد آخر قرش يغلق الدين والحساب يجمع القروش بدقة', () => {
+  const d = { a: 0.8, pays: [{ a: 0.1 }, { a: 0.7 }] };
+  assert.equal(debtLeft(d), 0);
+  assert.equal(debtsView([d]).open.length, 0);
+  const acc = { id: 'cash', since: '2026-12-01', adj: [{ d: '2026-12-01', a: 0.8, first: true }] };
+  const ctx = { accounts: [acc], days: [day('2026-12-02', [[0.1, 'أكل'], [0.7, 'أكل']])] };
+  assert.equal(acBalance(acc, ctx), 0);
+});
+
+test('رفض حذف إيداع لو سيجعل سحبًا لاحقًا أكبر من الرصيد', () => {
+  const moves = [{ a: 100 }, { a: -80 }, { a: 50 }];
+  assert.equal(validSvMoves(moves), true);
+  assert.equal(validSvMoves(moves.slice(1)), false);
+});
+
+test('المستحق القادم يتخطى نهاية الشهر وقبض الجمعية المتأخر لا يختفي', () => {
+  const bill = { id: 'b', k: 'bill', n: 'إيجار', a: 100, day: 1, ym: '2026-12' };
+  const gam = { id: 'g', k: 'gam', n: 'جمعية', a: 10, day: 1, cnt: 2, turn: 1, ym: '2026-11' };
+  const due = rcDue([bill, gam], [], '2026-12-30');
+  assert.ok(due.soon.some(x => x.it.id === 'b' && x.due === '2027-01-01'));
+  assert.ok(due.now.some(x => x.it.id === 'g' && x.getting));
+});
+
+test('حركة حساب محذوف تنتقل للأساسي حتى يوم فتحه', () => {
+  const cash = { id: 'cash', since: '2026-12-01', def: true, adj: [{ d: '2026-12-01', a: 100, first: true }] };
+  const expenses = [day('2026-12-01', [], { exp: [{ a: 20, ac: 'deleted' }] })];
+  assert.equal(acBalance(cash, { accounts: [cash], days: expenses }), 80);
+});
 
 test('فلوس: التصنيفات بعدد المرات، مش بالمبلغ', () => {
   const days = [
@@ -256,4 +295,20 @@ test('فلوس: «طابق» بيسجل الفرق، ومظبوط = مفيش ح�
   assert.equal(r.diff, -50);
   assert.equal(acBalance(r.acc, { ...ctx, accounts: [r.acc] }), 850);
   assert.equal(acReconcile(r.acc, 850, { ...ctx, accounts: [r.acc] }, '2026-12-09').diff, 0);
+});
+
+test('الحساب الذي له رصيد أو حركة لا يحذف بصمت', () => {
+  const cash = { id: 'cash', since: '2026-12-01', adj: [{ d: '2026-12-01', a: 100, first: true }] };
+  const bank = { id: 'bank', since: '2026-12-01', adj: [] };
+  const ctx = { accounts: [cash, bank], days: [] };
+  assert.equal(canDeleteAccount(cash, ctx), false);
+  assert.equal(canDeleteAccount(bank, ctx), true);
+  assert.equal(canDeleteAccount(bank, { ...ctx, days: [day('2026-12-02', [], { tr: [{ f: 'bank', t: 'cash', a: 20 }] })] }), false);
+});
+
+test('المبالغ المالية ترفض كسر القرش وصيغة الأس وتقبل فواصل الآلاف', () => {
+  assert.equal(readMoney('١٢٫٢٥'), 12.25);
+  assert.equal(readMoney('1,250,000.25'), 1250000.25);
+  assert.equal(readMoney('1.234'), '');
+  assert.equal(readMoney('1e3'), '');
 });

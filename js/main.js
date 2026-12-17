@@ -16,7 +16,7 @@ import {
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
-  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, undoHours, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, missingStars,
+  addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, undoHours, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, validSvMoves, readMoney, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, coreMissing, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
@@ -25,7 +25,7 @@ import {
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
   has, minState, recentValues, nextAction, tomorrowProposal,
-  debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile,
+  debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, canDeleteAccount, fmtMoney,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { rcSheet, rcFormHtml } from './views/recurring.js';
@@ -1013,7 +1013,7 @@ function addMoney(form) {
   const ac = acStamp(ui.mac);
   ui.mac = null; // الاختيار لمرة واحدة، والجاي يرجع للأساسي (قبل الحفظ، عشان الرسم اللي بعده يبان صح)
   setMany({ exp: [...(state.day.exp || []), { id: uid(), a: r.a, w, c: ui.cat, ...ac }], noSpend: '' });
-  toast(`اتسجل ${fmtNum(r.a)} جنيه، ${ui.cat}`);
+  toast(`اتسجل ${fmtMoney(r.a)} جنيه، ${ui.cat}`);
 }
 
 function openExpEdit(i) {
@@ -1026,7 +1026,7 @@ function openExpEdit(i) {
 function saveExpEdit() {
   if (!ui.ee) return;
   const sh = sheetEl();
-  const a = readNumber(sh?.querySelector('[data-role="eeamt"]')?.value || '');
+  const a = readMoney(sh?.querySelector('[data-role="eeamt"]')?.value || '');
   if (!a || a <= 0) {
     toastErr('اكتب مبلغ صحيح');
     sh?.querySelector('[data-role="eeamt"]')?.focus();
@@ -1047,7 +1047,7 @@ function deleteExpense(i) {
   const [gone] = ex.splice(i, 1);
   if (!gone) return;
   setK('exp', ex);
-  toast(`اتمسح ${fmtNum(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'exp', i, gone));
+  toast(`اتمسح ${fmtMoney(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'exp', i, gone));
 }
 
 /**
@@ -1070,7 +1070,7 @@ async function restoreToDay(key, k, i, item) {
 function addIncome(form) {
   const amt = form.querySelector('[data-role="iamt"]');
   const desc = form.querySelector('[data-role="idesc"]');
-  const a = readNumber(amt.value);
+  const a = readMoney(amt.value);
   if (!a || a <= 0) {
     toastErr('اكتب مبلغ الدخل');
     amt.focus();
@@ -1084,7 +1084,7 @@ function addIncome(form) {
   const ac = acStamp(ui.mac);
   ui.mac = null;
   setK('inc', [...(state.day.inc || []), { id: uid(), a, w, c: ui.inccat, ...ac }]);
-  toast(`اتسجل دخل ${fmtNum(a)} جنيه`);
+  toast(`اتسجل دخل ${fmtMoney(a)} جنيه`);
 }
 
 function deleteIncome(i) {
@@ -1093,7 +1093,7 @@ function deleteIncome(i) {
   const [gone] = list.splice(i, 1);
   if (!gone) return;
   setK('inc', list);
-  toast(`اتمسح دخل ${fmtNum(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'inc', i, gone));
+  toast(`اتمسح دخل ${fmtMoney(gone.a)} جنيه`, 'رجّع', () => restoreToDay(key, 'inc', i, gone));
 }
 
 // ---------- اللي عليّا واللي ليّا (list/debts) ----------
@@ -1119,7 +1119,7 @@ function saveDebtNew() {
   const whoEl = sh?.querySelector('[data-role="dbwho"]');
   const amtEl = sh?.querySelector('[data-role="dbamt"]');
   const who = (whoEl?.value || '').trim();
-  const a = readNumber(amtEl?.value || '');
+  const a = readMoney(amtEl?.value || '');
   if (!who) {
     toastErr('اكتب الاسم');
     return whoEl?.focus();
@@ -1132,7 +1132,7 @@ function saveDebtNew() {
   const { dir } = ui.dbt;
   addItem('debts', { id: uid(), who, dir, a, d: state.today, ...(note ? { note } : {}), pays: [], at: Date.now() });
   requestClose();
-  return toast(dir === 'owed' ? `اتسجل: ليك ${fmtNum(a)} ج عند ${who}` : `اتسجل: عليك ${fmtNum(a)} ج لـ ${who}`);
+  return toast(dir === 'owed' ? `اتسجل: ليك ${fmtMoney(a)} ج عند ${who}` : `اتسجل: عليك ${fmtMoney(a)} ج لـ ${who}`);
 }
 function openDebt(id) {
   const d = findDebt(id);
@@ -1145,7 +1145,7 @@ function payDebt(form) {
   if (!d) return undefined;
   const inp = form.querySelector('[data-role="dbpay"]');
   const raw = (inp?.value || '').trim();
-  const a = raw ? readNumber(raw) : debtLeft(d);
+  const a = raw ? readMoney(raw) : debtLeft(d);
   if (!a || a <= 0) {
     toastErr('اكتب مبلغ صحيح');
     return inp?.focus();
@@ -1155,7 +1155,7 @@ function payDebt(form) {
   nd.pays[nd.pays.length - 1] = { id: uid(), ...nd.pays.at(-1), ...acStamp(null) };
   patchItem('debts', d.id, { pays: nd.pays });
   const left = debtLeft(nd);
-  return toast(left > 0 ? `اتسجلت ${fmtNum(nd.pays.at(-1).a)} ج، وفاضل ${fmtNum(left)} ج` : `خلصت ✓ ${d.who}`);
+  return toast(left > 0 ? `اتسجلت ${fmtMoney(nd.pays.at(-1).a)} ج، وفاضل ${fmtMoney(left)} ج` : `خلصت ✓ ${d.who}`);
 }
 function delDebtPay(i) {
   const d = findDebt(ui.dbt?.id);
@@ -1165,7 +1165,7 @@ function delDebtPay(i) {
   if (!gone) return;
   const { id } = d;
   patchItem('debts', id, { pays });
-  toast(`اتمسحت دفعة ${fmtNum(gone.a)} ج`, 'رجّع', () => {
+  toast(`اتمسحت دفعة ${fmtMoney(gone.a)} ج`, 'رجّع', () => {
     const x = findDebt(id);
     if (!x) return;
     const p = [...(x.pays || [])];
@@ -1177,7 +1177,7 @@ function editDebt(form) {
   const d = findDebt(ui.dbt?.id);
   if (!d) return undefined;
   const who = (form.querySelector('[data-role="dbewho"]')?.value || '').trim();
-  const a = readNumber(form.querySelector('[data-role="dbeamt"]')?.value || '');
+  const a = readMoney(form.querySelector('[data-role="dbeamt"]')?.value || '');
   if (!who) return toastErr('اكتب الاسم');
   if (!a || a <= 0) return toastErr('اكتب المبلغ كله');
   const note = (form.querySelector('[data-role="dbenote"]')?.value || '').trim();
@@ -1244,14 +1244,14 @@ async function saveAcNew(form) {
   }
   if (state.accounts.some((x) => x.n === n)) return toastErr(`فيه حساب اسمه «${n}» قبل كده`);
   const raw = (form.querySelector('[data-role="acbal"]')?.value || '').trim();
-  const real = raw ? readNumber(raw) : 0;
-  if (raw && !Number.isFinite(real)) return toastErr('اكتب الرصيد رقم');
+  const real = raw ? readMoney(raw) : 0;
+  if (raw && real === '') return toastErr('اكتب الرصيد بمبلغ صحيح لحد قرشين');
   const days = await daysForBalance();
   if (!days) return;
   const acc = acNew({ id: uid(), n, at: Date.now() }, real, acCtx(state, days), state.today);
   addItem('accounts', acc);
   requestClose();
-  return toast(`اتضاف «${n}»، وفيه ${fmtNum(real)} ج`);
+  return toast(`اتضاف «${n}»، وفيه ${fmtMoney(real)} ج`);
 }
 function openAc(id) {
   const acc = findAc(id);
@@ -1265,8 +1265,8 @@ async function reconcileAc(form) {
   if (!acc) return undefined;
   const inp = form.querySelector('[data-role="acreal"]');
   const raw = (inp?.value || '').trim();
-  const real = readNumber(raw);
-  if (!raw || !Number.isFinite(real)) {
+  const real = readMoney(raw);
+  if (!raw || real === '') {
     toastErr('اكتب اللي معاك فعلاً');
     return inp?.focus();
   }
@@ -1277,11 +1277,11 @@ async function reconcileAc(form) {
   if (!r.diff) {
     // مظبوط: بنسجّل إنه اتطابق النهارده (حركة صفر مابتغيّرش الرصيد)
     patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { id: uid(), d: state.today, a: 0 }] });
-    return toast(`مظبوط ✓ ${acc.n} فيه ${fmtNum(real)} ج`);
+    return toast(`مظبوط ✓ ${acc.n} فيه ${fmtMoney(real)} ج`);
   }
   r.acc.adj.at(-1).id = uid();
   patchItem('accounts', acc.id, { adj: r.acc.adj });
-  return toast(`اتطابق. كان فيه فرق ${r.diff > 0 ? 'زيادة' : 'ناقص'} ${fmtNum(Math.abs(r.diff))} ج، واتسجل`);
+  return toast(`اتطابق. كان فيه فرق ${r.diff > 0 ? 'زيادة' : 'ناقص'} ${fmtMoney(Math.abs(r.diff))} ج، واتسجل`);
 }
 /** مسح حركة من شاشة الحساب: تحويل (من اليوم بتاعه) أو فرق «طابق». */
 async function delAcFlow(b) {
@@ -1294,7 +1294,7 @@ async function delAcFlow(b) {
     if (!gone) return;
     if (d === state.cur) setK('tr', list);
     else if (!await setManyOn(d, { tr: list }, { tr })) return;
-    toast(`اتمسح تحويل ${fmtNum(gone.a)} ج`, 'رجّع', () => restoreToDay(d, 'tr', i, gone));
+    toast(`اتمسح تحويل ${fmtMoney(gone.a)} ج`, 'رجّع', () => restoreToDay(d, 'tr', i, gone));
     return;
   }
   const acc = findAc(ui.ac);
@@ -1304,7 +1304,7 @@ async function delAcFlow(b) {
   if (!gone || gone.first) return;
   const { id } = acc;
   patchItem('accounts', id, { adj });
-  toast(`اتمسح فرق ${fmtNum(Math.abs(gone.a))} ج`, 'رجّع', () => {
+  toast(`اتمسح فرق ${fmtMoney(Math.abs(gone.a))} ج`, 'رجّع', () => {
     const x = findAc(id);
     if (!x) return;
     const a = [...(x.adj || [])];
@@ -1333,9 +1333,19 @@ function setAcDef(b) {
   b.remove();
   toast(`«${acc.n}» بقى الأساسي: أي مصروف جديد بيتحسب عليه`);
 }
-function deleteAc(id) {
+async function deleteAc(id) {
+  const acc = findAc(id);
+  if (!acc) return;
+  const days = await daysForBalance();
+  if (!days) return;
+  if (!canDeleteAccount(acc, acCtx(state, days))) {
+    return toastErr('الحساب عليه رصيد أو حركات مرتبطة، أو هو الحساب الوحيد. احتفظ بيه عشان الأرصدة ماتتغيرش.');
+  }
   const r = removeItem('accounts', id);
-  if (r) toast(`اتمسح «${r.item.n}». حركاته بتتحسب على الأساسي`, 'رجّع', () => restoreItem('accounts', r));
+  if (r) {
+    toast(`اتمسح «${r.item.n}»`, 'رجّع', () => restoreItem('accounts', r));
+    return true;
+  }
 }
 function openTr() {
   const list = state.accounts;
@@ -1355,7 +1365,7 @@ function pickTr(side, id) {
 function saveTr(form) {
   if (!ui.tr) return undefined;
   const inp = form.querySelector('[data-role="tramt"]');
-  const a = readNumber(inp?.value || '');
+  const a = readMoney(inp?.value || '');
   if (!a || a <= 0) {
     toastErr('اكتب المبلغ');
     return inp?.focus();
@@ -1364,7 +1374,7 @@ function saveTr(form) {
   if (!findAc(f) || !findAc(t) || String(f) === String(t)) return toastErr('اختار حسابين مختلفين');
   setK('tr', [...(state.day.tr || []), { id: uid(), f, t, a }]);
   requestClose();
-  return toast(`اتحوّل ${fmtNum(a)} ج من ${findAc(f).n} لـ ${findAc(t).n}`);
+  return toast(`اتحوّل ${fmtMoney(a)} ج من ${findAc(f).n} لـ ${findAc(t).n}`);
 }
 
 // ---------- بحوّش لإيه (list/savings) ----------
@@ -1380,7 +1390,7 @@ function saveSvNew(form) {
   const nEl = form.querySelector('[data-role="svn"]');
   const tEl = form.querySelector('[data-role="svt"]');
   const n = (nEl?.value || '').trim();
-  const target = readNumber(tEl?.value || '');
+  const target = readMoney(tEl?.value || '');
   if (!n) {
     toastErr('اكتب بتحوّش لإيه');
     return nEl?.focus();
@@ -1390,12 +1400,14 @@ function saveSvNew(form) {
     return tEl?.focus();
   }
   const by = form.querySelector('[data-role="svby"]')?.value || '';
-  const have = readNumber(form.querySelector('[data-role="svhave"]')?.value || '') || 0;
+  const haveRaw = form.querySelector('[data-role="svhave"]')?.value || '';
+  const have = haveRaw ? readMoney(haveRaw) : 0;
+  if (have === '') return toastErr('اكتب المحوّش بمبلغ صحيح لحد قرشين');
   const g = { id: uid(), n, target, ...(by ? { by } : {}), moves: have > 0 ? [{ id: uid(), d: state.today, a: have }] : [], at: Date.now() };
   addItem('savings', g);
   requestClose();
   const p = svPlan(g, state.today);
-  return toast(p.perMonth ? `اتضاف «${n}»: محتاج ${fmtNum(p.perMonth)} ج في الشهر` : `اتضاف «${n}»`);
+  return toast(p.perMonth ? `اتضاف «${n}»: محتاج ${fmtMoney(p.perMonth)} ج في الشهر` : `اتضاف «${n}»`);
 }
 function openSv(id) {
   const g = findSv(id);
@@ -1410,7 +1422,7 @@ function svMove(sign) {
   const inp = sheetEl()?.querySelector('[data-role="svamt"]');
   const raw = (inp?.value || '').trim();
   const p = svPlan(g, state.today);
-  const a = raw ? readNumber(raw) : sign > 0 ? p.monthLeft || 0 : 0;
+  const a = raw ? readMoney(raw) : sign > 0 ? p.monthLeft || 0 : 0;
   if (!a || a <= 0) {
     toastErr(sign < 0 ? 'اكتب سحبت كام' : 'اكتب المبلغ');
     return inp?.focus();
@@ -1423,10 +1435,10 @@ function svMove(sign) {
   const m = ng.moves.at(-1);
   if (sign < 0) {
     // السحب مابيعدّيش المحوّش: لو كتبت أكتر، بيتسحب اللي موجود بس، والرسالة بتقول كده
-    return toast(np.saved ? `سحبت ${fmtNum(-m.a)} ج من «${g.n}»، وفاضل محوّش ${fmtNum(np.saved)} ج`
-      : `سحبت ${fmtNum(-m.a)} ج، كل اللي كان محوّش في «${g.n}»`);
+    return toast(np.saved ? `سحبت ${fmtMoney(-m.a)} ج من «${g.n}»، وفاضل محوّش ${fmtMoney(np.saved)} ج`
+      : `سحبت ${fmtMoney(-m.a)} ج، كل اللي كان محوّش في «${g.n}»`);
   }
-  return toast(np.done ? `وصلت ✓ «${g.n}»` : `حطّيت ${fmtNum(m.a)} ج، وبقى ${fmtNum(np.saved)} من ${fmtNum(+g.target)}`);
+  return toast(np.done ? `وصلت ✓ «${g.n}»` : `حطّيت ${fmtMoney(m.a)} ج، وبقى ${fmtMoney(np.saved)} من ${fmtMoney(+g.target)}`);
 }
 function delSvMove(i) {
   const g = findSv(ui.sv);
@@ -1434,9 +1446,13 @@ function delSvMove(i) {
   const moves = [...(g.moves || [])];
   const [gone] = moves.splice(i, 1);
   if (!gone) return;
+  if (!validSvMoves(moves)) {
+    toastErr('ماينفعش تمسح الإيداع ده، فيه سحب بعده هيبقى أكبر من الرصيد. رجّع السحب الأول.');
+    return;
+  }
   const { id } = g;
   patchItem('savings', id, { moves });
-  toast(`اتمسحت حركة ${fmtNum(Math.abs(gone.a))} ج`, 'رجّع', () => {
+  toast(`اتمسحت حركة ${fmtMoney(Math.abs(gone.a))} ج`, 'رجّع', () => {
     const x = findSv(id);
     if (!x) return;
     const m = [...(x.moves || [])];
@@ -1448,7 +1464,7 @@ function editSv(form) {
   const g = findSv(ui.sv);
   if (!g) return undefined;
   const n = (form.querySelector('[data-role="sven"]')?.value || '').trim();
-  const target = readNumber(form.querySelector('[data-role="svet"]')?.value || '');
+  const target = readMoney(form.querySelector('[data-role="svet"]')?.value || '');
   if (!n) return toastErr('اكتب الهدف');
   if (!target || target <= 0) return toastErr('اكتب المبلغ');
   const by = form.querySelector('[data-role="sveby"]')?.value || '';
@@ -1512,7 +1528,7 @@ function saveRc() {
   readRcForm();
   const f = ui.rc;
   const num = (x) => readNumber(String(x ?? ''));
-  const a = num(f.a) || 0;
+  const a = readMoney(String(f.a ?? ''));
   const day = Math.round(num(f.day));
   const multi = f.k === 'inst' || f.k === 'gam';
   const cnt = Math.round(num(f.cnt));
@@ -1550,7 +1566,7 @@ function doRc(b) {
   const it = findRc(b.dataset.id);
   if (!it || state.cur !== state.today) return undefined;
   const inp = b.closest('.due-row')?.querySelector('input');
-  const a = readNumber(inp?.value || '');
+  const a = readMoney(inp?.value || '');
   if (!a || a <= 0) {
     toastErr('اكتب المبلغ');
     return inp?.focus();
@@ -1565,7 +1581,7 @@ function doRc(b) {
   else setK(field, list);
   const verb = got ? 'قبضت' : { inc: 'نزل', bill: 'اتدفع', inst: 'اتدفع', gam: 'دفعت' }[it.k];
   const key = state.cur;
-  return toast(`${verb} ${it.n}: ${fmtNum(a)} ج`, 'رجّع', () => undoRc(it.id, got, key, list.at(-1).id));
+  return toast(`${verb} ${it.n}: ${fmtMoney(a)} ج`, 'رجّع', () => undoRc(it.id, got, key, list.at(-1).id));
 }
 /** بيشيل آخر تسجيل للبند في اليوم ده (key محفوظ وقت التسجيل). */
 async function undoRc(id, got, key = state.today, movementId = null) {
@@ -3502,8 +3518,7 @@ document.addEventListener('click', async (e) => {
     case 'acfdel': return delAcFlow(b);
     case 'acdef': return setAcDef(b);
     case 'acdel':
-      deleteAc(b.dataset.id);
-      if ('closeAfter' in b.dataset) requestClose();
+      if (await deleteAc(b.dataset.id) && 'closeAfter' in b.dataset) requestClose();
       return undefined;
     case 'trnew': return openTr();
     case 'trf': return pickTr('f', b.dataset.id);

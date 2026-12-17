@@ -371,7 +371,7 @@ export function toEn(s) {
     .replace(/[۰-۹]/g, (d) => FA.indexOf(d))
     .replace(/٫/g, '.')
     .replace(/٬/g, '')
-    .replace(/(\d),(\d{3})(?!\d)/g, '$1$2') // 1,250 = ألف ومتين وخمسين
+    .replace(/(\d),(?=\d{3}(?:,|\.|\D|$))/g, '$1') // 1,250,000 = مليون ومتين وخمسين ألف
     .replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2'); // 2,5 = اتنين ونص
 }
 
@@ -380,11 +380,17 @@ export function arDigits(s) {
   return String(s ?? '').replace(/\d/g, (d) => AR[d]);
 }
 
-/** رقم للعرض: عربي، وعشري واحد بالكتير، وبالفاصلة العشرية العربي (٥٫٥). */
+/** رقم عام للعرض. */
 export function fmtNum(n) {
   const r = Math.round((+n || 0) * 10) / 10;
   return r.toLocaleString('ar-EG', { maximumFractionDigits: 1 });
 }
+/** مبالغ مالية، بمنزلتين عند وجود قروش. */
+export function fmtMoney(n) {
+  const r = Math.round((+n || 0) * 100) / 100;
+  return r.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+}
+const cents = n => Math.round((+n || 0) * 100);
 
 /**
  * رقم مختصر للأعمدة الضيقة (ملخص الفلوس): لحد ٩٩٬٩٩٩ زي ما هو، وبعدها «١٥٠ ألف» و«١٫٤ مليون».
@@ -394,7 +400,7 @@ export function fmtShort(n) {
   const v = +n || 0;
   const a = Math.abs(v);
   const sign = v < 0 ? '−' : '';
-  if (a < 100000) return sign + fmtNum(a);
+  if (a < 100000) return sign + fmtMoney(a);
   if (a < 1e6) return `${sign}${fmtNum(Math.round(a / 1000))} ألف`;
   if (a < 1e9) return `${sign}${fmtNum(a / 1e6)} مليون`;
   return `${sign}${fmtNum(a / 1e9)} مليار`;
@@ -406,6 +412,14 @@ export function readNumber(s) {
   if (t === '') return '';
   const n = Number(t);
   return Number.isFinite(n) ? n : '';
+}
+
+/** رقم مالي صالح للقروش. يرجع قيمة فارغة لو فيه كسر قرش أو تنسيق ملتبس. */
+export function readMoney(value) {
+  const text = toEn(value).trim();
+  if (!/^-?\d+(?:\.\d{1,2})?$/.test(text)) return '';
+  const amount = Number(text);
+  return Number.isSafeInteger(Math.round(amount * 100)) ? amount : '';
 }
 
 // ---------- التواريخ ----------
@@ -648,11 +662,13 @@ export function expByCat(day) {
  */
 export function parseExpense(text) {
   const s = toEn(text).trim();
-  const m = /\d+(?:\.\d+)?/.exec(s);
-  if (!m) return null;
-  const a = parseFloat(m[0]);
-  if (!(a > 0)) return null;
+  const matches = [...s.matchAll(/\d+(?:\.\d+)?/g)];
+  if (matches.length !== 1) return null;
+  const m = matches[0];
+  const a = Number(m[0]);
+  if (!(a > 0) || !Number.isFinite(a) || !/^\d+(?:\.\d{1,2})?$/.test(m[0]) || cents(a) <= 0) return null;
   const rest = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
+  if (/[+\-.,]/.test(rest)) return null;
   const w = rest
     .split(/\s+/)
     .filter((t) => t && !/^(ج|ج\.|جم|جنيه|جنية|جنيهات)$/.test(t))
@@ -2428,11 +2444,11 @@ export function allowanceToday({ budget = 0, spentBefore = 0, spentToday = 0, to
 export const DEBT_DIR = { owe: 'عليّا', owed: 'ليّا' };
 
 export function debtPaid(d) {
-  return (d?.pays || []).reduce((s, p) => s + (+p.a || 0), 0);
+  return (d?.pays || []).reduce((s, p) => s + cents(p.a), 0) / 100;
 }
 /** اللي فاضل، ومايقلّش عن صفر. */
 export function debtLeft(d) {
-  return Math.max(0, (+d?.a || 0) - debtPaid(d));
+  return Math.max(0, cents(d?.a) - cents(debtPaid(d))) / 100;
 }
 /** آخر يوم اتحرك فيه الدين: آخر دفعة، أو يوم ما اتسجل. */
 export function debtLastDate(d) {
@@ -2461,7 +2477,7 @@ export function debtsView(debts) {
 /** دفعة جديدة: مابتعدّيش اللي فاضل. بيرجّع الدين الجديد، أو null لو المبلغ مش صحيح أو الدين خلص. */
 export function addDebtPay(d, a, day) {
   const left = debtLeft(d);
-  const amt = Math.min(+a || 0, left);
+  const amt = Math.min(cents(a), cents(left)) / 100;
   if (!(amt > 0)) return null;
   return { ...d, pays: [...(d.pays || []), { d: day, a: amt }] };
 }
@@ -2554,7 +2570,8 @@ export function rcState(it, days, today) {
     st.getYm = addMonths(it.ym || ym, (+it.turn || 1) - ((+it.pre || 0) + 1));
     st.got = log.some((l) => l.got);
     st.getA = (+it.a || 0) * (+it.cnt || 0);
-    st.get = !st.got && !st.done && st.getYm === ym && due <= today;
+    st.getDue = rcDueDate(it, st.getYm);
+    st.get = !st.got && st.getYm <= ym && st.getDue <= today;
   }
   st.need = started && !st.done && !st.paid;
   return st;
@@ -2569,7 +2586,15 @@ export function rcDue(items, days, today) {
     const st = rcState(it, days, today);
     if (st.need && st.due <= today) now.push(st);
     else if (st.need && st.due <= soonEnd) soon.push(st);
-    if (st.get) now.push({ ...st, getting: true });
+    if (st.get) now.push({ ...st, due: st.getDue, getting: true });
+    const nextMonth = addMonths(today.slice(0, 7), 1);
+    const upcoming = rcState(it, days, nextMonth + '-01');
+    if (upcoming.due > today && upcoming.due <= soonEnd) {
+      if (upcoming.need) soon.push(upcoming);
+      if (it.k === 'gam' && !upcoming.got && upcoming.getYm === nextMonth) {
+        soon.push({ ...upcoming, due: upcoming.getDue, getting: true });
+      }
+    }
   }
   const by = (x, y) => x.due.localeCompare(y.due);
   return { now: now.sort(by), soon: soon.sort(by) };
@@ -2593,7 +2618,16 @@ export function rcMonthly(items, days, today) {
  * الحركات جوه الهدف نفسه زي دفعات الدين، مش في مستند اليوم، لأن مفيش حاجة تانية في اليوم بتتأثر بيها (2026-12-09).
  */
 export function svSaved(g) {
-  return Math.max(0, (g?.moves || []).reduce((s, m) => s + (+m.a || 0), 0));
+  return Math.max(0, (g?.moves || []).reduce((s, m) => s + cents(m.a), 0)) / 100;
+}
+/** السحب لا يمكن أن يتجاوز المتاح عند أي نقطة من سجل الحركات. */
+export function validSvMoves(moves) {
+  let balance = 0;
+  for (const move of moves) {
+    balance += cents(move.a);
+    if (balance < 0) return false;
+  }
+  return true;
 }
 export function svLeft(g) {
   return Math.max(0, (+g?.target || 0) - svSaved(g));
@@ -2678,6 +2712,8 @@ export function acFlows(acc, ctx) {
   const since = acc.since || '';
   const own = (ac, d) => {
     if (ac != null && ids.has(String(ac))) return String(ac) === String(acc.id);
+    // الحركة التي فقدت حسابها كانت مسجلة بالفعل يوم إنشاء الحساب الأساسي.
+    if (ac != null) return defId === String(acc.id) && d >= since;
     return defId === String(acc.id) && d > since;
   };
   const nameOf = (id) => accounts.find((x) => String(x.id) === String(id))?.n || 'حساب اتمسح';
@@ -2709,6 +2745,11 @@ export function acFlows(acc, ctx) {
 }
 export function acBalance(acc, ctx) {
   return Math.round(acFlows(acc, ctx).reduce((s, f) => s + f.a, 0) * 100) / 100;
+}
+/** حذف الحساب آمن لو مفيش حركة تعتمد على معرّفه أو رصيده. */
+export function canDeleteAccount(acc, ctx) {
+  return (ctx.accounts || []).length > 1 && acFlows(acc, ctx).length === 0 &&
+    !(acc.adj || []).some(x => +x.a);
 }
 /** حساب جديد رصيده دلوقتي = real: الرصيد الأول بيتحسب بحيث اللي اتسجل النهارده قبل ما تضيفه مايتحسبش مرتين. */
 export function acNew(fields, real, ctx, today) {
@@ -2971,7 +3012,7 @@ export function lifeSummary(s, sys, days) {
     time: { total, rows: [...cats.values()].sort((a, b) => b.hours - a.hours) },
     money: {
       spent: month.spent, fixed: month.fixed, cap: month.budget, saved: svView(s.savings, today).total,
-      upcoming: [...due.now, ...due.soon].filter(x => !x.getting).length,
+      upcoming: [...due.now, ...due.soon].filter(x => !x.getting && x.it.k !== 'inc' && x.due >= today && x.due <= addDays(today, 3)).length,
     },
   };
 }

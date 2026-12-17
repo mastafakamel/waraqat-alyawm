@@ -1,7 +1,7 @@
 // views/accounts.js — «فلوسي فين»: الكاش والبنك والمحفظة، والرصيد بيتحسب لوحده، والتحويل، و«طابق».
 // الحساب ورصيده في logic.js (acFlows / acBalance). اللي من غير حساب بيروح للأساسي.
 
-import { acDefault, acBalance, acFlows, acLastCheck, svView, fmtNum, shortDate, addDays } from '../logic.js';
+import { acDefault, acBalance, acFlows, acLastCheck, svView, fmtMoney as fmtNum, shortDate, addDays } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 
 const NAME_HINTS = ['كاش', 'البنك', 'فودافون كاش', 'InstaPay'];

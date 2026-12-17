@@ -1,7 +1,7 @@
 // views/savings.js — «بحوّش لإيه»: أهداف تحويش، ولكل هدف مبلغ وميعاد اختياري، والحركات (حطّيت / سحبت).
 // التحويش مش صرف، فمابيدخلش في مصاريف اليوم ولا السقف (logic.js: svPlan).
 
-import { svView, svPlan, addMonths, monthName, fmtNum, shortDate } from '../logic.js';
+import { svView, svPlan, addMonths, monthName, fmtMoney as fmtNum, shortDate } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 
 /** سطر الخطة: محتاج كام في الشهر، أو هتوصل إمتى. */

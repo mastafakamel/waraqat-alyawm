@@ -1,7 +1,7 @@
 // views/money.js — تبويبة الفلوس: مصاريف اليوم، «ماصرفتش»، الدخل كبنود، وملخص الفترة (الصافي + المتوسط + الميزانية).
 
 import {
-  INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtNum, fmtShort, addDays,
+  INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtMoney as fmtNum, fmtShort, addDays,
   allowanceToday, monthEnd, expCatsByUse, dailySpendAvg, expVarTotal, rcDue, rcState,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
