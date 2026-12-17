@@ -30,11 +30,11 @@ function preview(ai) {
     ${chosenExtra.includes(a.id) ? 'checked' : chosenExtra.length >= 2 ? 'disabled' : ''}>${bdi(a.summary)}</label>`).join('');
   return `<section class="panel ja-card">
     <p data-jline>${previewLine(include)}</p>
+    <p class="note" data-jomitted>${esc(journalOmissionLine(ai.digestMeta))}</p>
     <small>متابعة آخر قرار لو موجودة ومختارها. التحليل الجديد · ${storageLabel(ai.storage)}</small>
     <details data-joptions><summary>غيّر</summary>
       ${checks}${extras ? `<b>ملخصات زيادة، اختار اتنين بالكتير</b>${extras}` : ''}
       <small>النص المعروض هنا وحده هو اللي هيتبعت. بيانات الفلوس مستبعدة من ملخص المشروع تلقائيًا، وراجع كلامك وملخصاتك لو فيها أرقام خاصة.</small>
-      <small data-jomitted>${esc(journalOmissionLine(ai.digestMeta))}</small>
       <b>ده اللي هيتبعت بالظبط</b><pre dir="auto" data-nobidi data-jdigest>${esc(ai.digest)}</pre>
     </details>
     ${group(button('send', 'ابعت') + button('cancel', 'لأ'))}</section>`;
