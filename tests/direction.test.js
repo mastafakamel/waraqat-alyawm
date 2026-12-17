@@ -317,3 +317,14 @@ test('تجربة الأسبوع: الأرقام بصراحة، وبعد ٣ «م�
   assert.equal(experimentOf(rulesNow(next, '2026-12-13')).t, 'صفحة حفظ بعد الفجر');
   assert.equal(experimentOf(rulesNow([], '2026-12-11')), null);
 });
+
+
+test('تجربة الأسبوع تبقى بعد ١٢ أسبوعًا وتتوقف فقط عند إيقافها صراحة', async () => {
+  const { rulesNow } = await import('../js/direction.js');
+  const { addDays } = await import('../js/logic.js');
+  const old = { key: '2026-11-28', data: { rvw: { next: ['أمشي', '', ''] } } };
+  const today = addDays('2026-12-05', 12 * 7);
+  assert.equal(rulesNow([old], today).rules[0].t, 'أمشي');
+  const stopped = { key: addDays('2026-12-05', 4 * 7), data: { rvw: { stop: true } } };
+  assert.equal(rulesNow([old, stopped], today).rules.length, 0);
+});

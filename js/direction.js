@@ -550,13 +550,13 @@ function lateFrom(phone, dayStart = DAY_START) {
 export function rulesNow(days, today) {
   const sat = weekStart(today);
   const src = addDays(sat, -7);
-  let next = weekNotes(days, src).next;
-  let from = src;
-  for (let j = 1; j <= 8 && !next.some((x) => x.trim()); j += 1) {
-    from = addDays(src, -7 * j);
-    next = weekNotes(days, from).next;
-  }
-  if (!next.some((x) => x.trim())) { next = Array.from({ length: NEXT_RULES }, () => ''); from = src; }
+  // اختار أحدث تغيير صريح، حتى لو كان من شهور. الإيقاف الصريح يمنع رجوع تجربة أقدم.
+  const latest = (days || []).filter(d => d.key <= src &&
+    (d.data?.rvw?.stop || d.data?.rvw?.next?.some(x => String(x || '').trim())))
+    .sort((a, b) => b.key.localeCompare(a.key))[0];
+  const from = latest?.key || src;
+  const next = latest?.data.rvw.stop ? Array.from({ length: NEXT_RULES }, () => '')
+    : weekNotes(days, from).next;
   const byKey = byKeyOf(days);
   const keys = Array.from({ length: 7 }, (_, i) => addDays(sat, i));
   const rules = next

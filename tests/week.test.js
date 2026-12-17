@@ -135,7 +135,7 @@ test('الأسبوع: «كان المفروض» والـ ٣ حاجات بيتح�
   assert.deepEqual(r, { n: { map: 'نام قبل ١٢' }, next: ['', 'مشي', ''] });
   r = patchReview(r, { sec: 'map', value: '  ' });
   assert.deepEqual(r, { next: ['', 'مشي', ''] });
-  assert.equal(patchReview(r, { rule: 1, value: '' }), '');
+  assert.deepEqual(patchReview(r, { rule: 1, value: '' }), { stop: true });
   assert.deepEqual(weekNotes(days, '2026-11-21').next, ['', 'مشي ربع ساعة', 'نوم ١٢']);
   assert.deepEqual(weekNotes(days, sat), { n: {}, next: ['', '', ''] });
 });

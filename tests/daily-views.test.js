@@ -15,6 +15,7 @@ test('الخطوة فوق مرة واحدة، والإنقاذ بيرجّع سط
   const ctx = { sys: { activeChain: { project } }, tasksNow: { open: 1, done: 0 },
     na: { kind: 'step', gid: 'p', what: 'درس أول', pname: project.t } };
   const html = renderToday(s, ctx);
+  assert.match(html, /data-act="na10"[^>]*data-gid="p"/);
   assert.doesNotMatch(html, /id="min-sec"/);
   assert.match(html, /وقتك ضيق؟/);
   const rescue = renderToday({ ...s, day: { rescue: true } }, ctx);

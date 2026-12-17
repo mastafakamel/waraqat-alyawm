@@ -1615,3 +1615,31 @@ test('العادات في «اليوم» على حسب المجال: اسم ال
   assert.equal(gs.some((g) => g.id === 'health'), false);
   assert.deepEqual(gs.find((g) => g.id === 'deen').keys, ['wird']);
 });
+
+
+test('التقييم التاريخي لا يحتسب يومًا أو مقياسًا من المستقبل', () => {
+  const day = { key: '2026-12-18', data: { hrs: { 9: { c: 'work' } }, m: { weight: 70 } } };
+  const ctx = { days: [day], today: '2026-12-17' };
+  const time = { id: 'future-time', m: 'time', src: { kind: 'work' }, from: '2026-12-17', to: '2026-12-31', target: 3 };
+  const target = { id: 'future-weight', m: 'metric', src: { kind: 'target', id: 'weight' }, from: '2026-12-17', to: '2026-12-31', start: 80, target: 70 };
+  assert.equal(evalGoal(time, ctx).cur, 0);
+  assert.equal(evalGoal(target, ctx).cur, null);
+});
+
+test('إنجاز المهمة في الحد الأدنى يستعمل يوم التنفيذ المسجل', () => {
+  const p = { id: 'p', steps: [] };
+  const tasks = [{ goalId: 'p', done: true, dDay: '2026-12-16', dAt: new Date('2026-12-17T12:00:00').getTime() }];
+  assert.deepEqual([...projectMinDays(p, tasks, 4)], ['2026-12-16']);
+});
+
+test('المهمة المجمّدة والمستقبلية لا تصبح الخطوة الحالية للمشروع', () => {
+  const p = { id: 'p-now', kind: 'project', t: 'مشروع', st: 'active', steps: [] };
+  const tasks = [
+    { id: 'frozen', goalId: p.id, t: 'مجمّدة', due: '' },
+    { id: 'future', goalId: p.id, t: 'بكرة', due: '2026-12-18' },
+    { id: 'ready', goalId: p.id, t: 'النهارده', due: '2026-12-17' },
+  ];
+  const chain = systemState([p], tasks, undefined, { today: '2026-12-17' }).activeChain;
+  assert.equal(chain.openTasks[0].id, 'ready');
+  assert.equal(chain.nextStep, 'النهارده');
+});

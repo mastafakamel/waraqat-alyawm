@@ -1869,7 +1869,10 @@ export function projectMinDays(p, tasks = [], dayStart = DAY_START) {
   for (const s of Array.isArray(p?.steps) ? p.steps : []) if (s?.done && s.doneOn) out.add(s.doneOn);
   const id = String(p?.id ?? '');
   for (const t of tasks || []) {
-    if (id && t?.done && t.dAt && String(t.goalId ?? '') === id) out.add(dayKeyAt(t.dAt, dayStart));
+    if (id && t?.done && String(t.goalId ?? '') === id) {
+      const doneDay = t.dDay || (t.dAt ? dayKeyAt(t.dAt, dayStart) : '');
+      if (doneDay) out.add(doneDay);
+    }
   }
   return out;
 }
@@ -3204,7 +3207,7 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
   const horizonText = g.from && g.to ? periodLabel({ from: g.from, to: g.to }) : '';
   const sourceLabel = goalSourceLabel(g, metrics, cfg);
   const linked = (tasks || []).filter((t) => String(t.goalId || '') === String(g.id));
-  const inRange = (days || []).filter((x) => (!g.from || x.key >= g.from) && (!g.to || x.key <= g.to));
+  const inRange = (days || []).filter((x) => x.key <= today && (!g.from || x.key >= g.from) && (!g.to || x.key <= g.to));
 
   const s = g.src || {};
   let cur = 0;
@@ -3261,7 +3264,7 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
       pct = Math.min(100, Math.max(0, Math.round((cur / target) * 100)));
     } else if (s.kind === 'target') {
       isTargetMetric = true;
-      const sorted = (days || []).filter((x) => (!g.to || x.key <= g.to) && x.data?.m && has(x.data.m[s.id])).sort((a, b) => a.key.localeCompare(b.key));
+      const sorted = inRange.filter((x) => x.data?.m && has(x.data.m[s.id])).sort((a, b) => a.key.localeCompare(b.key));
       const last = sorted.at(-1);
       cur = last ? numOf(last.data.m[s.id]) : null;
       const start = numOf(g.start) ?? cur ?? 0;
@@ -3470,7 +3473,7 @@ export function systemState(goals, tasks, settings, ctx = {}) {
     const area = areaMap.get(areaId) || areasList[0] || DEFAULT_LIFE_AREAS[0];
     const ev = gsum.evals.get(proj.id);
     const linkedTasks = (tasks || []).filter((t) => String(t.goalId || '') === String(proj.id));
-    const openLinked = linkedTasks.filter((t) => !t.done);
+    const openLinked = linkedTasks.filter((t) => !t.done && t.due && t.due <= today);
     const nextStep = (Array.isArray(proj.steps) ? proj.steps.find((s) => !s.done)?.t : '') || openLinked[0]?.t || '';
     return { project: proj, goal: parentGoal, area, ev, tasks: linkedTasks, openTasks: openLinked, nextStep };
   };

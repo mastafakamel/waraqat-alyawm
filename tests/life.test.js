@@ -98,6 +98,7 @@ test('الخمس مجموعات من أول يوم، والبدء من غير م
   const { render, ctx } = page();
   const html = render();
   checkZones(html);
+  assert.match(html, /data-act="planfrozen" data-v="done"/);
   assert.doesNotMatch(html, /life-roles|life-lead|life-track life-over/);
   for (const label of ['اكتب جملتك', 'لسه مفيش فترة شغّالة', 'ابدأ فترة', 'لسه مفيش مشروع شغّال', 'لسه فاضي',
     'لسه مفيش تسجيل', 'صفر من ٣٥', 'لسه مفيش وقت صاحي متسجّل', 'من غير سقف', 'لسه مفيش تجربة']) assert.ok(html.includes(label), label);

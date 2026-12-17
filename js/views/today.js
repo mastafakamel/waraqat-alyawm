@@ -237,6 +237,7 @@ function focusBlock(s, ctx, na) {
       <div class="nb-acts">
         <button class="nb-done" type="button" data-act="nadone" ${ids}>${ic(P.check)}${esc(nextDoneLabel(na))}</button>
         <button class="v-add" type="button" data-act="nastart" data-v="${esc(note)}">ابدأ</button>
+        <button class="v-add" type="button" data-act="na10" data-v="${esc(note)}"${na.gid ? ` data-gid="${esc(na.gid)}"` : ''}>١٠ دقايق بس</button>
         ${na.kind === 'np' ? `<button class="v-add" type="button" data-act="nextptask" data-v="${esc(`${na.what}${na.amt ? ` (${na.amt})` : ''}`)}">${ic(P.plus)}لمهامي</button>` : ''}
       </div>
     </div>`;

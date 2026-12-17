@@ -264,6 +264,7 @@ export function patchReview(rvw, { sec, rule, value }) {
   const out = {};
   if (Object.keys(n).length) out.n = n;
   if (next.some((x) => x.trim())) out.next = next;
+  else if (rule != null) out.stop = true;
   return Object.keys(out).length ? out : '';
 }
 

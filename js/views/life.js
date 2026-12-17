@@ -206,7 +206,7 @@ function archive(s, sys, { experiment, journalWeek, memoryCount }) {
           <small>${n(memoryCount)} ${memoryCount >= 3 && memoryCount <= 10 ? 'حاجات' : 'حاجة'}</small></button>
       </div>
       <div class="life-cells life-counters">
-        <button type="button" data-act="planfrozen"><b class="life-num">${n(done.length)}</b><small>مشاريع خلصت</small>
+        <button type="button" data-act="planfrozen" data-v="done"><b class="life-num">${n(done.length)}</b><small>مشاريع خلصت</small>
           ${done.length ? `<small class="cl1">${text(done[0].project.t)}</small>` : ''}</button>
         <button type="button" data-act="planfrozen"><b class="life-num">${n(sys.frozenTotal)}</b><small>مجمّد</small></button>
         <button type="button" data-act="tab" data-tab="ideas"><b class="life-num">${n(s.ideas?.length)}</b><small>أفكار</small></button>

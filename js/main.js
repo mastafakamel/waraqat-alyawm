@@ -150,7 +150,15 @@ function saveReviewField(el) {
   const sat = el.dataset.sat;
   if (!sat) return;
   const patch = { rule: +el.dataset.rvr, value: el.value };
+  const focused = document.activeElement === el;
+  const start = focused ? el.selectionStart : null;
+  const end = focused ? el.selectionEnd : null;
+  if (focused) ui.dirEdit = true;
   writeDayKey(sat, 'rvw', patchReview(seedRules(sat), patch));
+  if (focused) {
+    const fresh = document.querySelector(`[data-rvr="${el.dataset.rvr}"][data-sat="${sat}"]`);
+    if (fresh) { fresh.focus({ preventScroll: true }); fresh.setSelectionRange(start, end); }
+  }
 }
 /** rvw بتاع السبت ده، ولو مالوش قواعد والقواعد الشغالة جاية من أسبوع أقدم، بتتنسخ فيه الأول عشان تعديل واحدة مايمسحش الباقي. */
 function seedRules(sat) {
@@ -381,13 +389,15 @@ async function refreshPushUi() {
   const sh = sheetEl();
   if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
 }
-function handleOpenTarget(rawUrl) {
+async function handleOpenTarget(rawUrl) {
   let open = '';
   try {
     const u = new URL(rawUrl, location.href);
     open = u.searchParams.get('open') || '';
   } catch { open = String(rawUrl || ''); }
   if (!open) return;
+  refreshToday();
+  if ((open === 'quick' || open === 'day') && !await goTo(state.today)) return;
   if (isSheetOpen()) requestClose();
   if (open === 'tasks' || open === 'newtask') {
     state.tab = 'tasks';
@@ -1694,7 +1704,7 @@ function toggleTask(id) {
   if (!t) return;
   refreshToday();
   haptic(t.done ? 'tap' : 'done');
-  patchItem('tasks', id, t.done ? { done: false, dAt: undefined } : { done: true, dAt: Date.now() });
+  patchItem('tasks', id, t.done ? { done: false, dAt: undefined, dDay: undefined } : { done: true, dAt: Date.now(), dDay: state.today });
 }
 function moveTask(id) {
   const t = state.tasks.find((x) => String(x.id) === id);
@@ -2391,10 +2401,15 @@ function paintHour(hStr, halfStr) {
   if (next[hStr]?.c === 'distract' && prev?.c !== 'distract') distractAsk(+hStr, 0, `الساعة ${fmtHour(+hStr)}`);
 }
 /** «كمّل» أو «سجّل» من كارت الساعة دي: الساعة الحالية تاخد المجال ده، ومعاه «رجّع». */
-function paintNow(hStr, c, halfStr) {
+async function paintNow(hStr, c, halfStr) {
   const cat = allTimeCatMap(state.settings).get(c);
   if (!cat) return;
-  const half = readHalf(halfStr);
+  refreshToday();
+  if (state.cur !== state.today && !await goTo(state.today)) return;
+  // زر «دلوقتي» يقرأ الوقت عند الضغط، لأن الكارت ممكن يكون مرسومًا قبل عبور النصف ساعة.
+  const actual = new Date();
+  hStr = String(actual.getHours());
+  const half = actual.getMinutes() >= 30 ? 1 : 0;
   const before = structuredClone(state.day.hrs || {});
   const list = half != null ? [[+hStr, half]] : [[+hStr, 0], [+hStr, 1]];
   saveHrs(applySpan(before, list, c, null, state.settings.dayStart));
@@ -3013,7 +3028,7 @@ function doMinimum(gid) {
     patch.steps = g.steps.map((s) => (String(s.id) === String(tg.step.id) ? { ...s, done: true, doneOn: day } : s));
     marked = tg.step.t;
   } else if (!tg.custom && tg.task) {
-    patchItem('tasks', tg.task.id, { done: true, dAt: Date.now() });
+    patchItem('tasks', tg.task.id, { done: true, dAt: Date.now(), dDay: day });
     taskUndo = tg.task.id;
     marked = tg.task.t;
   }
@@ -3021,7 +3036,7 @@ function doMinimum(gid) {
   patchItem('goals', gid, patch);
   toast(marked ? `اتعلّمت «${marked}» في الخطة ✓` : 'الحد الأدنى اتعمل ✓', 'رجّع', () => {
     patchItem('goals', gid, before);
-    if (taskUndo) patchItem('tasks', taskUndo, { done: false, dAt: undefined });
+    if (taskUndo) patchItem('tasks', taskUndo, { done: false, dAt: undefined, dDay: undefined });
   });
 }
 // 2026-12-15: العشر دقايق ممارسة بس، فحتى «رجّع» مالوش دعوة بالخطوات ولا المهام
@@ -3045,8 +3060,8 @@ function startNext(b, ten) {
   refreshToday();
   if (state.cur !== state.today) return undefined;
   const now = new Date();
-  const h = b.dataset.h != null ? +b.dataset.h : now.getHours();
-  const half = b.dataset.half ?? (now.getMinutes() >= 30 ? '1' : '0');
+  const h = now.getHours();
+  const half = now.getMinutes() >= 30 ? '1' : '0';
   const gid = b.dataset.gid;
   if (ten && gid) {
     const g = findGoal(gid);
@@ -3757,7 +3772,7 @@ document.addEventListener('click', async (e) => {
       haptic(next === 2 ? 'done' : 'tap');
       return writeDayKey(key, 'rvt', patchRuleTick(rvt, i, next));
     }
-    case 'planfrozen': state.tab = 'tasks'; ui.planView = 'frozen'; render(); return window.scrollTo(0, 0);
+    case 'planfrozen': state.tab = 'tasks'; ui.planView = 'frozen'; ui.ftype = b.dataset.v === 'done' ? 'done' : 'all'; render(); return window.scrollTo(0, 0);
     case 'gplan': state.tab = 'tasks'; ui.planView = 'now'; render(); return window.scrollTo(0, 0);
     case 'gtasks': state.tab = 'tasks'; ui.planView = 'now'; render(); return window.scrollTo(0, 0);
     case 'ftype': ui.ftype = b.dataset.v; return render();
@@ -4428,9 +4443,16 @@ document.addEventListener('visibilitychange', () => {
   }
   else {
     refreshToday();
+    if (state.tab === 'time') render();
     scheduleNotifSync();
   }
 });
+function refreshAtHalfHour() {
+  const now = new Date();
+  const wait = (30 - now.getMinutes() % 30) * 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 100;
+  setTimeout(() => { refreshToday(); if (state.tab === 'time') render(); refreshAtHalfHour(); }, wait);
+}
+refreshAtHalfHour();
 window.addEventListener('beforeunload', e => {
   if (writing?.busy || ['failed', 'conflict', 'saving', 'memory'].includes(state.status)) {
     e.preventDefault();
@@ -4457,7 +4479,7 @@ if ('serviceWorker' in navigator && !devHost) {
   navigator.serviceWorker.addEventListener('message', async (e) => {
     const msg = e.data || {};
     if (msg.type === 'waraqa-nav' && msg.url) {
-      handleOpenTarget(msg.url);
+      await handleOpenTarget(msg.url);
     } else if (msg.type === 'waraqa-updated') {
       try {
         if (await loadLists() && await loadDay(state.cur)) await refreshDaysCache();
@@ -4484,7 +4506,7 @@ initBidi(document.body);
   }
   await refreshDaysCache();
   if (new URLSearchParams(location.search).has('open')) {
-    handleOpenTarget(location.href);
+    await handleOpenTarget(location.href);
     const clean = new URL(location.href);
     clean.searchParams.delete('open');
     history.replaceState(null, '', clean);
