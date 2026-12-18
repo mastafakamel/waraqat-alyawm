@@ -1,12 +1,12 @@
 // اختبار المزامنة ضد سيرفر Supabase مزيّف جوه الاختبار.
-// السيرفر بيفهم نفس الطلبات (حساب جديد، والدخول بالباسورد، وput_docs، والسحب)، وبيكتب المستند بس لو updated_at أحدث، زي الـ SQL بالظبط.
+// إدراج بدون استبدال، وتحديث مشروط بنسخة الخادم زي طلبات PostgREST.
 // IndexedDB مش موجود في Node، فـ db.js بيشتغل من الذاكرة لوحده.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
 
-const { configure, signUp, signIn, syncNow, signOut, info } = await import('../js/sync.js');
+const { configure, signUp, signIn, syncNow, signOut, info, resolveConflict } = await import('../js/sync.js');
 const { state, setK, flush, loadDay, hooks } = await import('../js/store.js');
 const { allDocs, getDoc, putDoc } = await import('../js/db.js');
 
@@ -32,19 +32,32 @@ globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
     return session(b.email);
   }
   assert.equal(headers.Authorization, 'Bearer acc'); // باقي الطلبات لازم بالجلسة
-  if (u.pathname === '/rest/v1/rpc/put_docs') {
-    for (const d of b.p_docs) {
-      if (!/^(day\/\d{4}-\d{2}-\d{2}|list\/[a-z]{1,24})$/.test(d.id)) continue;
-      const cur = server.docs.get(d.id);
-      if (!cur || cur.updated_at < d.updated_at) server.docs.set(d.id, { ...d, synced_at: stamp() });
-    }
-    return { ok: true, status: 204, json: async () => null, text: async () => '' };
-  }
   if (u.pathname === '/rest/v1/docs') {
+    if (method === 'POST') {
+      assert.match(headers.Prefer, /ignore-duplicates/);
+      const added = [];
+      for (const doc of b) {
+        if (server.docs.has(doc.id)) continue;
+        const row = { ...doc, synced_at: stamp() };
+        server.docs.set(doc.id, row);
+        added.push(row);
+      }
+      return json(added, 201);
+    }
+    if (method === 'PATCH') {
+      const id = u.searchParams.get('id').slice(3);
+      server.beforePatch?.(id);
+      const current = server.docs.get(id);
+      if (!current || u.searchParams.get('synced_at') !== 'eq.' + current.synced_at) return json([]);
+      assert.equal(b.synced_at, 'now');
+      const row = { ...b, id, synced_at: stamp() };
+      server.docs.set(id, row);
+      return json([row]);
+    }
     const ids = u.searchParams.get('id')?.match(/^in\.\((.*)\)$/);
     if (ids) {
       const wanted = new Set(ids[1].split(','));
-      return json([...server.docs.values()].filter(d => wanted.has(d.id)).map(({ id, data, updated_at }) => ({ id, data, updated_at })));
+      return json([...server.docs.values()].filter(d => wanted.has(d.id)));
     }
     server.pulls++;
     if (server.pulls === server.failPullAt) return json({ msg: 'temporarily unavailable' }, 503);
@@ -62,7 +75,7 @@ globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
 
 configure('https://fake.supabase.co', 'anon-test');
 
-test('المزامنة: الدخول بالكود، والرفع، والسحب، وآخر تعديل يكسب', async () => {
+test('المزامنة: الدخول والرفع والسحب وتحديث مبني على نفس النسخة', async () => {
   await loadDay('2026-11-20');
 
   // من غير دخول: المزامنة مابتعملش حاجة
@@ -98,7 +111,7 @@ test('المزامنة: الدخول بالكود، والرفع، والسحب�
   setK('mood', 5);
   await flush();
   const mine = (await getDoc('day/2026-11-20')).updatedAt;
-  server.docs.set('day/2026-11-20', { id: 'day/2026-11-20', data: { mood: 1 }, updated_at: mine - 5000, synced_at: stamp() });
+  server.docs.set('day/2026-11-20', { id: 'day/2026-11-20', data: { mood: 2, top: 'من اللابتوب' }, updated_at: mine - 5000, synced_at: stamp() });
   await syncNow();
   assert.equal(state.day.mood, 5); // المحلي أحدث: فضل
   assert.equal(server.docs.get('day/2026-11-20').data.mood, 5); // واترفع للسيرفر
@@ -154,7 +167,7 @@ test('الأهداف اللي put_docs القديم رماها بتترفع مر
   assert.equal((await getDoc('list/goals')).dirty, 0);
 
   // المزامنة اللي بعدها مابترفعهاش تاني
-  const puts = () => server.calls.filter((c) => c.endsWith('/put_docs')).length;
+  const puts = () => server.calls.filter(c => /^(POST|PATCH) \/rest\/v1\/docs$/.test(c)).length;
   const before = puts();
   await syncNow();
   assert.equal(puts(), before);
@@ -249,6 +262,65 @@ test('نجاح الدخول مع فشل السحب يرجع حالة المزا�
   assert.equal(state.sync, 'error');
   server.failPullAt = 0;
   await signOut();
+});
+
+test('جهازين بعد انقطاع الاتصال بترتيبين وساعات مختلفة، المصروف والمزاج يتجمعوا', async () => {
+  const expense = { id: 'e1', a: 75 };
+  for (const first of ['expense', 'mood']) {
+    const day = first === 'expense' ? '2031-01-01' : '2031-01-02';
+    const id = 'day/' + day;
+    const base = { top: 'خطة' };
+    const initial = { id, data: base, updated_at: 100, synced_at: stamp() };
+    server.docs.set(id, initial);
+    await putDoc({ id: 'local/session', data: { access_token: 'acc', expires_at: Date.now() + 3600000 }, dirty: 0 });
+    await putDoc({ id, data: base, updatedAt: 100, syncedAt: initial.synced_at, dirty: 0 });
+    await loadDay(day);
+    setK(first === 'expense' ? 'mood' : 'exp', first === 'expense' ? 4 : [expense]);
+    await flush();
+    const clock = first === 'expense' ? Date.now() + 3600000 : 101;
+    const theirs = first === 'expense' ? { exp: [expense] } : { mood: 4 };
+    server.docs.set(id, { id, data: { ...base, ...theirs }, updated_at: clock, synced_at: stamp() });
+    assert.equal(await syncNow(), 'ok');
+    const expected = { top: 'خطة', mood: 4, exp: [expense] };
+    assert.deepEqual(server.docs.get(id).data, expected);
+    assert.deepEqual(state.day, expected);
+    assert.equal((await getDoc(id)).dirty, 0);
+  }
+});
+
+test('تعديل نص في اللحظة بين القراءة والرفع يوقف الطلب ويحتفظ بالنسختين للمراجعة', async () => {
+  const id = 'day/2031-01-03';
+  const original = { id, data: { top: 'قبل' }, updated_at: 90, synced_at: stamp() };
+  server.docs.set(id, original);
+  await putDoc({ id, data: original.data, updatedAt: 90, syncedAt: original.synced_at, dirty: 0 });
+  await loadDay(id.slice(4));
+  setK('top', 'من الموبايل');
+  await flush();
+  server.beforePatch = key => {
+    server.beforePatch = null;
+    server.docs.set(key, { id, data: { top: 'من الكمبيوتر' }, updated_at: 91, synced_at: stamp() });
+  };
+  assert.equal(await syncNow(), 'error');
+  assert.equal((await getDoc(id)).dirty, 1);
+  assert.equal(await syncNow(), 'error');
+  assert.equal(info.conflict.local.data.top, 'من الموبايل');
+  assert.equal(info.conflict.remote.data.top, 'من الكمبيوتر');
+  assert.equal(server.docs.get(id).data.top, 'من الكمبيوتر');
+  const stale = info.conflict;
+  server.docs.set(id, { ...server.docs.get(id), synced_at: stamp(), data: { top: 'تعديل جديد' } });
+  await assert.rejects(resolveConflict(stale, false), /اتغيّرت/);
+  assert.equal(await syncNow(), 'error');
+  assert.equal(await resolveConflict(info.conflict, false), 'ok');
+  assert.equal(server.docs.get(id).data.top, 'من الموبايل');
+});
+
+test('استعادة رفع القوائم المالية التي تخطاها الخادم القديم بدون رفع مستندات الجهاز الخاصة', async () => {
+  await putDoc({ id: 'local/resync-v2', data: null, dirty: 0 });
+  const ids = ['list/accounts', 'list/savings', 'list/debts', 'list/recurring'];
+  for (const id of ids) await putDoc({ id, data: { items: [{ id: 'a' }] }, updatedAt: 1, dirty: 0 });
+  assert.equal(await syncNow(), 'ok');
+  for (const id of ids) assert.equal(server.docs.get(id).data.items[0].id, 'a');
+  assert.ok(![...server.docs.keys()].some(id => id.startsWith('local/')));
 });
 
 test('تعديل محفوظ أثناء السحب أو اختلاف بنفس التوقيت لا يضيع ولا يحرّك المؤشر', async t => {

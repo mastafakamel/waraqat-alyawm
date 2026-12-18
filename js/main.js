@@ -12,7 +12,7 @@ import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js'
 import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
 import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
 import {
-  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp,
+  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict,
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
@@ -2231,6 +2231,37 @@ function loginError(e) {
   if (e.status === 429) return 'محاولات كتير، استنى شوية وجرّب تاني';
   return 'حصلت مشكلة، جرّب تاني';
 }
+function reviewSyncConflict() {
+  const conflict = syncInfo.conflict;
+  if (!conflict) return;
+  const { local, remote } = conflict;
+  const preview = (label, data) => `<details><summary>${label}</summary><pre dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
+  openSheet({
+    label: 'مراجعة تعارض المزامنة', head: '<h2>راجع النسختين</h2>',
+    body: `<p>في تعديل مختلف في <bdi>${esc(local.id)}</bdi>. اختيارك هيستبدل النسخة التانية للمستند ده بالكامل. تقدر تقفل وترجع بعدين.</p>
+      ${preview('نسخة الجهاز', local.data)}${preview('نسخة الخادم', remote.data)}
+      <button type="button" data-copy-conflict>نزّل النسختين للمراجعة</button>`,
+    foot: '<button type="button" data-pick="local">استخدم نسخة الجهاز</button><button type="button" data-pick="remote">استخدم نسخة الخادم</button>',
+  });
+  const sheet = sheetEl();
+  sheet.querySelector('[data-copy-conflict]').onclick = () => {
+    const copy = { id: local.id, local: local.data, remote: remote.data };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }));
+    a.download = 'waraqa-conflict-' + local.id.replace('/', '-') + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  for (const button of sheet.querySelectorAll('[data-pick]')) button.onclick = async () => {
+    if (!confirm(button.textContent + ' واستبدال النسخة التانية بالكامل؟')) return;
+    try {
+      const result = await resolveConflict(conflict, button.dataset.pick === 'remote');
+      if (sheetEl() === sheet) openSettings('sync');
+      if (result !== 'ok') toastErr('راجع حالة المزامنة، لسه ماكملتش');
+    } catch (e) { toastErr(e.message); }
+  };
+}
+
 async function login(form, isNew) {
   const email = form.querySelector('[data-role="semail"]').value.trim();
   const pass = form.querySelector('[data-role="spass"]').value;
@@ -4318,6 +4349,7 @@ document.addEventListener('click', async (e) => {
     case 'import': return sheetEl()?.querySelector('[data-role="importfile"]').click();
     case 'ssignup': return login(b.closest('form'), true);
     case 'ssync': return syncNow().then(() => refreshDaysCache());
+    case 'sync-review': return reviewSyncConflict();
     case 'ai': return openAi(b.dataset.kind);
     case 'airegen': return previewReport(b.dataset.kind);
     case 'aisend': return makeReport(b.dataset.kind);

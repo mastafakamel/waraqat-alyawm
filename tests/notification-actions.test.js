@@ -5,17 +5,18 @@ import { readFileSync } from 'node:fs';
 import { keyOf, HABIT_NO } from '../js/logic.js';
 
 // شغّل نفس معالجات عامل الخدمة مع تخزين وإشعارات محلية للاختبار.
-function worker() {
+function worker(respond) {
   const docs = new Map(), events = {}, shown = [], uploads = [];
   const sw = vm.createContext({
-    URL, self: {
+    URL, structuredClone, self: {
       location: 'https://example.test/sw.js',
       addEventListener: (name, fn) => { events[name] = fn; },
       registration: { scope: 'https://example.test/', showNotification: (...args) => shown.push(args) },
       clients: { matchAll: async () => [] },
     },
-    fetch: async url => {
+    fetch: async (url, init) => {
       uploads.push(url);
+      if (respond) return respond(url, init);
       return Response.json([]);
     },
   });
@@ -93,6 +94,26 @@ test('لا تظهر رسائل الخلفية بعد الخروج أو إيقا�
   put('local/notificationPrefs', { pushOff: true });
   await push();
   assert.equal(shown.length, 1);
+});
+
+test('الخلفية ترفع بشرط النسخة وتتوقف لو سبقها جهاز تاني', async () => {
+  for (const changed of [true, false]) {
+    const token = '2026-12-18T11:25:00.123456+00:00';
+    const id = 'list/tasks';
+    const { put, click, today, uploads, docs } = worker((url, init) => {
+      if (!init.method) return Response.json([{ id, synced_at: changed ? 'later' : token, updated_at: 8 }]);
+      if (init.method !== 'PATCH' || new URL(url).searchParams.get('synced_at') !== 'eq.' + token) return Response.json([]);
+      return Response.json([{ ...JSON.parse(init.body), id, synced_at: '2026-12-18T11:30:00+00:00' }]);
+    });
+    put('local/session', { access_token: 'test', expires_at: Date.now() + 300000 });
+    put('local/supa', { url: 'https://example.test', key: 'test' });
+    put(id, { items: [{ id: 'a', due: today, t: 'A' }] });
+    docs.get(id).syncedAt = token;
+    await click({ kind: 'tasks', firstId: 'a', today, firstDue: today, firstTitle: 'A' });
+    assert.equal(uploads.length, changed ? 1 : 2);
+    assert.equal(docs.get(id).dirty, Number(changed));
+    if (changed) assert.ok(!docs.get(id).base.items[0].done);
+  }
 });
 
 test('الخلفية تحترم الحصة المشتركة وتحتفظ بالتعديل عند فشل تأكيد الرفع', async () => {

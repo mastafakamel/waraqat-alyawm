@@ -68,7 +68,7 @@ create table if not exists public.docs (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   id text not null,
   data jsonb not null,
-  updated_at bigint not null,                    -- وقت التعديل على الجهاز (آخر تعديل يكسب)
+  updated_at bigint not null,                    -- وقت التعديل للتوافق مع الإصدارات السابقة
   synced_at timestamptz not null default now(),  -- وقت وصوله للسيرفر (منه الجهاز بيعرف إيه الجديد)
   primary key (user_id, id)
 );
@@ -81,21 +81,13 @@ create policy "own docs" on public.docs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update on public.docs to authenticated;
 
--- الرفع: كذا مستند في طلب واحد. المستند بيتكتب بس لو أحدث من اللي موجود.
--- list/ بأي اسم صغير بالإنجليزي (tasks، debts، …)، عشان أي قايمة جديدة تترفع من غير ما الـ SQL يتغيّر تاني (2026-12-09)
-create or replace function public.put_docs(p_docs jsonb)
-returns void language sql security invoker set search_path = public as $$
-  insert into public.docs (user_id, id, data, updated_at, synced_at)
-  select auth.uid(), d->>'id', d->'data', (d->>'updated_at')::bigint, now()
-  from jsonb_array_elements(p_docs) as d
-  where (d->>'id') ~ '^(day/[0-9]{4}-[0-9]{2}-[0-9]{2}|list/[a-z]{1,24})$'
-  on conflict (user_id, id) do update
-    set data = excluded.data, updated_at = excluded.updated_at, synced_at = now()
-    where public.docs.updated_at < excluded.updated_at;
-$$;
-revoke execute on function public.put_docs(jsonb) from public, anon;
-grant execute on function public.put_docs(jsonb) to authenticated;
 ```
+
+التطبيق بيقرأ المستندات من جدول `docs`، وبيضيف الجديد بدون استبدال، وبيحدّث الموجود بس لو قيمة `synced_at` على الخادم لسه هي اللي قرأها. PostgreSQL بيولّد التوقيت الجديد. أي تعارض أثناء الكتابة بيسيب التعديل على الجهاز للمحاولة التالية. الإصدارات القديمة كانت تستخدم `put_docs`. حدّث التطبيق على كل الأجهزة قبل التعديل على نفس اليوم. النسخة الجديدة لا تتطلب تغيير جداول المشروع الحالي أو حذف الدالة القديمة.
+
+لو جهازين عدّلوا خانات مختلفة، التطبيق بيقارن التعديلين بآخر نسخة مشتركة وبيجمع الخانات المستقلة والسجلات اللي لها معرّفات مختلفة. لو نفس الخانة اتعدلت بطريقتين أو مفيش نسخة مشتركة معروفة، افتح **الإعدادات ← النسخة الاحتياطية والمزامنة ← راجع النسختين**. تقدر تنزّل النسختين معًا للمراجعة، وبعدها تختار نسخة واحدة للمستند بالكامل. ملف المراجعة مخصص للقراءة، والاستيراد بيحتاج ملف النسخة الاحتياطية العادي.
+
+بيُعاد فحص القوائم المالية والكتابات اللي اختيرت للمزامنة مرة واحدة لعلاج مستندات كان الخادم القديم بيتجاهلها. الكتابات المختارة للحفظ على الجهاز فقط تظل محلية.
 
 ### ٣. الدخول من غير إيميلات
 الدخول بإيميل وباسورد، ومفيش أي إيميل بيتبعت. عشان كده لازم تقفل التأكيد بالإيميل:

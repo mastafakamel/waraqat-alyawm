@@ -4,7 +4,7 @@
 import { allDocs, changeDocs, isMemoryOnly } from './db.js';
 import { BACKUP_APP, mergeDoc, parseBackup, keyOf } from './logic.js';
 import { isJournalId } from './journal.js';
-import { state, flush, pendingDocs, loadLists, loadDay, hooks } from './store.js';
+import { state, flush, pendingDocs, loadLists, loadDay, hooks, syncOrigin } from './store.js';
 
 const isData = (id) => /^(day|list)\//.test(id);
 
@@ -75,7 +75,8 @@ export async function importFile(file) {
       if (!r?.changed) continue;
       // الكتابات لازم تفضل بوقتها الأصلي عشان نسخة أقدم ماتغلبش علامة المسح.
       const updatedAt = isJournalId(inc.id) ? inc.updatedAt : Math.max(Date.now(), (local?.updatedAt || 0) + 1);
-      rows.push({ id: inc.id, data: r.data, updatedAt, dirty: 1 });
+      const origin = isJournalId(inc.id) ? (local?.syncedAt ? { syncedAt: local.syncedAt } : {}) : syncOrigin(local);
+      rows.push({ id: inc.id, data: r.data, ...origin, updatedAt, dirty: 1 });
     }
     return rows;
   });

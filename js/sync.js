@@ -2,20 +2,22 @@
 //
 // - الدخول: إيميل وباسورد (من غير أي إيميلات). الجلسة بتتحفظ في local/session وبتتجدد لوحدها.
 //   (كان كود OTP، بس Supabase مابقاش بيسمح تعدّل قالب الإيميل من غير SMTP خاص)
-// - الرفع: كل المستندات اللي dirty في طلب واحد (put_docs)، ثم التأكد من قبول كل مستند.
-// - السحب: كل اللي synced_at بتاعه بعد آخر سحب. ولو أحدث من اللي عندنا، بيحل محله (آخر تعديل يكسب، على مستوى المستند).
+// - الرفع مشروط بنسخة الخادم. ندمج التعديلات المستقلة ونوقف المستند المتعارض للمراجعة.
+// - السحب حسب synced_at مع الاحتفاظ بالتعديلات اللي اتسجلت أثناء الطلب.
 // - حد محلي لطلبات العميل في اليوم، مش حصة مشتركة للحساب على كل الأجهزة.
 //
 // local/… مستندات على الجهاز بس: مابتترفعش ومابتتصدّرش.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { allDocs, changeDocs, getDoc, putDoc } from './db.js';
-import { takeRemote, useQuota, keyOf } from './logic.js';
+import { takeRemote, useQuota, keyOf, LIST_NAMES } from './logic.js';
+import { sameData, uploadDocs } from './sync-docs.js';
 import { isJournalId } from './journal.js';
 import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
 
 const QUOTA = 400; // طلبات في اليوم
-const isData = (id) => /^(day|list)\//.test(id);
+const isData = id => /^day\/\d{4}-\d{2}-\d{2}$/.test(id) ||
+  (id.startsWith('list/') && (id === 'list/settings' || LIST_NAMES.includes(id.slice(5)) || isJournalId(id)));
 let URL_ = SUPABASE_URL;
 let KEY = SUPABASE_KEY;
 /** للاختبار بس: سيرفر مزيّف بدل Supabase الحقيقي. */
@@ -24,7 +26,7 @@ export function configure(url, key) {
   KEY = key;
 }
 export const configured = () => !!(URL_ && KEY);
-export const info = { email: '', last: 0, error: '' };
+export const info = { email: '', last: 0, error: '', conflict: null };
 
 function set(s, error = '') {
   info.error = error;
@@ -46,11 +48,22 @@ async function setMeta(name, data) {
 const RESYNC_LISTS = ['list/goals', 'list/settings'];
 async function resyncOnce() {
   if (await meta('resync-v1')) return;
-  for (const id of RESYNC_LISTS) {
-    const d = await getDoc(id);
-    if (d && !d.dirty) await putDoc({ ...d, dirty: 1 });
-  }
+  await markForRetry(RESYNC_LISTS);
   await setMeta('resync-v1', { at: Date.now() });
+}
+
+async function markForRetry(ids) {
+  await changeDocs(ids, docs => [...docs.values()].filter(d => d && !d.dirty && !d.syncedAt)
+    .map(d => ({ ...d, dirty: 1 })), { durable: false });
+}
+
+async function retrySkippedLists() {
+  if (await meta('resync-v2')) return;
+  // نسخة الخادم القديمة كانت تقبل ست قوائم فقط. لا نلمس كتابات local/.
+  const ids = (await allDocs('list/', { checked: true })).map(d => d.id)
+    .filter(id => isJournalId(id) || /^list\/(accounts|savings|debts|recurring)$/.test(id));
+  await markForRetry(ids);
+  await setMeta('resync-v2', { at: Date.now() });
 }
 
 function err(msg, extra) {
@@ -150,6 +163,7 @@ export async function signOut() {
   ], { durable: false });
   await setMeta('cursor', null);
   info.email = '';
+  info.conflict = null;
   info.last = 0;
   set('signedout'); // البيانات اللي على الجهاز بتفضل زي ما هي
 }
@@ -189,37 +203,46 @@ export async function hasPushSub(endpoint) {
 }
 
 // ---------- الرفع والسحب ----------
-const canonical = value => JSON.stringify(value, (_key, item) =>
-  item && typeof item === 'object' && !Array.isArray(item)
-    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-    : item);
+function noteConflict(local, remote) {
+  info.conflict ??= { local, remote };
+}
 
-async function push() {
-  const dirty = (await allDocs('', { checked: true })).filter((d) => d.dirty && isData(d.id));
-  if (!dirty.length) return 0;
-  await api('/rest/v1/rpc/put_docs', {
-    method: 'POST',
-    body: { p_docs: dirty.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) },
-  });
-  for (let i = 0; i < dirty.length; i += 200) {
-    const chunk = dirty.slice(i, i + 200);
-    const ids = chunk.map(d => d.id).join(',');
-    const rows = await api(`/rest/v1/docs?select=id,data,updated_at&id=in.(${ids})&limit=200`);
-    if (!Array.isArray(rows)) throw err('تعذر التحقق من الرفع');
-    const accepted = new Map(rows.map(r => [r.id, r]));
-    for (const d of chunk) {
-      const r = accepted.get(d.id);
-      if (!r || +r.updated_at !== d.updatedAt || canonical(r.data) !== canonical(d.data)) {
-        throw err('الخادم لم يقبل بعض التعديلات. نسختك على الجهاز محفوظة؛ صدّر نسخة احتياطية قبل حل التعارض');
-      }
-    }
+function clean(r) {
+  return { id: r.id, data: r.data, updatedAt: +r.updated_at, syncedAt: r.synced_at, dirty: 0 };
+}
+
+const matches = (current, d) => current?.updatedAt === d.updatedAt && current.syncedAt === d.syncedAt
+  && current.dirty === d.dirty && sameData(current.data, d.data);
+
+async function push(changed) {
+  const dirty = (await allDocs('', { checked: true })).filter(d => d.dirty && isData(d.id));
+  await uploadDocs(api, dirty, async (d, r) => {
+    const saved = await putDoc(clean(r), { accept: current => matches(current, d) });
+    if (saved && (!sameData(d.data, r.data) || +r.updated_at !== d.updatedAt)) changed.push(d.id);
+  }, noteConflict);
+}
+
+async function refreshChanged(changed) {
+  if (changed.some(isJournalId)) await hooks.journalChanged?.();
+  if (changed.some(id => id.startsWith('list/') && !isJournalId(id))) await loadLists();
+  if (changed.some(id => !isJournalId(id))) await loadDay(state.cur);
+  if (changed.some(id => id.startsWith('day/'))) await hooks.daysPulled?.();
+}
+
+export async function resolveConflict(conflict, useRemote) {
+  if (!conflict || conflict !== info.conflict || !await flush()) throw err('راجع التعارض تاني');
+  const { local, remote } = conflict;
+  const rows = await api(`/rest/v1/docs?select=id,data,updated_at,synced_at&id=in.(${encodeURIComponent(local.id)})`);
+  if (conflict !== info.conflict || rows?.[0]?.synced_at !== remote.synced_at || !sameData(rows[0].data, remote.data)) {
+    throw err('نسخة الخادم اتغيّرت. زامن وراجع الاختلاف تاني');
   }
-  for (const d of dirty) {
-    // شرط النسخة والكتابة في نفس المعاملة عشان مانشيلش علامة الرفع من تعديل أحدث.
-    await putDoc({ ...d, dirty: 0 }, { accept: current =>
-      current?.updatedAt === d.updatedAt && canonical(current.data) === canonical(d.data) });
-  }
-  return dirty.length;
+  const next = useRemote ? clean(remote) : {
+    ...local, dirty: 1, syncedAt: remote.synced_at, base: isJournalId(local.id) ? undefined : remote.data,
+  };
+  if (!await putDoc(next, { accept: current => matches(current, local) })) throw err('المستند اتغيّر. زامن وراجعه تاني');
+  info.conflict = null;
+  if (useRemote) await refreshChanged([local.id]);
+  return syncNow();
 }
 
 async function pull() {
@@ -232,7 +255,7 @@ async function pull() {
   let after = null;
   for (;;) {
     const filter = after
-      ? `or=(synced_at.gt.${after.at},and(synced_at.eq.${after.at},id.gt.${after.id}))`
+      ? `or=(synced_at.gt.${encodeURIComponent(after.at)},and(synced_at.eq.${encodeURIComponent(after.at)},id.gt.${encodeURIComponent(after.id)}))`
       : `synced_at=gt.${from}`;
     const rows = await api(`/rest/v1/docs?select=id,data,updated_at,synced_at&${filter}&order=synced_at.asc,id.asc&limit=1000`);
     if (!Array.isArray(rows)) throw err('رد السحب غير صالح');
@@ -249,11 +272,14 @@ async function pull() {
   }
   let conflict = false;
   for (const r of received) {
-    const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
+    const saved = await putDoc(clean(r),
       { accept: current => {
         // ممكن تبويب أو إشعار يكتب بعد ما الرفع بدأ. ما نستبدلش تعديل لسه مستني الرفع.
         if (current && (current.dirty || current.updatedAt === +r.updated_at)) {
-          if (+r.updated_at >= current.updatedAt && canonical(current.data) !== canonical(r.data)) conflict = true;
+          if (!sameData(current.data, r.data) && (+r.updated_at >= current.updatedAt || info.conflict?.local.id === r.id)) {
+            conflict = true;
+            if (!current.dirty) noteConflict(current, r);
+          } else if (!current.dirty && !current.syncedAt && sameData(current.data, r.data)) return true;
           return false;
         }
         return takeRemote(current, r);
@@ -261,7 +287,7 @@ async function pull() {
     if (saved) changed.push(r.id);
   }
   // لا نحفظ المؤشر إلا بعد اكتمال كل الصفحات، حتى تعاد المحاولة من البداية عند الفشل.
-  if (!conflict && max !== since) await setMeta('cursor', { at: max });
+  if (!conflict && !info.conflict && max !== since) await setMeta('cursor', { at: max });
   return { changed, conflict };
 }
 
@@ -293,19 +319,22 @@ export async function syncNow() {
     return running;
   }
   running = (async () => {
+    info.conflict = null;
     set('busy');
     try {
       if (!await flush()) { set('error', 'احفظ التعديلات المعلقة الأول'); return state.sync; }
       await resyncOnce();
-      await push();
-      const { changed, conflict } = await pull();
-      if (changed.some(isJournalId)) await hooks.journalChanged?.();
-      // لو جه جديد يخص اللي مفتوح دلوقتي، نعيد تحميله
-      if (changed.some((id) => id.startsWith('list/') && !isJournalId(id))) await loadLists();
-      if (changed.some((id) => !isJournalId(id))) await loadDay(state.cur);
-      // أيام اتسجّلت على جهاز تاني: أرقام الأهداف محتاجة تتحسب من جديد
-      if (changed.some((id) => id.startsWith('day/'))) await hooks.daysPulled?.();
-      if (conflict) throw err('في تعديل مختلف على الخادم. احتفظنا بنسختك على الجهاز. صدّر نسخة احتياطية قبل حل التعارض');
+      await retrySkippedLists();
+      const changed = [];
+      try {
+        await push(changed);
+        const pulled = await pull();
+        changed.push(...pulled.changed);
+        if (info.conflict) throw err('في نسختين مختلفتين. راجعهما من إعدادات المزامنة');
+        if (pulled.conflict) throw err('اتحفظ تعديل أثناء المزامنة. زامن تاني عشان نراجع النسختين');
+      } finally {
+        await refreshChanged(changed);
+      }
       info.last = Date.now();
       if (await meta('session')) set('ok');
     } catch (e) {

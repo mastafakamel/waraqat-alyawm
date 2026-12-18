@@ -406,9 +406,11 @@ function syncCard(s, sx) {
     busy: 'بيزامن دلوقتي…',
     offline: 'مستني النت. كل حاجة محفوظة على الجهاز، وهتترفع لوحدها أول ما النت يرجع.',
     capped: 'وصلت لحد ٤٠٠ طلب النهارده في المتصفح ده. بياناتك على الجهاز، وهنحاول تاني بعد نص الليل أو أول ما تفتح التطبيق.',
-    error: `المزامنة ماكملتش (${esc(sx.error)}). جرّب «زامن دلوقتي» بعد مراجعة الاتصال أو حالة Supabase.`,
+    error: sx.conflict ? 'في تعديلين مختلفين على نفس المستند. اختار النسخة المناسبة بعد المراجعة.'
+      : `المزامنة ماكملتش (${esc(sx.error)}). جرّب «زامن دلوقتي» بعد مراجعة الاتصال أو حالة Supabase.`,
   }[s.sync] || '';
   return `<div class="pad"><b>داخل بـ <bdi>${esc(sx.email)}</bdi></b><span>${line}</span>
+    ${sx.conflict ? '<button type="button" class="pri" data-act="sync-review">راجع النسختين</button>' : ''}
     <div class="btns"><button type="button" data-act="ssync">زامن دلوقتي</button><button type="button" data-act="sout">اخرج</button></div></div>`;
 }
 

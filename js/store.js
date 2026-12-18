@@ -49,7 +49,7 @@ const keyed = xs => Array.isArray(xs) && xs.every(x => x?.id != null)
   && new Set(xs.map(x => String(x.id))).size === xs.length;
 
 // التعديلات المستقلة تتجمع. لو نفس الخانة اتغيّرت بطريقتين مانختارش واحدة ونضيّع التانية.
-function reconcile(base, mine, disk) {
+export function reconcile(base, mine, disk) {
   if (equal(base, disk) || equal(mine, disk)) return mine;
   if (equal(base, mine)) return disk;
   if (object(mine) && object(disk) && (base === undefined || object(base))) {
@@ -120,7 +120,7 @@ async function savePending() {
       if (item.expected && !matches(old?.data, item.expected)) throw new Error('edit-conflict');
       const data = item.patch ? applyPatch(old?.data, item.data)
         : reconcile(loaded.get(id) ?? viewOf(id), item.data, viewOf(id, old?.data));
-      return { id, data, updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1), dirty: 1 };
+      return { id, data, ...syncOrigin(old), updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1), dirty: 1 };
     }), { durable: false });
     saved.forEach(({ id, data }, i) => {
       const item = snapshot[i][1];
@@ -141,6 +141,14 @@ async function savePending() {
   setStatus(pending.size ? 'saving' : isMemoryOnly() ? 'memory' : 'saved');
   hooks.saved?.();
   return true;
+}
+
+// احتفظ بأصل التعديل الأول فقط، حتى لو اتعدل المستند عدة مرات بدون اتصال.
+export function syncOrigin(old) {
+  const origin = old?.syncedAt ? { syncedAt: old.syncedAt } : {};
+  if (!old?.dirty) origin.base = old?.data ?? null;
+  else if (old.base !== undefined) origin.base = old.base;
+  return origin;
 }
 
 async function drain() {

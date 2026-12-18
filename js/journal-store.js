@@ -49,7 +49,10 @@ async function commit(id, before, data) {
   const doc = { id, data, updatedAt, dirty };
   const saved = await putDoc(doc, {
     durable: true,
-    accept: current => before ? current?.updatedAt === before.updatedAt : !current,
+    accept: current => {
+      if (current?.syncedAt) doc.syncedAt = current.syncedAt;
+      return before ? current?.updatedAt === before.updatedAt : !current;
+    },
   });
   if (!saved) throw new Error('journal-conflict');
   if (isJournalEntry(id)) updateEntries([...journal.entries.filter(d => d.id !== id), doc]);
@@ -108,7 +111,8 @@ export async function changeMemory(item, text) {
 async function writeGroup(before, data, now) {
   const docs = await changeDocs(before.map(d => d.id), current => before.map((d, i) => {
     if (current.get(d.id)?.updatedAt !== d.updatedAt) throw new Error('journal-conflict');
-    return { id: d.id, data: data[i], updatedAt: now, dirty: Number(d.id.startsWith('list/')) };
+    const syncedAt = current.get(d.id)?.syncedAt;
+    return { id: d.id, data: data[i], updatedAt: now, dirty: Number(d.id.startsWith('list/')), ...(syncedAt ? { syncedAt } : {}) };
   }));
   ++generation;
   const [entry, ...analyses] = docs;

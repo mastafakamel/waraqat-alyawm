@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '24e52eb41e';
+const VERSION = 'acd78fa188';
 const FILES = [
   './',
   'index.html',
@@ -31,6 +31,7 @@ const FILES = [
   'js/notify.js',
   'js/state.js',
   'js/store.js',
+  'js/sync-docs.js',
   'js/sync.js',
   'js/ui.js',
   'js/views/accounts.js',
@@ -206,27 +207,29 @@ async function bgPushDocs(docs) {
         ? { ...cur, data: sess, updatedAt: Date.now() } : null);
       if (!saved) return;
     }
-    const res = await bgFetch(`${supa.url}/rest/v1/rpc/put_docs`, {
-      method: 'POST',
-      headers: {
-        apikey: supa.key,
-        Authorization: `Bearer ${sess.access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ p_docs: docs.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) }),
-    });
-    if (!res.ok) return;
-    const ids = docs.map(d => d.id).join(',');
-    const check = await bgFetch(`${supa.url}/rest/v1/docs?select=id,data,updated_at&id=in.(${ids})`, {
-      headers: { apikey: supa.key, Authorization: `Bearer ${sess.access_token}` },
-    });
-    if (!check.ok) return;
-    const rows = await check.json();
+    const headers = { apikey: supa.key, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json' };
     for (const d of docs) {
-      const row = rows.find(r => r.id === d.id);
-      if (+row?.updated_at !== d.updatedAt || canonical(row.data) !== canonical(d.data)) continue;
-      await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt && canonical(cur.data) === canonical(d.data)
-        ? { ...cur, dirty: 0 } : null);
+      const url = `${supa.url}/rest/v1/docs?select=id,data,updated_at,synced_at`;
+      const filter = '&id=eq.' + encodeURIComponent(d.id);
+      const check = await bgFetch(url + filter, { headers });
+      if (!check.ok) continue;
+      const [remote] = await check.json();
+      // لو نسخة الخادم اتغيرت، سيب الدمج للصفحة. ما نرفعش مستند كامل فوقها من الخلفية.
+      if (remote && (!remote.synced_at || (remote.synced_at !== d.syncedAt &&
+          (!d.base || canonical(d.base) !== canonical(remote.data))))) continue;
+      const body = { data: d.data, updated_at: Math.max(d.updatedAt, +(remote?.updated_at || 0) + 1) };
+      const path = remote ? filter + '&synced_at=eq.' + encodeURIComponent(remote.synced_at) : '';
+      const res = await bgFetch(url + path, {
+        method: remote ? 'PATCH' : 'POST',
+        headers: { ...headers, Prefer: 'return=representation' },
+        body: JSON.stringify(remote ? { ...body, synced_at: 'now' } : { ...body, id: d.id }),
+      });
+      if (!res.ok) continue;
+      const [row] = await res.json();
+      if (!row?.synced_at || row.id !== d.id || +row.updated_at !== body.updated_at ||
+          canonical(row.data) !== canonical(d.data)) continue;
+      await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt && cur.dirty && canonical(cur.data) === canonical(d.data)
+        ? { id: d.id, data: d.data, updatedAt: body.updated_at, syncedAt: row.synced_at, dirty: 0 } : null);
     }
   } catch { /* محفوظة في IndexedDB وهتترفع أول ما التطبيق يفتح */ }
 }
@@ -272,6 +275,7 @@ async function completeTaskFromNotif({ firstId, today: shownDay, firstTitle, fir
     // الإصدارات القديمة من دالة الإرسال كانت بتبعت العنوان في أول سطر فقط.
     if (firstDue == null ? body?.split('\n')[0] !== `${target.pri ? '⚑' : '•'} ${target.t}`
       : target.due !== firstDue || target.t !== firstTitle) return null;
+    if (!doc.dirty) doc.base = structuredClone(doc.data);
     target.done = true;
     target.dAt = Date.now();
     return { ...doc, updatedAt: Math.max(Date.now(), (doc.updatedAt || 0) + 1), dirty: 1 };
@@ -306,7 +310,8 @@ async function completeHabitFromNotif({ k, today, title, rem }) {
   const nextDoc = await idbUpdate(id, doc => {
     const answer = doc?.data?.[k];
     if (answer != null && answer !== 0 && answer !== '') return null;
-    return { id, data: { ...doc?.data, [k]: 2 }, updatedAt: Math.max(Date.now(), (doc?.updatedAt || 0) + 1), dirty: 1 };
+    const base = doc?.dirty ? doc.base : (doc?.data ?? null);
+    return { ...doc, id, base, data: { ...doc?.data, [k]: 2 }, updatedAt: Math.max(Date.now(), (doc?.updatedAt || 0) + 1), dirty: 1 };
   });
   if (!nextDoc) return;
   await notifyClients({ type: 'waraqa-updated', id });
