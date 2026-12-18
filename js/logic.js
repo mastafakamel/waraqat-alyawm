@@ -643,19 +643,18 @@ export function workTotal(day) {
   return workRows(day).reduce((a, r) => a + r.h, 0);
 }
 export function expTotal(day) {
-  return (day?.exp || []).reduce((a, e) => a + (+e.a || 0), 0);
+  return (day?.exp || []).reduce((a, e) => a + cents(e.a), 0) / 100;
 }
 /** إجمالي الدخل في اليوم: يجمع البنود الجديدة (day.inc) + الخانة القديمة (day.income) للتوافق. */
 export function incomeTotal(day = {}) {
-  const items = (day?.inc || []).reduce((a, e) => a + (+e.a || 0), 0);
-  const leg = +toEn(day?.income) || 0;
-  return items + leg;
+  const items = (day?.inc || []).reduce((a, e) => a + cents(e.a), 0);
+  return (items + cents(toEn(day?.income))) / 100;
 }
 /** [['أكل', 75], ['مواصلات', 30]] مترتبة من الأكبر للأصغر. */
 export function expByCat(day) {
-  const by = {};
-  for (const e of day?.exp || []) by[e.c] = (by[e.c] || 0) + (+e.a || 0);
-  return Object.entries(by).sort((a, b) => b[1] - a[1]);
+  const by = Object.create(null);
+  for (const e of day?.exp || []) by[e.c] = (by[e.c] || 0) + cents(e.a);
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, a]) => [c, a / 100]);
 }
 
 /**
@@ -667,8 +666,8 @@ export function parseExpense(text) {
   const matches = [...s.matchAll(/\d+(?:\.\d+)?/g)];
   if (matches.length !== 1) return null;
   const m = matches[0];
-  const a = Number(m[0]);
-  if (!(a > 0) || !Number.isFinite(a) || !/^\d+(?:\.\d{1,2})?$/.test(m[0]) || cents(a) <= 0) return null;
+  const a = readMoney(m[0]);
+  if (!(a > 0)) return null;
   const rest = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
   if (/[+\-.,]/.test(rest)) return null;
   const w = rest
@@ -2359,26 +2358,26 @@ export function moneySummary(days, from, to, budget = 0) {
   let spent = 0;
   let fixed = 0; // المصاريف الثابتة (إيجار، نت…): جوه «صرفت»، بس برّه السقف
   let income = 0;
-  const by = {};
+  const by = Object.create(null);
   for (const { key, data } of days || []) {
     if (key < from || key > to) continue;
     for (const e of data.exp || []) {
-      const a = +e.a || 0;
+      const a = cents(e.a);
       spent += a;
       if (e.rc != null && e.rc !== '') fixed += a;
       by[e.c] = (by[e.c] || 0) + a;
     }
-    income += incomeTotal(data);
+    income += cents(incomeTotal(data));
   }
   const daysElapsed = Math.max(1, daysBetween(from, to) + 1);
-  const avgPerDay = Math.round((spent - fixed) / daysElapsed);
-  const net = income - spent;
-  const cap = +budget > 0 ? +budget : 0;
-  const remaining = cap ? cap - (spent - fixed) : 0;
-  const budgetPct = cap ? Math.min(100, Math.round(((spent - fixed) / cap) * 100)) : 0;
+  const variable = spent - fixed;
+  const cap = Math.max(0, cents(budget));
   return {
-    spent, fixed, income, net, avgPerDay, daysElapsed, budget: cap, remaining, budgetPct,
-    cats: Object.entries(by).sort((a, b) => b[1] - a[1]),
+    spent: spent / 100, fixed: fixed / 100, income: income / 100, net: (income - spent) / 100,
+    avgPerDay: Math.round(variable / (100 * daysElapsed)), daysElapsed, budget: cap / 100,
+    remaining: cap ? (cap - variable) / 100 : 0,
+    budgetPct: cap ? Math.min(100, Math.round(variable / cap * 100)) : 0,
+    cats: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, a]) => [c, a / 100]),
   };
 }
 
@@ -2433,10 +2432,10 @@ export function allowanceToday({ budget = 0, spentBefore = 0, spentToday = 0, to
   const cap = +budget || 0;
   if (!cap || !today || !end || end < today) return null;
   const dLeft = daysBetween(today, end) + 1;
-  const rem = cap - spentBefore;
+  const rem = (cents(cap) - cents(spentBefore)) / 100;
   if (rem <= 0) return { state: 'cap', allow: 0, left: -spentToday, dLeft, rem };
   const allow = Math.floor(rem / dLeft);
-  const left = allow - spentToday;
+  const left = (cents(allow) - cents(spentToday)) / 100;
   return { state: left > 0 ? 'ok' : left === 0 ? 'full' : 'over', allow, left, dLeft, rem };
 }
 
@@ -2472,12 +2471,12 @@ export function debtsView(debts) {
       continue;
     }
     open.push(d);
-    if (d.dir === 'owed') owed += left;
-    else owe += left;
+    if (d.dir === 'owed') owed += cents(left);
+    else owe += cents(left);
   }
   open.sort((x, y) => debtLeft(y) - debtLeft(x));
   done.sort((x, y) => debtLastDate(y).localeCompare(debtLastDate(x)));
-  return { owe, owed, open, done };
+  return { owe: owe / 100, owed: owed / 100, open, done };
 }
 /** دفعة جديدة: مابتعدّيش اللي فاضل. بيرجّع الدين الجديد، أو null لو المبلغ مش صحيح أو الدين خلص. */
 export function addDebtPay(d, a, day) {
@@ -2526,7 +2525,7 @@ export function rcDueDate(it, ym) {
 const isFixed = (e) => e?.rc != null && e.rc !== '';
 /** مصاريف اليوم من غير الثابت. */
 export function expVarTotal(day) {
-  return (day?.exp || []).reduce((s, e) => s + (isFixed(e) ? 0 : (+e.a || 0)), 0);
+  return (day?.exp || []).reduce((s, e) => s + (isFixed(e) ? 0 : cents(e.a)), 0) / 100;
 }
 /** كل تسجيلات البند في الأيام، من الأقدم: [{ key, a, got }] */
 export function rcLog(it, days) {
@@ -2534,7 +2533,7 @@ export function rcLog(it, days) {
   const out = [];
   for (const { key, data } of days || []) {
     for (const e of data?.[field] || []) {
-      if (String(e.rc) === String(it.id)) out.push({ key, a: +e.a || 0, got: !!e.got });
+      if (String(e.rc) === String(it.id)) out.push({ key, ...(e.id != null ? { id: e.id } : {}), a: +e.a || 0, got: !!e.got });
     }
   }
   return out.sort((x, y) => x.key.localeCompare(y.key));
@@ -2553,7 +2552,7 @@ export function rcState(it, days, today) {
   const thisMonth = pays.filter((l) => l.key.slice(0, 7) === ym);
   const due = rcDueDate(it, ym);
   const st = {
-    it, ym, due, paid: thisMonth.length > 0, paidA: thisMonth.reduce((s, l) => s + l.a, 0),
+    it, ym, due, paid: thisMonth.length > 0, paidA: thisMonth.reduce((s, l) => s + cents(l.a), 0) / 100,
     late: due < today, todayRecs: log.filter((l) => l.key === today), done: false, need: false, a: +it.a || 0,
   };
   const started = ym >= (it.ym || ym);
@@ -2561,12 +2560,16 @@ export function rcState(it, days, today) {
     const last = pays.at(-1);
     if (last) st.a = last.a;
   }
-  if (it.k === 'inst') {
-    const paid = (+it.pre || 0) + pays.length;
-    st.paidN = paid;
-    st.left = Math.max(0, (+it.cnt || 0) - paid);
-    st.leftA = st.left * (+it.a || 0);
-    st.done = st.left === 0;
+  if (it.k === 'inst' && cents(it.a) > 0) {
+    const unit = cents(it.a);
+    const paid = (+it.pre || 0) * unit + pays.reduce((s, l) => s + cents(l.a), 0);
+    const count = +it.cnt || 0;
+    st.paidN = Math.min(count, Math.floor(paid / unit));
+    st.left = count - st.paidN;
+    st.leftA = Math.max(0, count * unit - paid) / 100;
+    st.done = !st.leftA;
+    st.paid = cents(st.paidA) >= unit || st.done;
+    if (!st.paid) st.a = Math.min(unit - cents(st.paidA), cents(st.leftA)) / 100;
   }
   if (it.k === 'gam') {
     st.idx = (+it.pre || 0) + 1 + monthsBetween(it.ym || ym, ym);
@@ -2574,7 +2577,7 @@ export function rcState(it, days, today) {
     // شهر القبض ثابت: من أول شهر اتسجلت فيه (رقمه pre + 1)، مش من الشهر اللي إحنا فيه
     st.getYm = addMonths(it.ym || ym, (+it.turn || 1) - ((+it.pre || 0) + 1));
     st.got = log.some((l) => l.got);
-    st.getA = (+it.a || 0) * (+it.cnt || 0);
+    st.getA = cents(it.a) * (+it.cnt || 0) / 100;
     st.getDue = rcDueDate(it, st.getYm);
     st.get = !st.got && st.getYm <= ym && st.getDue <= today;
   }
@@ -2611,9 +2614,10 @@ export function rcMonthly(items, days, today) {
   for (const it of items || []) {
     const st = rcState(it, days, today);
     if (st.done) continue;
-    t[it.k] = (t[it.k] || 0) + st.a;
+    t[it.k] += cents(it.k === 'inst' ? it.a : st.a);
   }
-  return { ...t, out: t.bill + t.inst + t.gam };
+  return { inc: t.inc / 100, bill: t.bill / 100, inst: t.inst / 100, gam: t.gam / 100,
+    out: (t.bill + t.inst + t.gam) / 100 };
 }
 
 // ---------- بحوّش لإيه (list/savings) ----------
@@ -2630,16 +2634,16 @@ export function validSvMoves(moves) {
   let balance = 0;
   for (const move of moves) {
     balance += cents(move.a);
-    if (balance < 0) return false;
+    if (balance < 0 || !Number.isSafeInteger(balance)) return false;
   }
   return true;
 }
 export function svLeft(g) {
-  return Math.max(0, (+g?.target || 0) - svSaved(g));
+  return Math.max(0, cents(g?.target) - cents(svSaved(g))) / 100;
 }
 /** صافي اللي اتحط في الهدف في شهر معيّن ("2026-12"). */
 export function svMonthIn(g, ym) {
-  return (g?.moves || []).reduce((s, m) => s + (String(m.d).startsWith(ym) ? +m.a || 0 : 0), 0);
+  return (g?.moves || []).reduce((s, m) => s + (String(m.d).startsWith(ym) ? cents(m.a) : 0), 0) / 100;
 }
 const up10 = (x) => Math.ceil(x / 10) * 10;
 /**
@@ -2659,9 +2663,9 @@ export function svPlan(g, today) {
   if (g.by) {
     const n = monthsBetween(ym, g.by) + 1;
     if (n <= 0) return { ...r, late: true };
-    const leftStart = Math.max(0, target - (saved - thisMonth));
+    const leftStart = Math.max(0, cents(target) - cents(saved) + cents(thisMonth)) / 100;
     const perMonth = up10(leftStart / n);
-    return { ...r, months: n, perMonth, monthLeft: Math.max(0, perMonth - thisMonth) };
+    return { ...r, months: n, perMonth, monthLeft: Math.max(0, cents(perMonth) - cents(thisMonth)) / 100 };
   }
   const first = (g.moves || []).reduce((m, x) => (!m || x.d < m ? x.d : m), '');
   if (first && saved > 0) {
@@ -2686,12 +2690,12 @@ export function svView(goals, today) {
   const done = [];
   let total = 0;
   for (const g of goals || []) {
-    total += svSaved(g);
+    total += cents(svSaved(g));
     (svPlan(g, today).done ? done : open).push(g);
   }
   const pct = (g) => svPlan(g, today).pct;
   open.sort((x, y) => (x.by || '9999').localeCompare(y.by || '9999') || pct(y) - pct(x));
-  return { open, done, total };
+  return { open, done, total: total / 100 };
 }
 
 // ---------- فلوسي فين (list/accounts) ----------
@@ -2709,6 +2713,18 @@ export function acDefault(accounts) {
   const list = accounts || [];
   return list.find((x) => x.def) || list[0] || null;
 }
+export function canTransfer(accounts, from, to, date) {
+  if (String(from) === String(to) || !validDay(date)) return false;
+  return [from, to].every(id => accounts.some(a => String(a.id) === String(id) && (!a.since || a.since <= date)));
+}
+
+export function currentExpenseIndex(draft, day, rows) {
+  if (!draft || day !== draft.key) return -1;
+  const { item, i } = draft;
+  const index = item.id == null ? i : rows.findIndex(r => String(r.id) === String(item.id));
+  return index >= 0 && same(rows[index], item) ? index : -1;
+}
+
 /** كل حركات الحساب (الأحدث الأول): { d, a, t, k: exp|inc|mv|debt|tr|adj, i? }. ctx = { accounts, days, debts, recurring } */
 export function acFlows(acc, ctx) {
   const { accounts = [], days = [], debts = [], recurring = [] } = ctx;
@@ -2728,11 +2744,13 @@ export function acFlows(acc, ctx) {
     if (!data || key < since) continue;
     for (const e of data.exp || []) if (own(e.ac, key)) out.push({ d: key, a: -(+e.a || 0), t: e.w || e.c || 'مصروف', k: 'exp' });
     for (const e of data.inc || []) if (own(e.ac, key)) out.push({ d: key, a: +e.a || 0, t: e.w || e.c || 'دخل', k: 'inc' });
-    if (+data.income > 0 && own(null, key)) out.push({ d: key, a: +data.income, t: 'دخل', k: 'inc' });
+    if (+toEn(data.income) > 0 && own(null, key)) out.push({ d: key, a: +toEn(data.income), t: 'دخل', k: 'inc' });
     for (const m of data.mv || []) if (own(m.ac, key)) out.push({ d: key, a: m.got ? +m.a || 0 : -(+m.a || 0), t: `${m.got ? 'قبضت ' : ''}${rcName(m.rc)}`, k: 'mv' });
     (data.tr || []).forEach((x, i) => {
-      if (String(x.f) === String(acc.id)) out.push({ d: key, a: -(+x.a || 0), t: `تحويل لـ ${nameOf(x.t)}`, k: 'tr', i });
-      if (String(x.t) === String(acc.id)) out.push({ d: key, a: +x.a || 0, t: `تحويل من ${nameOf(x.f)}`, k: 'tr', i });
+      // تحويل قديم غير صالح ماينفعش يغيّر رصيد طرف واحد.
+      if (!canTransfer(accounts, x.f, x.t, key)) return;
+      if (String(x.f) === String(acc.id)) out.push({ d: key, a: -(+x.a || 0), t: `تحويل لـ ${nameOf(x.t)}`, k: 'tr', i, row: x });
+      if (String(x.t) === String(acc.id)) out.push({ d: key, a: +x.a || 0, t: `تحويل من ${nameOf(x.f)}`, k: 'tr', i, row: x });
     });
   }
   for (const db of debts) {
@@ -2743,18 +2761,22 @@ export function acFlows(acc, ctx) {
     }
   }
   // «مظبوط» بيتسجل كحركة صفر (عشان «آخر مطابقة»)، بس مابتظهرش في الحركات
-  (acc.adj || []).forEach((x, i) => { if (x.first || +x.a) out.push({ d: x.d, a: +x.a || 0, t: x.first ? 'الرصيد في الأول' : 'فرق «طابق»', k: 'adj', i, first: !!x.first }); });
+  (acc.adj || []).forEach((x, i) => { if (validDay(x.d) && (x.first || +x.a)) out.push({ d: x.d, a: +x.a || 0, t: x.first ? 'الرصيد في الأول' : 'فرق «طابق»', k: 'adj', i, row: x, first: !!x.first }); });
   // جوه اليوم الواحد: فرق «طابق» الأحدث (بيتعمل بعد ما تسجّل)، والرصيد الأول الأقدم
   const rank = (f) => (f.first ? 2 : f.k === 'adj' ? 0 : 1);
   return out.sort((x, y) => y.d.localeCompare(x.d) || rank(x) - rank(y));
 }
 export function acBalance(acc, ctx) {
-  return Math.round(acFlows(acc, ctx).reduce((s, f) => s + f.a, 0) * 100) / 100;
+  return acFlows(acc, ctx).reduce((s, f) => s + cents(f.a), 0) / 100;
 }
 /** حذف الحساب آمن لو مفيش حركة تعتمد على معرّفه أو رصيده. */
 export function canDeleteAccount(acc, ctx) {
-  return (ctx.accounts || []).length > 1 && acFlows(acc, ctx).length === 0 &&
-    !(acc.adj || []).some(x => +x.a);
+  const linked = id => id != null && String(id) === String(acc.id);
+  return (ctx.accounts || []).length > 1 && acFlows(acc, ctx).every(x => x.first && !x.a) &&
+    !(acc.adj || []).some(x => +x.a) &&
+    !(ctx.debts || []).some(d => d.pays?.some(p => linked(p.ac))) &&
+    !(ctx.days || []).some(({ data }) => data?.tr?.some(x => linked(x.f) || linked(x.t)) ||
+      ['exp', 'inc', 'mv'].some(k => data?.[k]?.some(x => linked(x.ac))));
 }
 /** حساب جديد رصيده دلوقتي = real: الرصيد الأول بيتحسب بحيث اللي اتسجل النهارده قبل ما تضيفه مايتحسبش مرتين. */
 export function acNew(fields, real, ctx, today) {
@@ -2825,6 +2847,7 @@ export function mergeDoc(id, local, incoming) {
   } else {
     data = { ...local.data };
     for (const [k, v] of Object.entries(incoming.data)) {
+      if (k === 'exp' && local.data.noSpend && !newer) continue;
       if (['exp', 'inc', 'mv', 'tr', 'moments'].includes(k) && Array.isArray(v)) {
         data[k] = mergeRows(data[k] || [], v, newer);
       } else if ((k === 'm' || k === 'hrs') && v && typeof v === 'object' && data[k] && typeof data[k] === 'object') {
@@ -2855,11 +2878,77 @@ function validRows(rows) {
   return true;
 }
 
-function validBackupData(id, data) {
+const moneyValue = a => (typeof a === 'number' || (typeof a === 'string' && /^-?\d+(?:\.\d{1,2})?$/.test(a))) &&
+  Number.isSafeInteger(cents(a)) && cents(a) / 100 === Number(a);
+const positive = a => moneyValue(a) && +a > 0;
+const reference = id => hasId({ id });
+const dated = row => validDay(row.d) && moneyValue(row.a);
+const validMonth = ym => typeof ym === 'string' && validDay(ym + '-01');
+const financialLists = ['list/debts', 'list/savings', 'list/accounts', 'list/recurring'];
+
+function validFinancialItem(id, x) {
+  if (!hasId(x) || !strings(x, ['who', 'n', 'note'])) return false;
+  if (id === 'list/accounts') {
+    const adj = x.adj === undefined ? [] : x.adj;
+    return (x.since == null || validDay(x.since)) && validRows(adj) &&
+      adj.every(m => dated(m) && (!x.since || m.d >= x.since) &&
+        (m.first == null || typeof m.first === 'boolean')) && adj.filter(m => m.first).length <= 1;
+  }
+  if (id === 'list/debts') {
+    const pays = x.pays === undefined ? [] : x.pays;
+    return (x.d == null || validDay(x.d)) && (x.dir == null || ['owe', 'owed'].includes(x.dir)) &&
+      validRows(pays) && pays.every(p => dated(p) && +p.a > 0 && (p.ac == null || reference(p.ac))) &&
+      (x.a === undefined ? !pays.length : positive(x.a) && debtPaid(x) <= +x.a);
+  }
+  if (id === 'list/savings') {
+    const moves = x.moves === undefined ? [] : x.moves;
+    return (!x.by || validMonth(x.by)) && validRows(moves) && moves.every(m => dated(m) && +m.a !== 0) &&
+      (x.target === undefined ? !moves.length : positive(x.target)) && validSvMoves(moves);
+  }
+  if (x.k === undefined) return x.a === undefined && x.day === undefined && x.ym === undefined;
+  const multi = x.k === 'inst' || x.k === 'gam';
+  return RC_KINDS.some(([kind]) => kind === x.k) &&
+    (x.k === 'inc' && (x.a == null || x.a === '' || x.a === 0) || positive(x.a)) &&
+    Number.isInteger(x.day) && x.day >= 1 && x.day <= 31 && (x.ym == null || validMonth(x.ym)) &&
+    (!multi || (Number.isSafeInteger(x.cnt) && x.cnt > 0 && Number.isSafeInteger(cents(x.a) * x.cnt) &&
+      (x.pre == null || (Number.isInteger(x.pre) && x.pre >= 0 && x.pre < x.cnt)))) &&
+    (x.k !== 'gam' || (Number.isInteger(x.turn) && x.turn >= 1 && x.turn <= x.cnt));
+}
+
+// نفس الفحص قبل الحفظ والرفع والسحب والاستيراد، بما فيه الناتج بعد جمع الحركات.
+export function validFinancialData(id, data) {
+  if (financialLists.includes(id)) {
+    return record(data) && validRows(data.items) && data.items.every(x => validFinancialItem(id, x));
+  }
+  if (!id.startsWith('day/')) return true;
   if (!record(data)) return false;
+  if (data.income != null && data.income !== '' &&
+      (!['number', 'string'].includes(typeof data.income) || !moneyValue(toEn(data.income)) || +toEn(data.income) < 0)) return false;
+  for (const key of ['exp', 'inc', 'mv', 'tr']) {
+    if (!(key in data)) continue;
+    if (!validRows(data[key])) return false;
+    for (const r of data[key]) {
+      if (!positive(r.a) || (r.ac != null && !reference(r.ac)) || (r.rc != null && !reference(r.rc))) return false;
+      if (key === 'tr' && (!reference(r.f) || !reference(r.t) || String(r.f) === String(r.t))) return false;
+      if (key === 'mv' && (!reference(r.rc) || (r.got != null && typeof r.got !== 'boolean'))) return false;
+      if (!strings(r, ['w', 'c'])) return false;
+    }
+  }
+  return true;
+}
+
+export function normalizeSpending(id, data) {
+  if (!id.startsWith('day/') || !data?.exp?.length || !data.noSpend) return data;
+  const copy = { ...data };
+  delete copy.noSpend;
+  return copy;
+}
+
+function validBackupData(id, data) {
+  if (!record(data) || !validFinancialData(id, data)) return false;
   if (id.startsWith('day/')) {
     return validDay(id.slice(4)) &&
-      ['moments', 'exp', 'inc', 'mv', 'tr'].every(k => !(k in data) || validRows(data[k])) &&
+      (!('moments' in data) || validRows(data.moments)) &&
       (!data.moments || data.moments.every(m => m.why == null || Array.isArray(m.why))) &&
       ['hrs', 'm', 'rvw'].every(k => !(k in data) || record(data[k])) &&
       (!data.hrs || Object.values(data.hrs).every(h => validHalf(h) && (h.b == null || validHalf(h.b)))) &&

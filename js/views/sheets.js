@@ -3,7 +3,7 @@
 import {
   SLEEP_QUAL, POST_REASONS, TASK_CATS,
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
-  fmtNum, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
+  fmtNum, fmtMoney, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
   habitHasDetail, habitNumKey, shortDate, SPLIT_MIN, fmtRemTime,
 } from '../logic.js';
@@ -267,11 +267,11 @@ export function expListHtml(day, { total = true } = {}) {
   const ex = day.exp || [];
   if (!ex.length) return '<p class="note" style="margin:0">لسه مفيش مصاريف في اليوم ده.</p>';
   return `<div class="explist">${ex.map((e, i) => `<div class="ex">
-    <button class="ex-b" type="button" data-act="editexp" data-i="${i}" aria-label="عدّل ${fmtNum(e.a)} جنيه">
-      <span class="a">${fmtNum(e.a)} ج</span><span class="w">${esc(e.w) || '—'}</span><span class="c">${esc(e.c)}</span>
+    <button class="ex-b" type="button" data-act="editexp" data-row="${esc(JSON.stringify(e))}" data-i="${i}" aria-label="عدّل ${fmtMoney(e.a)} جنيه">
+      <span class="a">${fmtMoney(e.a)} ج</span><span class="w">${esc(e.w) || '—'}</span><span class="c">${esc(e.c)}</span>
     </button>
-    <button class="del" type="button" data-act="delexp" data-i="${i}" aria-label="امسح ${fmtNum(e.a)} جنيه">${ic(P.close)}</button></div>`).join('')}</div>
-    ${total ? `<p class="note" style="margin:0">الإجمالي: <b>${fmtNum(expTotal(day))} ج</b></p>` : ''}`;
+    <button class="del" type="button" data-act="delexp" data-row="${esc(JSON.stringify(e))}" data-i="${i}" aria-label="امسح ${fmtMoney(e.a)} جنيه">${ic(P.close)}</button></div>`).join('')}</div>
+    ${total ? `<p class="note" style="margin:0">الإجمالي: <b>${fmtMoney(expTotal(day))} ج</b></p>` : ''}`;
 }
 /** التصنيفات: أكتر ٣ بتصرف فيهم + المختار (لو مش منهم) + «تاني» بيفتح الباقي. */
 export function expCatsHtml(s, ui) {

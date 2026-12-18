@@ -1,7 +1,7 @@
 // views/accounts.js — «فلوسي فين»: الكاش والبنك والمحفظة، والرصيد بيتحسب لوحده، والتحويل، و«طابق».
 // الحساب ورصيده في logic.js (acFlows / acBalance). اللي من غير حساب بيروح للأساسي.
 
-import { acDefault, acBalance, acFlows, acLastCheck, svView, fmtMoney as fmtNum, shortDate, addDays } from '../logic.js';
+import { canTransfer, acDefault, acBalance, acFlows, acLastCheck, svView, fmtMoney as fmtNum, shortDate, addDays } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 
 const NAME_HINTS = ['كاش', 'البنك', 'فودافون كاش', 'InstaPay'];
@@ -45,7 +45,8 @@ export function accountsSection(s, days) {
   const ctx = acCtx(s, days);
   const def = acDefault(list);
   const bals = list.map((a) => ({ a, bal: acBalance(a, ctx) }));
-  const total = bals.reduce((t, x) => t + x.bal, 0);
+  const total = bals.reduce((t, x) => t + Math.round(x.bal * 100), 0) / 100;
+  const invalid = days.filter(({ key, data }) => data?.tr?.some(x => !canTransfer(list, x.f, x.t, key))).length;
   const saved = svView(s.savings, s.today).total;
   // المحوّش لأهداف جوه الحسابات (التحويش مش بيطلّع فلوس). لو أكتر من اللي فيها، يبقى فيه حساب لسه ماتضافش
   const sub = !(saved > 0) ? ''
@@ -58,6 +59,7 @@ export function accountsSection(s, days) {
     </button>`).join('');
   return `${head}<div class="panel dbt-box">
       <p class="dbt-line">معاك <b>${money(total)} ج</b></p>${sub}
+      ${invalid ? `<p class="note">فيه تحويلات في ${fmtNum(invalid)} يوم خارج تواريخ الحسابات أو لحساب مفقود. استبعدناها من الرصيد عند الطرفين.</p>` : ''}
       <div class="dbt-list">${rows}</div>
       <div class="dbt-adds">
         <button class="b-sec" type="button" data-act="acnew">+ حساب</button>
@@ -108,13 +110,13 @@ export function acSheet(acc, s) {
 export function acInfo(acc, s, days) {
   const ctx = acCtx(s, days);
   const flows = acFlows(acc, ctx);
-  const bal = flows.reduce((t, f) => t + f.a, 0);
+  const bal = flows.reduce((t, f) => t + Math.round(f.a * 100), 0) / 100;
   const rows = flows.slice(0, 40).map((f) => `<div class="ex">
       <span class="a${f.a >= 0 ? ' inc' : ''}">${f.a >= 0 ? '+' : '−'}${fmtNum(Math.abs(f.a))}</span>
       <span class="w">${esc(f.t)}</span>
       <span class="c">${shortDate(f.d)}</span>
       ${(f.k === 'tr' || (f.k === 'adj' && !f.first))
-    ? `<button class="del" type="button" data-act="acfdel" data-k="${f.k}" data-d="${f.d}" data-i="${f.i}" aria-label="امسح ${esc(f.t)}">${ic(P.close)}</button>` : '<span></span>'}
+    ? `<button class="del" type="button" data-act="acfdel" data-k="${f.k}" data-d="${f.d}" data-row="${esc(JSON.stringify(f.row))}" data-i="${f.i}" aria-label="امسح ${esc(f.t)}">${ic(P.close)}</button>` : '<span></span>'}
     </div>`).join('');
   return `<p class="mv-big">فيه <b>${money(bal)} ج</b></p>
     <span class="mv-sub">${checkText(acc, s.today) || ''}</span>
@@ -132,6 +134,7 @@ export function trSheet(s, f) {
     label: 'تحويل',
     head: '<h2>تحويل بين الحسابات</h2>',
     body: `<form class="addform" data-act="trsave">
+        <p class="note">تاريخ التحويل <bdi>${esc(s.cur)}</bdi></p>
         <div data-out="trpick">${trPick(s, f)}</div>
         <label class="amt"><input class="fld amt-in" data-role="tramt" inputmode="decimal" placeholder="كام؟" aria-label="المبلغ" autocomplete="off" enterkeyhint="done" data-focus><span>جنيه</span></label>
         <button class="b-pri" type="submit">حوّل</button>

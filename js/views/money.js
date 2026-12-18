@@ -1,7 +1,7 @@
 // views/money.js — تبويبة الفلوس: مصاريف اليوم، «ماصرفتش»، الدخل كبنود، وملخص الفترة (الصافي + المتوسط + الميزانية).
 
 import {
-  INC_CATS, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtMoney as fmtNum, fmtShort, addDays,
+  INC_CATS, toEn, expTotal, incomeTotal, expByCat, moneySummary, summaryStart, fmtMoney as fmtNum, fmtShort, addDays,
   allowanceToday, monthEnd, expCatsByUse, dailySpendAvg, expVarTotal, rcDue, rcState,
 } from '../logic.js';
 import { esc, ic, P, setHtml } from '../ui.js';
@@ -56,13 +56,13 @@ let sumToken = 0;
 
 function incListHtml(day) {
   const list = day.inc || [];
-  const leg = +day.income || 0;
+  const leg = +toEn(day.income) || 0;
   if (!list.length && !leg) return '';
   const rows = list.map((e, i) => `<div class="ex">
       <span class="a inc">${fmtNum(e.a)} ج</span>
       <span class="w">${esc(e.w) || '—'}</span>
       <span class="c">${esc(e.c || '')}</span>
-      <button class="del" type="button" data-act="delinc" data-i="${i}" aria-label="امسح دخل ${fmtNum(e.a)} جنيه">${ic(P.close)}</button>
+      <button class="del" type="button" data-act="delinc" data-row="${esc(JSON.stringify(e))}" data-i="${i}" aria-label="امسح دخل ${fmtNum(e.a)} جنيه">${ic(P.close)}</button>
     </div>`).join('');
   const legRow = leg > 0 ? `<div class="ex">
       <span class="a inc">${fmtNum(leg)} ج</span>

@@ -143,15 +143,20 @@ test('حد الاستخدام بيوقف المزامنة وبيستأنف بع�
   const today = new Date();
   const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   await putDoc({ id: 'local/quota', data: { day: key, n: 400 }, updatedAt: 1, dirty: 0 });
+  const pending = 'day/2026-12-16';
+  await putDoc({ id: pending, data: { top: 'بانتظار الرفع' }, dirty: 1, updatedAt: 5 });
   const before = server.calls.length;
   await syncNow();
   assert.equal(state.sync, 'capped');
+  assert.equal(info.remaining, 1);
   assert.equal(server.calls.length, before); // ولا طلب راح للسيرفر
   t.mock.timers.tick(1000);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(state.sync, 'ok');
   assert.ok(server.calls.length > before);
   assert.equal((await getDoc('local/quota')).data.day, '2026-12-19');
+  assert.equal(info.remaining, 0);
+  assert.equal((await getDoc(pending)).dirty, 0);
 });
 
 test('الأهداف اللي put_docs القديم رماها بتترفع مرة واحدة بس بعد التحديث', async () => {
@@ -346,6 +351,23 @@ test('تعديل محفوظ أثناء السحب أو اختلاف بنفس ا�
     assert.equal((await getDoc(id)).dirty, dirty);
     assert.deepEqual((await getDoc('local/cursor')).data, before);
   }
+});
+
+test('سحب حركة مالية تالفة يوقف الدفعة قبل الكتابة ويحافظ على المؤشر', async t => {
+  const before = (await getDoc('local/cursor')).data;
+  const id = 'day/2016-01-15';
+  const fetchServer = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!url.includes('order=synced_at')) return fetchServer(url, init);
+    return json([
+      { id, data: { mood: 2 }, updated_at: 1, synced_at: '2099-01-01T00:00:00Z' },
+      { id: 'list/accounts', data: { items: [{ id: 'a', adj: [{ a: 20 }] }] }, updated_at: 2, synced_at: '2099-01-02T00:00:00Z' },
+    ]);
+  });
+  assert.equal(await syncNow(), 'error');
+  assert.match(info.error, /list\/accounts/);
+  assert.equal(await getDoc(id), null);
+  assert.deepEqual((await getDoc('local/cursor')).data, before);
 });
 
 test('الرفع المرفوض بصمت لا يمسح علامة انتظار المزامنة', async () => {

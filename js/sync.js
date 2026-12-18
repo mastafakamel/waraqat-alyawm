@@ -10,8 +10,8 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { allDocs, changeDocs, getDoc, putDoc } from './db.js';
-import { takeRemote, useQuota, keyOf, LIST_NAMES } from './logic.js';
-import { sameData, uploadDocs } from './sync-docs.js';
+import { normalizeSpending, takeRemote, useQuota, keyOf, LIST_NAMES } from './logic.js';
+import { checkSyncData, sameData, uploadDocs } from './sync-docs.js';
 import { isJournalId } from './journal.js';
 import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
 
@@ -26,7 +26,7 @@ export function configure(url, key) {
   KEY = key;
 }
 export const configured = () => !!(URL_ && KEY);
-export const info = { email: '', last: 0, error: '', conflict: null };
+export const info = { email: '', last: 0, error: '', conflict: null, remaining: 0 };
 
 function set(s, error = '') {
   info.error = error;
@@ -208,7 +208,7 @@ function noteConflict(local, remote) {
 }
 
 function clean(r) {
-  return { id: r.id, data: r.data, updatedAt: +r.updated_at, syncedAt: r.synced_at, dirty: 0 };
+  return { id: r.id, data: normalizeSpending(r.id, r.data), updatedAt: +r.updated_at, syncedAt: r.synced_at, dirty: 0 };
 }
 
 const matches = (current, d) => current?.updatedAt === d.updatedAt && current.syncedAt === d.syncedAt
@@ -216,8 +216,10 @@ const matches = (current, d) => current?.updatedAt === d.updatedAt && current.sy
 
 async function push(changed) {
   const dirty = (await allDocs('', { checked: true })).filter(d => d.dirty && isData(d.id));
+  info.remaining = dirty.length;
   await uploadDocs(api, dirty, async (d, r) => {
     const saved = await putDoc(clean(r), { accept: current => matches(current, d) });
+    if (saved) info.remaining--;
     if (saved && (!sameData(d.data, r.data) || +r.updated_at !== d.updatedAt)) changed.push(d.id);
   }, noteConflict);
 }
@@ -236,6 +238,7 @@ export async function resolveConflict(conflict, useRemote) {
   if (conflict !== info.conflict || rows?.[0]?.synced_at !== remote.synced_at || !sameData(rows[0].data, remote.data)) {
     throw err('نسخة الخادم اتغيّرت. زامن وراجع الاختلاف تاني');
   }
+  checkSyncData(local.id, useRemote ? remote.data : local.data);
   const next = useRemote ? clean(remote) : {
     ...local, dirty: 1, syncedAt: remote.synced_at, base: isJournalId(local.id) ? undefined : remote.data,
   };
@@ -266,20 +269,24 @@ async function pull() {
       }
       after = { at: r.synced_at, id: r.id };
       if (r.synced_at > max) max = r.synced_at;
-      if (isData(r.id)) received.push(r);
+      if (isData(r.id)) {
+        checkSyncData(r.id, r.data);
+        received.push(r);
+      }
     }
     if (rows.length < 1000) break;
   }
   let conflict = false;
   for (const r of received) {
-    const saved = await putDoc(clean(r),
+    const next = clean(r);
+    const saved = await putDoc(next,
       { accept: current => {
         // ممكن تبويب أو إشعار يكتب بعد ما الرفع بدأ. ما نستبدلش تعديل لسه مستني الرفع.
         if (current && (current.dirty || current.updatedAt === +r.updated_at)) {
-          if (!sameData(current.data, r.data) && (+r.updated_at >= current.updatedAt || info.conflict?.local.id === r.id)) {
+          if (!sameData(current.data, next.data) && (+r.updated_at >= current.updatedAt || info.conflict?.local.id === r.id)) {
             conflict = true;
             if (!current.dirty) noteConflict(current, r);
-          } else if (!current.dirty && !current.syncedAt && sameData(current.data, r.data)) return true;
+          } else if (!current.dirty && !current.syncedAt && sameData(current.data, next.data)) return true;
           return false;
         }
         return takeRemote(current, r);
@@ -355,7 +362,7 @@ export async function syncNow() {
   return running;
 }
 
-/** بعد أي حفظ بـ ٣ ثواني: كذا تعديل ورا بعض بيترفعوا في طلب واحد. */
+/** بعد أي حفظ بـ ٣ ثواني بنزامن آخر نسخة من كل مستند اتغيّر. */
 export function schedule(ms = 3000) {
   if (!configured()) return;
   clearTimeout(timer);

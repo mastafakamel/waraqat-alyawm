@@ -2,7 +2,7 @@
 // والكتابة في IndexedDB بتحصل بعد 600ms من آخر تعديل (ومفيش زرار حفظ).
 
 import { getDoc, changeDocs, allDocs, isMemoryOnly } from './db.js';
-import { dayKeyAt, uid, normalizeSettings, LIST_NAMES } from './logic.js';
+import { dayKeyAt, uid, normalizeSettings, LIST_NAMES, normalizeSpending, validFinancialData } from './logic.js';
 
 // "النهارده" = اليوم المنطقي (بيبدأ من ساعة بداية اليوم في الإعدادات، افتراضياً ٤ الفجر)
 export const state = {
@@ -69,6 +69,24 @@ export function reconcile(base, mine, disk) {
   throw new Error('edit-conflict');
 }
 
+// دفعتان لنفس البند في نفس اليوم قد تكونان تسجيلًا واحدًا من جهازين.
+// لو كل طرف أضاف حركة لا توجد عند الطرف الآخر نحتاج مراجعة قبل الجمع.
+export function reconcileDoc(id, base, mine, disk) {
+  if (id.startsWith('day/')) {
+    for (const k of ['mv', 'inc', 'exp']) {
+      const ids = data => new Set((data?.[k] || []).map(x => String(x.id)));
+      const old = ids(base), local = ids(mine), remote = ids(disk);
+      const additions = (rows, other) => (rows || []).filter(x => x.rc != null && x.id != null &&
+        !old.has(String(x.id)) && !other.has(String(x.id))).map(x => JSON.stringify([String(x.rc), !!x.got]));
+      const incoming = new Set(additions(disk[k], local));
+      if (additions(mine[k], remote).some(key => incoming.has(key))) throw new Error('edit-conflict');
+    }
+  }
+  const data = normalizeSpending(id, reconcile(base, mine, disk));
+  if (!validFinancialData(id, data)) throw new Error('edit-conflict');
+  return data;
+}
+
 function viewOf(id, data) {
   if (id === 'list/settings') return normalizeSettings(data);
   return data ?? (id.startsWith('list/') ? { items: [] } : {});
@@ -118,8 +136,9 @@ async function savePending() {
     const saved = await changeDocs([...batch.keys()], current => snapshot.map(([id, item]) => {
       const old = current.get(id);
       if (item.expected && !matches(old?.data, item.expected)) throw new Error('edit-conflict');
-      const data = item.patch ? applyPatch(old?.data, item.data)
-        : reconcile(loaded.get(id) ?? viewOf(id), item.data, viewOf(id, old?.data));
+      const data = item.patch ? normalizeSpending(id, applyPatch(old?.data, item.data))
+        : reconcileDoc(id, loaded.get(id) ?? viewOf(id), item.data, viewOf(id, old?.data));
+      if (item.patch && !validFinancialData(id, data)) throw new Error('edit-conflict');
       return { id, data, ...syncOrigin(old), updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1), dirty: 1 };
     }), { durable: false });
     saved.forEach(({ id, data }, i) => {

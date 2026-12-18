@@ -100,7 +100,7 @@ export function debtInfo(d) {
       <span class="a">${fmtNum(p.a)} ج</span>
       <span class="w">${owed ? 'استلمت' : 'دفعت'}</span>
       <span class="c">${shortDate(p.d)}</span>
-      <button class="del" type="button" data-act="dbtpdel" data-i="${i}" aria-label="امسح دفعة ${fmtNum(p.a)} جنيه">${ic(P.close)}</button>
+      <button class="del" type="button" data-act="dbtpdel" data-row="${esc(JSON.stringify(p))}" data-i="${i}" aria-label="امسح دفعة ${fmtNum(p.a)} جنيه">${ic(P.close)}</button>
     </div>`).join('');
   const form = left > 0 ? `<form class="addform dbt-pay" data-act="dbtpay">
       <label class="amt"><input class="fld amt-in" data-role="dbpay" inputmode="decimal" placeholder="${fmtNum(left)}" aria-label="مبلغ الدفعة" autocomplete="off" enterkeyhint="done"><span>جنيه</span></label>

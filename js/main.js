@@ -25,7 +25,7 @@ import {
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, closeSteps, lateTasks, reportNext, periodsFor,
   has, minState, recentValues, nextAction, tomorrowProposal,
-  debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, canDeleteAccount, fmtMoney,
+  currentExpenseIndex, canTransfer, rcState, debtPaid, debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, canDeleteAccount, fmtMoney,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { rcSheet, rcFormHtml } from './views/recurring.js';
@@ -1042,8 +1042,9 @@ function addMoney(form) {
 function openExpEdit(i) {
   const item = (state.day.exp || [])[i];
   if (!item) return;
-  ui.ee = { i, c: item.c };
-  openSheet({ ...expEditSheet(item, i, state), draft: `exp:${state.cur}:${i}`, onClose: () => { ui.ee = null; } });
+  ui.ee = { key: state.cur, item: structuredClone(item), i, c: item.c };
+  const draft = item.id == null ? null : `exp:${state.cur}:id:${item.id}`;
+  openSheet({ ...expEditSheet(item, i, state), draft, onClose: () => { ui.ee = null; } });
 }
 
 function saveExpEdit() {
@@ -1057,11 +1058,21 @@ function saveExpEdit() {
   }
   const w = (sh?.querySelector('[data-role="eedesc"]')?.value || '').trim();
   const ex = [...(state.day.exp || [])];
-  if (!ex[ui.ee.i]) return;
-  ex[ui.ee.i] = { ...ex[ui.ee.i], a, w, c: ui.ee.c, ...(ui.ee.ac ? { ac: ui.ee.ac } : {}) }; // بيحافظ على rc (المصروف الثابت يفضل ثابت)
+  const index = currentExpenseIndex(ui.ee, state.cur, ex);
+  if (index < 0) return staleMovement();
+  if (ui.ee.ac != null && !findAc(ui.ee.ac)) return staleMovement();
+  ex[index] = { ...ex[index], a, w, c: ui.ee.c, ...(ui.ee.ac != null ? { ac: ui.ee.ac } : {}) };
   setK('exp', ex);
   requestClose();
   toast('اتحفظ تعديل المصروف');
+}
+
+function staleMovement() {
+  toastErr('الحركة اتغيّرت أو اتمسحت. افتحها تاني وراجعها قبل الحفظ');
+}
+
+function sameMovement(button, movement) {
+  return !!movement && button.dataset.row === JSON.stringify(movement);
 }
 
 function deleteExpense(i) {
@@ -1180,10 +1191,12 @@ function payDebt(form) {
   const left = debtLeft(nd);
   return toast(left > 0 ? `اتسجلت ${fmtMoney(nd.pays.at(-1).a)} ج، وفاضل ${fmtMoney(left)} ج` : `خلصت ✓ ${d.who}`);
 }
-function delDebtPay(i) {
+function delDebtPay(button) {
   const d = findDebt(ui.dbt?.id);
   if (!d) return;
   const pays = [...(d.pays || [])];
+  const i = +button.dataset.i;
+  if (!sameMovement(button, pays[i])) return staleMovement();
   const [gone] = pays.splice(i, 1);
   if (!gone) return;
   const { id } = d;
@@ -1192,7 +1205,9 @@ function delDebtPay(i) {
     const x = findDebt(id);
     if (!x) return;
     const p = [...(x.pays || [])];
+    if (gone.id != null && p.some(row => row.id === gone.id)) return;
     p.splice(Math.min(i, p.length), 0, gone);
+    if (debtPaid({ pays: p }) > x.a) return toastErr('رجوع الدفعة هيخلّي المدفوع أكبر من الدين');
     patchItem('debts', id, { pays: p });
   });
 }
@@ -1203,6 +1218,7 @@ function editDebt(form) {
   const a = readMoney(form.querySelector('[data-role="dbeamt"]')?.value || '');
   if (!who) return toastErr('اكتب الاسم');
   if (!a || a <= 0) return toastErr('اكتب المبلغ كله');
+  if (a < debtPaid(d)) return toastErr(`المبلغ أقل من اللي اتسدّد بالفعل، وهو ${fmtMoney(debtPaid(d))} ج`);
   const note = (form.querySelector('[data-role="dbenote"]')?.value || '').trim();
   patchItem('debts', d.id, { who, a, note: note || undefined });
   const h = sheetEl()?.querySelector('.sh-h h2');
@@ -1212,8 +1228,13 @@ function editDebt(form) {
   return toast('اتحفظ التعديل');
 }
 function deleteDebt(id) {
+  const d = findDebt(id);
+  if (!d) return false;
+  const paid = debtPaid(d);
+  if (paid && !confirm(`هتمسح دين «${d.who}» وكل دفعاته بإجمالي ${fmtMoney(paid)} ج. ده هيلغي تأثير الدفعات على أرصدة الحسابات. تكمّل الحذف؟`)) return false;
   const r = removeItem('debts', id);
   if (r) toast(`اتمسح دين ${r.item.who}`, 'رجّع', () => restoreItem('debts', r));
+  return !!r;
 }
 
 // ---------- فلوسي فين (list/accounts) ----------
@@ -1313,16 +1334,17 @@ async function delAcFlow(b) {
   if (k === 'tr') {
     const { tr } = await getDayData(d);
     const list = [...(tr || [])];
+    if (!sameMovement(b, list[i])) return staleMovement();
     const [gone] = list.splice(i, 1);
     if (!gone) return;
-    if (d === state.cur) setK('tr', list);
-    else if (!await setManyOn(d, { tr: list }, { tr })) return;
+    if (!await setManyOn(d, { tr: list }, { tr })) return staleMovement();
     toast(`اتمسح تحويل ${fmtMoney(gone.a)} ج`, 'رجّع', () => restoreToDay(d, 'tr', i, gone));
     return;
   }
   const acc = findAc(ui.ac);
   if (!acc || k !== 'adj') return;
   const adj = [...(acc.adj || [])];
+  if (!sameMovement(b, adj[i])) return staleMovement();
   const [gone] = adj.splice(i, 1);
   if (!gone || gone.first) return;
   const { id } = acc;
@@ -1331,6 +1353,7 @@ async function delAcFlow(b) {
     const x = findAc(id);
     if (!x) return;
     const a = [...(x.adj || [])];
+    if (gone.id != null && a.some(row => row.id === gone.id)) return;
     a.splice(Math.min(i, a.length), 0, gone);
     patchItem('accounts', id, { adj: a });
   });
@@ -1361,7 +1384,7 @@ async function deleteAc(id) {
   if (!acc) return;
   const days = await daysForBalance();
   if (!days) return;
-  if (!canDeleteAccount(acc, acCtx(state, days))) {
+  if (!findAc(id) || !canDeleteAccount(findAc(id), acCtx(state, days))) {
     return toastErr('الحساب عليه رصيد أو حركات مرتبطة، أو هو الحساب الوحيد. احتفظ بيه عشان الأرصدة ماتتغيرش.');
   }
   const r = removeItem('accounts', id);
@@ -1375,8 +1398,8 @@ function openTr() {
   if (list.length < 2) return;
   const def = acDefault(list);
   const other = list.find((x) => x.id !== def.id);
-  ui.tr = { f: other.id, t: def.id }; // الأشهر: من البنك للكاش
-  openSheet({ ...trSheet(state, ui.tr), draft: 'tr:new', onClose: () => { ui.tr = null; } });
+  ui.tr = { key: state.cur, f: other.id, t: def.id }; // الأشهر: من البنك للكاش
+  openSheet({ ...trSheet(state, ui.tr), draft: `tr:new:${state.cur}`, onClose: () => { ui.tr = null; } });
   sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
 }
 function pickTr(side, id) {
@@ -1395,6 +1418,8 @@ function saveTr(form) {
   }
   const { f, t } = ui.tr;
   if (!findAc(f) || !findAc(t) || String(f) === String(t)) return toastErr('اختار حسابين مختلفين');
+  if (ui.tr.key !== state.cur) return staleMovement();
+  if (!canTransfer(state.accounts, f, t, state.cur)) return toastErr('تاريخ التحويل قبل فتح أحد الحسابين. اختار يوم بعد فتح الحسابين');
   setK('tr', [...(state.day.tr || []), { id: uid(), f, t, a }]);
   requestClose();
   return toast(`اتحوّل ${fmtMoney(a)} ج من ${findAc(f).n} لـ ${findAc(t).n}`);
@@ -1426,6 +1451,7 @@ function saveSvNew(form) {
   const haveRaw = form.querySelector('[data-role="svhave"]')?.value || '';
   const have = haveRaw ? readMoney(haveRaw) : 0;
   if (have === '') return toastErr('اكتب المحوّش بمبلغ صحيح لحد قرشين');
+  if (have < 0) return toastErr('المبلغ المحوّش ماينفعش يبقى سالب');
   const g = { id: uid(), n, target, ...(by ? { by } : {}), moves: have > 0 ? [{ id: uid(), d: state.today, a: have }] : [], at: Date.now() };
   addItem('savings', g);
   requestClose();
@@ -1463,10 +1489,12 @@ function svMove(sign) {
   }
   return toast(np.done ? `وصلت ✓ «${g.n}»` : `حطّيت ${fmtMoney(m.a)} ج، وبقى ${fmtMoney(np.saved)} من ${fmtMoney(+g.target)}`);
 }
-function delSvMove(i) {
+function delSvMove(button) {
   const g = findSv(ui.sv);
   if (!g) return;
   const moves = [...(g.moves || [])];
+  const i = +button.dataset.i;
+  if (!sameMovement(button, moves[i])) return staleMovement();
   const [gone] = moves.splice(i, 1);
   if (!gone) return;
   if (!validSvMoves(moves)) {
@@ -1479,7 +1507,9 @@ function delSvMove(i) {
     const x = findSv(id);
     if (!x) return;
     const m = [...(x.moves || [])];
+    if (gone.id != null && m.some(row => row.id === gone.id)) return;
     m.splice(Math.min(i, m.length), 0, gone);
+    if (!validSvMoves(m)) return toastErr('رجوع الحركة هيخلّي التحويش بالسالب');
     patchItem('savings', id, { moves: m });
   });
 }
@@ -1558,9 +1588,9 @@ function saveRc() {
   const pre = Math.round(num(f.pre)) || 0;
   const turn = Math.round(num(f.turn));
   if (!f.n) return toastErr('اكتب الاسم');
-  if (f.k !== 'inc' && !(a > 0)) return toastErr('اكتب المبلغ');
+  if (!(a > 0) && (f.k !== 'inc' || String(f.a ?? '').trim())) return toastErr('اكتب المبلغ');
   if (!(day >= 1 && day <= 31)) return toastErr('اكتب يوم من ١ لـ ٣١');
-  if (multi && !(cnt >= 1)) return toastErr('اكتب عدد الشهور كلها');
+  if (multi && (!(cnt >= 1) || !Number.isSafeInteger(Math.round(a * 100) * cnt))) return toastErr('اكتب عدد الشهور كلها');
   if (multi && (pre < 0 || pre >= cnt)) return toastErr('اللي اتدفع لازم يبقى أقل من عدد الشهور');
   if (f.k === 'gam' && !(turn >= 1 && turn <= cnt)) return toastErr(`دورك لازم يبقى من ١ لـ ${fmtNum(cnt)}`);
   const item = {
@@ -1595,6 +1625,10 @@ function doRc(b) {
     return inp?.focus();
   }
   const got = 'get' in b.dataset;
+  if (it.k === 'inst') {
+    const st = rcState(it, allDaysSync(), state.today);
+    if (!st.need || a > st.a) return toastErr(`المستحق للقسط ده ${fmtMoney(st.need ? st.a : 0)} ج`);
+  }
   const field = RC_FIELD[it.k];
   const rec = it.k === 'inc' ? { a, w: it.n, c: it.c || INC_CATS[0], rc: it.id, ...acStamp(null) }
     : it.k === 'bill' ? { a, w: it.n, c: it.c || 'بيت', rc: it.id, ...acStamp(null) }
@@ -1614,7 +1648,7 @@ async function undoRc(id, got, key = state.today, movementId = null) {
   const drop = (list) => {
     const cur = [...(list || [])];
     for (let i = cur.length - 1; i >= 0; i -= 1) {
-      if (String(cur[i].rc) === String(id) && !!cur[i].got === !!got && (!movementId || cur[i].id === movementId)) {
+      if (String(cur[i].rc) === String(id) && !!cur[i].got === !!got && (movementId == null || String(cur[i].id) === String(movementId))) {
         cur.splice(i, 1);
         break;
       }
@@ -2205,7 +2239,21 @@ async function doImport(input) {
   input.value = '';
   if (!file) return;
   try {
-    const r = await importFile(file);
+    const r = await importFile(file, ({ count, added, balances, financial, older, skipped }) => {
+      const lines = [`مستندات جديدة ${fmtNum(added)}، وتعديل ${fmtNum(count - added)} من الموجود.`];
+      if (financial.length) {
+        const names = { accounts: 'الحسابات', debts: 'الديون', savings: 'التحويش', recurring: 'الثابت' };
+        const labels = financial.slice(0, 6).map(id => names[id.slice(5)] || id.slice(4));
+        lines.push(`التغييرات المالية في ${fmtNum(financial.length)} مستند، منها ${labels.join('، ')}.`);
+        for (const { name, before, after } of balances) {
+          lines.push(`رصيد «${name}» من ${fmtMoney(before)} إلى ${fmtMoney(after)} ج.`);
+        }
+        if (older) lines.push(`فيه ${fmtNum(older)} مستند مالي مش أحدث من الموجود. الدمج ممكن يرجّع حركات مسحتها.`);
+      }
+      if (skipped) lines.push(`هنتخطى ${fmtNum(skipped)} مستند محلي أو غير معروف.`);
+      return confirm([...lines, 'تكمّل الاستيراد؟'].join('\n'));
+    });
+    if (r.cancelled) return toast('اتلغى الاستيراد');
     await refreshDaysCache();
     const count = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${fmtNum(n)} ${n <= 10 ? few : many}`);
     const parts = [];
@@ -3670,7 +3718,7 @@ document.addEventListener('click', async (e) => {
     case 'nospend':
       setK('noSpend', state.day.noSpend ? '' : true);
       return undefined;
-    case 'editexp': return openExpEdit(+b.dataset.i);
+    case 'editexp': return sameMovement(b, state.day.exp?.[+b.dataset.i]) ? openExpEdit(+b.dataset.i) : staleMovement();
     case 'eecat':
       if (ui.ee) {
         ui.ee.c = b.dataset.c;
@@ -3682,10 +3730,14 @@ document.addEventListener('click', async (e) => {
       }
       return undefined;
     case 'saveexpbtn': return saveExpEdit();
-    case 'delexp':
-      deleteExpense(+b.dataset.i);
-      if ('closeAfter' in b.dataset) requestClose();
+    case 'delexp': {
+      const modal = 'closeAfter' in b.dataset;
+      const index = modal ? currentExpenseIndex(ui.ee, state.cur, state.day.exp || []) : +b.dataset.i;
+      if (index < 0 || (!modal && !sameMovement(b, state.day.exp?.[index]))) return staleMovement();
+      deleteExpense(index);
+      if (modal) requestClose();
       return undefined;
+    }
     case 'inccat':
       ui.inccat = b.dataset.c;
       return updateView();
@@ -3696,7 +3748,7 @@ document.addEventListener('click', async (e) => {
     case 'mcatall':
       ui.mcatAll = !ui.mcatAll;
       return refreshExpCats();
-    case 'delinc': return deleteIncome(+b.dataset.i);
+    case 'delinc': return sameMovement(b, state.day.inc?.[+b.dataset.i]) ? deleteIncome(+b.dataset.i) : staleMovement();
     case 'acnew': return openAcNew();
     case 'acname': return setAcName(b.dataset.v);
     case 'acopen': return openAc(b.dataset.id);
@@ -3722,7 +3774,7 @@ document.addEventListener('click', async (e) => {
     case 'svnew': return openSvNew();
     case 'svopen': return openSv(b.dataset.id);
     case 'svout': return svMove(-1);
-    case 'svmdel': return delSvMove(+b.dataset.i);
+    case 'svmdel': return delSvMove(b);
     case 'svdel':
       deleteSv(b.dataset.id);
       if ('closeAfter' in b.dataset) requestClose();
@@ -3732,7 +3784,7 @@ document.addEventListener('click', async (e) => {
     case 'rckind': return setRcKind(b.dataset.v);
     case 'rccat': return setRcCat(b.dataset.c);
     case 'rcdo': return doRc(b);
-    case 'rcundo': return undoRc(b.dataset.id, 'get' in b.dataset);
+    case 'rcundo': return undoRc(b.dataset.id, 'get' in b.dataset, state.today, b.dataset.movement);
     case 'rcdel':
       deleteRc(b.dataset.id);
       if ('closeAfter' in b.dataset) requestClose();
@@ -3743,10 +3795,9 @@ document.addEventListener('click', async (e) => {
     case 'dbtnew': return openDebtNew(b.dataset.v);
     case 'dbtdir': return setDebtDir(b.dataset.v);
     case 'dbtopen': return openDebt(b.dataset.id);
-    case 'dbtpdel': return delDebtPay(+b.dataset.i);
+    case 'dbtpdel': return delDebtPay(b);
     case 'dbtdel':
-      deleteDebt(b.dataset.id);
-      if ('closeAfter' in b.dataset) requestClose();
+      if (deleteDebt(b.dataset.id) && 'closeAfter' in b.dataset) requestClose();
       return undefined;
     case 'delleginc': {
       const old = state.day.income;

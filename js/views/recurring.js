@@ -105,9 +105,9 @@ export function dueSection(s, due, todayDone) {
         <button class="due-b" type="button" data-act="rcdo" data-id="${esc(it.id)}"${st.getting ? ' data-get' : ''}>${lbl}</button>
       </div>`;
   }).join('');
-  const done = todayDone.map(({ it, a, got }) => `<div class="due-row done">
+  const done = todayDone.map(({ it, a, got, id }) => `<div class="due-row done">
       <span class="dbt-who"><b>${esc(it.n)} ✓</b><small>${got ? 'قبضت' : DO_LBL[it.k]} ${fmtNum(a)} ج النهارده</small></span>
-      <button class="lnk2" type="button" data-act="rcundo" data-id="${esc(it.id)}"${got ? ' data-get' : ''}>رجّع</button>
+      <button class="lnk2" type="button" data-act="rcundo"${id == null ? '' : ` data-movement="${esc(id)}"`} data-id="${esc(it.id)}"${got ? ' data-get' : ''}>رجّع</button>
     </div>`).join('');
   const soon = due.soon.length
     ? `<p class="note due-soon">جاي: ${due.soon.map((st) => `${esc(st.it.n)} ${st.a ? `${fmtNum(st.a)} ج ` : ''}يوم ${fmtNum(+st.due.slice(8))}`).join('، ')}</p>` : '';

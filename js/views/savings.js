@@ -109,7 +109,7 @@ export function svInfo(g, today) {
       <span class="a">${fmtNum(Math.abs(m.a))} ج</span>
       <span class="w">${m.a < 0 ? 'سحبت' : 'حطّيت'}</span>
       <span class="c">${shortDate(m.d)}</span>
-      <button class="del" type="button" data-act="svmdel" data-i="${i}" aria-label="امسح حركة ${fmtNum(Math.abs(m.a))} جنيه">${ic(P.close)}</button>
+      <button class="del" type="button" data-act="svmdel" data-row="${esc(JSON.stringify(m))}" data-i="${i}" aria-label="امسح حركة ${fmtNum(Math.abs(m.a))} جنيه">${ic(P.close)}</button>
     </div>`).join('');
   const ph = p.monthLeft > 0 ? fmtNum(p.monthLeft) : 'المبلغ';
   return `<p class="mv-big">${big}</p>${bar(p.pct)}<span class="mv-sub">${planText(p, g, ym)}</span>
