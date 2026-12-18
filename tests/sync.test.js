@@ -251,6 +251,31 @@ test('نجاح الدخول مع فشل السحب يرجع حالة المزا�
   await signOut();
 });
 
+test('تعديل محفوظ أثناء السحب أو اختلاف بنفس التوقيت لا يضيع ولا يحرّك المؤشر', async t => {
+  const id = 'day/2017-01-01';
+  const before = (await getDoc('local/cursor')).data;
+  const local = { exp: [{ id: 'coffee', a: 20 }] };
+  const remote = { id, data: { mood: 4 }, updated_at: 200, synced_at: '2099-01-01T00:00:00.000Z' };
+  await putDoc({ id: 'local/session', data: { access_token: 'acc', expires_at: Date.now() + 3600000 }, dirty: 0 });
+  const fetchServer = globalThis.fetch;
+  let writeDuringPull = true;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!url.includes('order=synced_at')) return fetchServer(url, init);
+    if (writeDuringPull) await putDoc({ id, data: local, updatedAt: 100, dirty: 1 });
+    return json([remote]);
+  });
+  for (const dirty of [1, 0]) {
+    if (!dirty) {
+      writeDuringPull = false;
+      await putDoc({ id, data: local, updatedAt: 200, dirty: 0 });
+    }
+    assert.equal(await syncNow(), 'error');
+    assert.deepEqual((await getDoc(id)).data, local);
+    assert.equal((await getDoc(id)).dirty, dirty);
+    assert.deepEqual((await getDoc('local/cursor')).data, before);
+  }
+});
+
 test('الرفع المرفوض بصمت لا يمسح علامة انتظار المزامنة', async () => {
   await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
   await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000 }, updatedAt: 1, dirty: 0 });

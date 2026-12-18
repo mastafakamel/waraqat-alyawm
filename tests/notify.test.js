@@ -276,17 +276,13 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
       ]), { status: 200 });
     }
     if (u.pathname === '/rest/v1/docs') return new Response(JSON.stringify([]), { status: 200 });
-    if (u.pathname === '/rest/v1/push_log' && (init.method || 'GET') === 'GET') return new Response(JSON.stringify([]), { status: 200 });
+    if (u.pathname === '/rest/v1/push_log' && (init.method || 'GET') === 'GET') return Response.json([...claims].map(kind => ({ kind })));
     if (u.pathname === '/rest/v1/push_log' && init.method === 'POST') {
       const { kind } = JSON.parse(init.body);
       if (logFailure) return new Response('', { status: 503 });
       if (claims.has(kind)) return Response.json({ code: '23505' }, { status: 409 });
       claims.add(kind);
       return new Response('', { status: 201 });
-    }
-    if (u.pathname === '/rest/v1/push_log' && init.method === 'DELETE') {
-      claims.delete(u.searchParams.get('kind').slice(3));
-      return new Response(null, { status: 204 });
     }
     return new Response('{}', { status: 404 });
   };
@@ -355,7 +351,10 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
   assert.equal((await cron()).status, 503);
   assert.equal(calls.filter(c => c.path.endsWith('dev1')).length, 1);
   assert.equal(calls.filter(c => c.path.endsWith('dev2')).length, 2);
-  assert.equal(claims.size, 1);
+  assert.equal(claims.size, 5);
+  assert.equal([...claims].filter(k => k.endsWith(':rejected')).length, 2);
+  assert.ok(!calls.some(c => c.path.endsWith('/push_log') && c.method === 'DELETE'));
+  assert.ok(![...claims].some(k => k.includes('fcm.googleapis.com')));
   logFailure = true;
   calls.length = 0;
   assert.equal((await cron()).status, 503);

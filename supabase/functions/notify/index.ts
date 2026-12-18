@@ -431,7 +431,11 @@ Deno.serve(async (req) => {
       for (const sub of subs) {
         try {
           const hash = await crypto.subtle.digest('SHA-256', enc.encode(sub.endpoint));
-          const kind = `${item.key}:${b64UrlEncode(new Uint8Array(hash))}`;
+          const base = `${item.key}:${b64UrlEncode(new Uint8Array(hash))}`;
+          // السجل للإضافة فقط. لا نفتح محاولة جديدة إلا لو السابقة اتسجل رفضها صراحة.
+          let kind = base;
+          let attempt = 1;
+          while (sentSet.has(kind + ':rejected')) kind = base + ':' + (++attempt);
           if (sentSet.has(kind)) continue;
           // المفتاح الفريد يحسم السباق بين تشغيلين قبل إرسال أي رسالة.
           const claim = await fetch(`${SUPABASE_URL}/rest/v1/push_log`, {
@@ -447,11 +451,11 @@ Deno.serve(async (req) => {
             await delGone(sub.endpoint);
           } else {
             // رفض صريح من مقدم الخدمة. نسمح بإعادة المحاولة للجهاز ده بس.
-            const query = new URLSearchParams({ user_id: 'eq.' + uid, day: 'eq.' + today, kind: 'eq.' + kind });
-            const release = await fetch(`${SUPABASE_URL}/rest/v1/push_log?${query}`, {
-              method: 'DELETE', headers: srvHeaders,
+            const rejection = await fetch(`${SUPABASE_URL}/rest/v1/push_log`, {
+              method: 'POST', headers: srvHeaders,
+              body: JSON.stringify({ user_id: uid, day: today, kind: kind + ':rejected' }),
             });
-            if (!release.ok) throw new Error('push_log delete failed');
+            if (!rejection.ok) throw new Error('push_log rejection failed');
             failed += 1;
           }
         } catch {

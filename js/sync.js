@@ -189,6 +189,11 @@ export async function hasPushSub(endpoint) {
 }
 
 // ---------- الرفع والسحب ----------
+const canonical = value => JSON.stringify(value, (_key, item) =>
+  item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+    : item);
+
 async function push() {
   const dirty = (await allDocs('', { checked: true })).filter((d) => d.dirty && isData(d.id));
   if (!dirty.length) return 0;
@@ -196,10 +201,6 @@ async function push() {
     method: 'POST',
     body: { p_docs: dirty.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) },
   });
-  const canonical = value => JSON.stringify(value, (_key, item) =>
-    item && typeof item === 'object' && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-      : item);
   for (let i = 0; i < dirty.length; i += 200) {
     const chunk = dirty.slice(i, i + 200);
     const ids = chunk.map(d => d.id).join(',');
@@ -215,7 +216,8 @@ async function push() {
   }
   for (const d of dirty) {
     // شرط النسخة والكتابة في نفس المعاملة عشان مانشيلش علامة الرفع من تعديل أحدث.
-    await putDoc({ ...d, dirty: 0 }, { accept: current => current?.updatedAt === d.updatedAt });
+    await putDoc({ ...d, dirty: 0 }, { accept: current =>
+      current?.updatedAt === d.updatedAt && canonical(current.data) === canonical(d.data) });
   }
   return dirty.length;
 }
@@ -245,14 +247,22 @@ async function pull() {
     }
     if (rows.length < 1000) break;
   }
+  let conflict = false;
   for (const r of received) {
     const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
-      { accept: current => takeRemote(current, r) });
+      { accept: current => {
+        // ممكن تبويب أو إشعار يكتب بعد ما الرفع بدأ. ما نستبدلش تعديل لسه مستني الرفع.
+        if (current && (current.dirty || current.updatedAt === +r.updated_at)) {
+          if (+r.updated_at >= current.updatedAt && canonical(current.data) !== canonical(r.data)) conflict = true;
+          return false;
+        }
+        return takeRemote(current, r);
+      } });
     if (saved) changed.push(r.id);
   }
   // لا نحفظ المؤشر إلا بعد اكتمال كل الصفحات، حتى تعاد المحاولة من البداية عند الفشل.
-  if (max !== since) await setMeta('cursor', { at: max });
-  return changed;
+  if (!conflict && max !== since) await setMeta('cursor', { at: max });
+  return { changed, conflict };
 }
 
 // ---------- التشغيل ----------
@@ -288,13 +298,14 @@ export async function syncNow() {
       if (!await flush()) { set('error', 'احفظ التعديلات المعلقة الأول'); return state.sync; }
       await resyncOnce();
       await push();
-      const changed = await pull();
+      const { changed, conflict } = await pull();
       if (changed.some(isJournalId)) await hooks.journalChanged?.();
       // لو جه جديد يخص اللي مفتوح دلوقتي، نعيد تحميله
       if (changed.some((id) => id.startsWith('list/') && !isJournalId(id))) await loadLists();
       if (changed.some((id) => !isJournalId(id))) await loadDay(state.cur);
       // أيام اتسجّلت على جهاز تاني: أرقام الأهداف محتاجة تتحسب من جديد
       if (changed.some((id) => id.startsWith('day/'))) await hooks.daysPulled?.();
+      if (conflict) throw err('في تعديل مختلف على الخادم. احتفظنا بنسختك على الجهاز. صدّر نسخة احتياطية قبل حل التعارض');
       info.last = Date.now();
       if (await meta('session')) set('ok');
     } catch (e) {
