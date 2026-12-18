@@ -2,7 +2,7 @@
 //
 // - الدخول: إيميل وباسورد (من غير أي إيميلات). الجلسة بتتحفظ في local/session وبتتجدد لوحدها.
 //   (كان كود OTP، بس Supabase مابقاش بيسمح تعدّل قالب الإيميل من غير SMTP خاص)
-// - الرفع: كل المستندات اللي dirty في طلب واحد (put_docs). السيرفر بيكتب بس لو updated_at أحدث.
+// - الرفع: كل المستندات اللي dirty في طلب واحد (put_docs)، ثم التأكد من قبول كل مستند.
 // - السحب: كل اللي synced_at بتاعه بعد آخر سحب. ولو أحدث من اللي عندنا، بيحل محله (آخر تعديل يكسب، على مستوى المستند).
 // - حد للاستخدام: QUOTA طلب في اليوم بالكتير، عشان الخطة المجانية مايحصلهاش أي حاجة حتى لو فيه غلطة بتعمل لفة.
 //
@@ -176,6 +176,23 @@ async function push() {
     method: 'POST',
     body: { p_docs: dirty.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) },
   });
+  const canonical = value => JSON.stringify(value, (_key, item) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item);
+  for (let i = 0; i < dirty.length; i += 200) {
+    const chunk = dirty.slice(i, i + 200);
+    const ids = chunk.map(d => d.id).join(',');
+    const rows = await api(`/rest/v1/docs?select=id,data,updated_at&id=in.(${ids})&limit=200`);
+    if (!Array.isArray(rows)) throw err('تعذر التحقق من الرفع');
+    const accepted = new Map(rows.map(r => [r.id, r]));
+    for (const d of chunk) {
+      const r = accepted.get(d.id);
+      if (!r || +r.updated_at !== d.updatedAt || canonical(r.data) !== canonical(d.data)) {
+        throw err('الخادم لم يقبل بعض التعديلات. نسختك على الجهاز محفوظة؛ صدّر نسخة احتياطية قبل حل التعارض');
+      }
+    }
+  }
   for (const d of dirty) {
     // شرط النسخة والكتابة في نفس المعاملة عشان مانشيلش علامة الرفع من تعديل أحدث.
     await putDoc({ ...d, dirty: 0 }, { accept: current => current?.updatedAt === d.updatedAt });
@@ -185,19 +202,35 @@ async function push() {
 
 async function pull() {
   const since = (await meta('cursor'))?.at || '1970-01-01T00:00:00Z';
-  // بنرجع ١٠ ثواني لورا: لو جهاز تاني كان بيرفع في نفس اللحظة، تعديله مايضيعش.
-  // واللي اتسحب قبل كده مش هيتاخد تاني، لأن takeRemote بتاخد الأحدث بس.
+  // بنرجع ١٠ ثواني لورا لتغطية الكتابات القريبة من آخر سحب.
   const from = new Date(Math.max(0, Date.parse(since) - 10_000)).toISOString();
-  const rows = await api(`/rest/v1/docs?select=id,data,updated_at,synced_at&synced_at=gt.${encodeURIComponent(from)}&order=synced_at.asc&limit=1000`);
   const changed = [];
+  const received = [];
   let max = since;
-  for (const r of rows || []) {
-    if (r.synced_at > max) max = r.synced_at;
-    if (!isData(r.id)) continue;
+  let after = null;
+  for (;;) {
+    const filter = after
+      ? `or=(synced_at.gt.${after.at},and(synced_at.eq.${after.at},id.gt.${after.id}))`
+      : `synced_at=gt.${from}`;
+    const rows = await api(`/rest/v1/docs?select=id,data,updated_at,synced_at&${filter}&order=synced_at.asc,id.asc&limit=1000`);
+    if (!Array.isArray(rows)) throw err('رد السحب غير صالح');
+    for (const r of rows) {
+      if (typeof r?.id !== 'string' || typeof r?.synced_at !== 'string' ||
+        (after && (r.synced_at < after.at || (r.synced_at === after.at && r.id <= after.id)))) {
+        throw err('ترتيب السحب غير صالح');
+      }
+      after = { at: r.synced_at, id: r.id };
+      if (r.synced_at > max) max = r.synced_at;
+      if (isData(r.id)) received.push(r);
+    }
+    if (rows.length < 1000) break;
+  }
+  for (const r of received) {
     const saved = await putDoc({ id: r.id, data: r.data, updatedAt: +r.updated_at, dirty: 0 },
       { accept: current => takeRemote(current, r) });
     if (saved) changed.push(r.id);
   }
+  // لا نحفظ المؤشر إلا بعد اكتمال كل الصفحات، حتى تعاد المحاولة من البداية عند الفشل.
   if (max !== since) await setMeta('cursor', { at: max });
   return changed;
 }
@@ -208,11 +241,11 @@ let again = false;
 let timer = null;
 
 export async function syncNow() {
-  if (!configured()) return set('off');
+  if (!configured()) { set('off'); return state.sync; }
   const s = await meta('session');
-  if (!s) return set('signedout');
+  if (!s) { set('signedout'); return state.sync; }
   info.email = s.email;
-  if (!navigator.onLine) return set('offline');
+  if (!navigator.onLine) { set('offline'); return state.sync; }
   if (running) {
     again = true;
     return running;
@@ -220,7 +253,7 @@ export async function syncNow() {
   running = (async () => {
     set('busy');
     try {
-      if (!await flush()) return set('error', 'احفظ التعديلات المعلقة الأول');
+      if (!await flush()) { set('error', 'احفظ التعديلات المعلقة الأول'); return state.sync; }
       await resyncOnce();
       await push();
       const changed = await pull();
@@ -244,6 +277,7 @@ export async function syncNow() {
         schedule();
       }
     }
+    return state.sync;
   })();
   return running;
 }

@@ -8,10 +8,10 @@ Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, config
 
 const { configure, signUp, signIn, syncNow, signOut, info } = await import('../js/sync.js');
 const { state, setK, flush, loadDay, hooks } = await import('../js/store.js');
-const { getDoc, putDoc } = await import('../js/db.js');
+const { allDocs, getDoc, putDoc } = await import('../js/db.js');
 
 // ---------- السيرفر المزيّف ----------
-const server = { docs: new Map(), seq: 0, users: new Map(), signupsOpen: true, confirmEmail: false, calls: [] };
+const server = { docs: new Map(), seq: 0, users: new Map(), signupsOpen: true, confirmEmail: false, calls: [], pulls: 0, failPullAt: 0 };
 const stamp = () => new Date(Date.UTC(2026, 10, 20) + (server.seq += 1) * 1000).toISOString();
 const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
 
@@ -41,8 +41,20 @@ globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
     return { ok: true, status: 204, json: async () => null, text: async () => '' };
   }
   if (u.pathname === '/rest/v1/docs') {
-    const since = u.searchParams.get('synced_at').replace(/^gt\./, '');
-    const rows = [...server.docs.values()].filter((d) => d.synced_at > since).sort((a, c) => (a.synced_at < c.synced_at ? -1 : 1));
+    const ids = u.searchParams.get('id')?.match(/^in\.\((.*)\)$/);
+    if (ids) {
+      const wanted = new Set(ids[1].split(','));
+      return json([...server.docs.values()].filter(d => wanted.has(d.id)).map(({ id, data, updated_at }) => ({ id, data, updated_at })));
+    }
+    server.pulls++;
+    if (server.pulls === server.failPullAt) return json({ msg: 'temporarily unavailable' }, 503);
+    const since = u.searchParams.get('synced_at')?.replace(/^gt\./, '');
+    const after = u.searchParams.get('or')?.match(/^\(synced_at\.gt\.([^,]+),and\(synced_at\.eq\.([^,]+),id\.gt\.(.+)\)\)$/);
+    assert.ok(since || after);
+    const rows = [...server.docs.values()]
+      .filter((d) => since ? d.synced_at > since : d.synced_at > after[1] || (d.synced_at === after[2] && d.id > after[3]))
+      .sort((a, c) => a.synced_at.localeCompare(c.synced_at) || a.id.localeCompare(c.id))
+      .slice(0, Number(u.searchParams.get('limit') || 1000));
     return json(rows);
   }
   return json({ msg: 'not found' }, 404);
@@ -191,4 +203,56 @@ test('كتابة بتترفع وكتابة بتتسحب لوحدها، والم�
   } finally {
     hooks.journalChanged = null;
   }
+});
+
+test('السحب يكمل ١٠٠١ ثم ٢٥٠٠ مستند بنفس وقت الخادم، ويعيد الصفحة بعد فشلها', async () => {
+  await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
+  const session = { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000, email: 'me@example.com' };
+  await putDoc({ id: 'local/session', data: session, updatedAt: 1, dirty: 0 });
+  const base = Date.UTC(2020, 0, 1);
+  const idAt = i => `day/${new Date(base + i * 86_400_000).toISOString().slice(0, 10)}`;
+  for (const count of [1001, 2500]) {
+    const at = stamp();
+    for (let i = 0; i < count; i++) {
+      const id = idAt(i);
+      server.docs.set(id, { id, data: { mood: 3, batch: count }, updated_at: Date.now() + count, synced_at: at });
+    }
+    const before = server.pulls;
+    if (count === 2500) server.failPullAt = before + 2;
+    await syncNow();
+    if (count === 2500) {
+      assert.equal(state.sync, 'error');
+      assert.equal((await getDoc('local/cursor')).data.at < at, true);
+      assert.equal((await getDoc(idAt(0))).data.batch, 1001);
+      server.failPullAt = 0;
+      await syncNow();
+    }
+    assert.equal(state.sync, 'ok');
+    assert.equal((await getDoc('local/cursor')).data.at, at);
+    const pulled = (await allDocs('day/')).filter(d => d.data?.batch === count);
+    assert.equal(pulled.length, count);
+    assert.ok(server.pulls - before >= Math.ceil(count / 1000));
+  }
+});
+
+test('نجاح الدخول مع فشل السحب يرجع حالة المزامنة الفعلية', async () => {
+  await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
+  server.failPullAt = server.pulls + 1;
+  const result = await signIn('me@example.com', 'pass-12345');
+  assert.equal(result, 'error');
+  assert.equal(state.sync, 'error');
+  server.failPullAt = 0;
+  await signOut();
+});
+
+test('الرفع المرفوض بصمت لا يمسح علامة انتظار المزامنة', async () => {
+  await putDoc({ id: 'local/quota', data: { day: '', n: 0 }, updatedAt: 1, dirty: 0 });
+  await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000 }, updatedAt: 1, dirty: 0 });
+  const id = 'day/2018-01-01';
+  await putDoc({ id, data: { exp: [{ id: 'expense', a: 25 }] }, updatedAt: 100, dirty: 1 });
+  server.docs.set(id, { id, data: { mood: 3 }, updated_at: 1000, synced_at: stamp() });
+  await syncNow();
+  assert.equal(state.sync, 'error');
+  assert.equal((await getDoc(id)).dirty, 1);
+  assert.deepEqual((await getDoc(id)).data, { exp: [{ id: 'expense', a: 25 }] });
 });

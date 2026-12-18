@@ -406,7 +406,7 @@ function syncCard(s, sx) {
     busy: 'بيزامن دلوقتي…',
     offline: 'مستني النت. كل حاجة محفوظة على الجهاز، وهتترفع لوحدها أول ما النت يرجع.',
     capped: 'وقفت النهارده عشان وصلت للحد اللي في الكود، وهترجع بكرة لوحدها. بياناتك محفوظة على الجهاز.',
-    error: `المزامنة واقفة (${esc(sx.error)}). لو المشروع اتوقف من قلة الاستخدام، رجّعه من Supabase بزرار Resume.`,
+    error: `المزامنة ماكملتش (${esc(sx.error)}). جرّب «زامن دلوقتي» بعد مراجعة الاتصال أو حالة Supabase.`,
   }[s.sync] || '';
   return `<div class="pad"><b>داخل بـ <bdi>${esc(sx.email)}</bdi></b><span>${line}</span>
     <div class="btns"><button type="button" data-act="ssync">زامن دلوقتي</button><button type="button" data-act="sout">اخرج</button></div></div>`;

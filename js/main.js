@@ -2238,10 +2238,17 @@ async function login(form, isNew) {
   if (pass.length < (isNew ? 8 : 1)) return toastErr(isNew ? 'الباسورد ٨ حروف على الأقل' : 'اكتب الباسورد');
   try {
     toast(isNew ? 'بيعمل الحساب…' : 'بيدخل…');
-    await (isNew ? signUp : signIn)(email, pass);
+    const result = await (isNew ? signUp : signIn)(email, pass);
     ui.sf = { email: '' };
     updateSettings(sheetEl(), state, ui, sx());
-    return toast(isNew ? 'الحساب اتعمل، والمزامنة شغالة' : 'دخلت، والمزامنة شغالة');
+    if (result === 'ok') return toast(isNew ? 'الحساب اتعمل، والمزامنة اكتملت' : 'دخلت، والمزامنة اكتملت');
+    const reason = {
+      offline: 'مفيش نت. بياناتك على الجهاز، وجرب المزامنة لما النت يرجع',
+      capped: 'وصلت لحد الطلبات المحلي النهارده. البيانات لسه على الجهاز',
+      error: `المزامنة ماكملتش: ${syncInfo.error || 'جرّب تاني'}`,
+      signedout: 'الجلسة انتهت. ادخل تاني',
+    }[result] || 'المزامنة ماكملتش. جرّب تاني';
+    return toastErr(`${isNew ? 'الحساب اتعمل' : 'دخلت'}، لكن ${reason}`);
   } catch (e) {
     return toastErr(loginError(e));
   }
