@@ -249,11 +249,14 @@ select cron.schedule(
       'Content-Type', 'application/json',
       'x-cron-secret', '<CRON_SECRET>'
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000
   );
   $$
 );
 ```
+
+المهمة بتشتغل كل ٥ دقايق وبتستنى رد الدالة لحد ٣٠ ثانية. نجاح المهمة في `cron.job_run_details` معناه إن الطلب اتضاف للطابور. راجع `status_code` و`timed_out` في `net._http_response` وسجل تشغيل `notify` للتأكد من الاستجابة. لو البوابة رجعت 503 قبل تشغيل الدالة، بتتاح محاولة تانية في الدورة التالية طالما التذكير داخل نافذة الـ١٥ دقيقة. استجابة 200 وحدها ما تثبتش ظهور إشعار على الموبايل.
 
 ### تنبيهات ٣: رفع الدالة والأسرار
 1. **Edge Functions ← Deploy a new function ← Via Editor**، الاسم بالظبط: `notify`. الصق محتوى [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) ← **Deploy**.
