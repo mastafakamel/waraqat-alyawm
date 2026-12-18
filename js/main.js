@@ -10,7 +10,7 @@ import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storage
 import { analysisPanel, memorySheet, previewLine, journalOmissionLine } from './views/journal-ai.js';
 import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js';
 import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
-import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt } from './logic.js';
+import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, signOut,
 } from './sync.js';
@@ -55,10 +55,12 @@ import { aiSheet, aiPreviewSheet, filterReportLines, updateAiSheet } from './vie
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
 import { patchReview, cycleRule, patchRuleTick, weekStart } from './week.js';
 import {
-  newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel,
+  newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel, dayEnergy,
 } from './state.js';
 import { rangeKeys, rulesNow, projectsPace, experimentOf, experimentLine } from './direction.js';
-import { lifeIntroSheet } from './views/life.js';
+import { lifeIntroSheet, dreamSheet } from './views/life.js';
+import { wordsSheet } from './views/journey.js';
+import { cardsOf, journeyProject, parseCards, startRound } from './journey.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest,
@@ -249,7 +251,14 @@ function winCtx() {
   if (onLife && daysLoaded) {
     const docs = allDaysSync();
     life = lifeSummary(state, sys, docs);
+    const periods = periodsFor(state.settings.dayStart);
+    life.energy = avgOf(docs.filter(d => life.keys.includes(d.key)).map(d => dayEnergy(d.data, periods))).avg;
     life.memoryCount = memoryItems().length;
+    // اعرض عناوين اليوميات بس، والنص يفضل جوه المحرّر.
+    life.highlights = [...life.highlights, ...journal.entries
+      .filter(d => d.data.day <= state.today)
+      .map(({ id, data }) => ({ id, day: data.day, title: data.title || 'كتابة في يومياتي' }))]
+      .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 12);
     life.journalWeek = satWeekKeys(state.today).reduce((sum, k) => sum + (k <= state.today ? journal.counts.get(k) || 0 : 0), 0);
     life.experiment = experimentOf(rulesNow(docs, state.today));
     life.projects = projectsPace(state.goals, state.tasks, state.today, state.periods,
@@ -2882,11 +2891,110 @@ function doTaskSwapFreeze() {
 }
 
 // ---------- خريطة مجالات الحياة القابلة للتخصيص ----------
+function resetJourney() {
+  Object.assign(ui, { round: null, journeyPicker: false, journeyStarted: null, journeyWin: null, journeyWords: false });
+}
+
+function journeyAction(b) {
+  const act = b.dataset.act;
+  const value = b.dataset.v;
+  refreshToday();
+  const ch = journeyProject(sysNow(), ui);
+  const p = ch?.project;
+  if (!p) { resetJourney(); return render(); }
+  const deck = cardsOf(p);
+  const r = ui.round;
+  switch (act) {
+    case 'jrchoose': ui.journeyPicker = !ui.journeyPicker; break;
+    case 'jrselect':
+      resetJourney();
+      ui.journeyId = value;
+      render();
+      return $('.journey')?.scrollIntoView({ block: 'nearest' });
+    case 'jrstop': resetJourney(); break;
+    case 'jrstart': ui.journeyStarted = value; ui.journeyId = String(p.id); break;
+    case 'jrfinish':
+    case 'jrundo': {
+      const done = act === 'jrundo';
+      const step = p.steps?.find(s => String(s.id) === value);
+      if (!step || !!step.done !== done || String(p.id) !== ui.journeyId ||
+          (done ? ui.journeyWin : ui.journeyStarted) !== value) {
+        resetJourney();
+        return render();
+      }
+      resetJourney();
+      if (!done) ui.journeyWin = value;
+      return toggleGoalStep(p.id, value);
+    }
+    case 'jredit': return openSheet(wordsSheet(p));
+    case 'jrwords': ui.journeyWords = true; break;
+    case 'jrbegin':
+      resetJourney();
+      ui.journeyId = String(p.id);
+      if (deck.length) ui.round = startRound(p, +value);
+      break;
+    case 'jrshow':
+      if (r) r.reveal = true;
+      break;
+    case 'jranswer': {
+      const q = r?.questions[r.index];
+      const card = deck.find(c => c.term === q?.term && c.meaning === q.meaning);
+      if (!q || !card || r.gid !== String(p.id)) {
+        resetJourney();
+        toastErr('الكلمات اتغيّرت. ابدأ جولة جديدة.');
+        return render();
+      }
+      if (q.choices[+value] !== q.meaning) { r.wrong = +value; break; }
+      r.index++;
+      r.wrong = null;
+      r.reveal = false;
+      haptic('done');
+      return patchItem('goals', p.id, { words: deck.map(c => c === card ? { ...c, doneOn: state.today, reviewedAt: Date.now() } : c) });
+    }
+  }
+  render();
+}
+
+function saveWords(id) {
+  const p = findGoal(id);
+  if (!p) return toastErr('المشروع مش موجود');
+  const input = sheetEl().querySelector('[data-role="deck"]');
+  const before = cardsOf(p);
+  const { cards, error } = parseCards(input.value, before);
+  if (error) return toastErr(`راجع السطر ${fmtNum(error)}. اكتب كلمة | معناها، من غير تكرار.`);
+  resetJourney();
+  ui.journeyId = id;
+  ui.journeyWords = !!cards.length;
+  patchItem('goals', id, { words: cards.length ? cards : undefined });
+  requestClose();
+  toast('اتحفظت الكلمات', 'رجّع', () => {
+    resetJourney();
+    patchItem('goals', id, { words: before });
+  });
+}
+
+function editDream(id) {
+  const idea = state.ideas.find(i => String(i.id) === id);
+  openSheet(dreamSheet(idea));
+}
+
+function saveDream(id) {
+  const sh = sheetEl();
+  const t = sh.querySelector('[data-role="dreamtitle"]').value.trim();
+  const dreamWhy = sh.querySelector('[data-role="dreamwhy"]').value.trim();
+  if (!t) return toastErr('اكتب حلمك الأول');
+  if (id) patchItem('ideas', id, { t, dreamWhy });
+  else addItem('ideas', { id: uid(), t, dreamWhy, c: 'أحلامي', at: Date.now() });
+  requestClose();
+  toast('اتحفظ في أحلامي والأفكار');
+}
+
 function openLifeAreaForm(id) {
   const areas = activeLifeAreas(state.settings);
   const a = id ? areas.find((x) => x.id === id) : null;
   ui.laf = a
-    ? { origId: a.id, name: a.name, icon: a.icon || 'target', note: a.note || '', roles: a.roles?.join('، ') || '' }
+    ? { origId: a.id, name: a.name, icon: a.icon || 'target', note: a.note || '', roles: a.roles?.join('، ') || '',
+        monthGoal: a.month === state.today.slice(0, 7) ? a.monthGoal : '' }
     : { origId: '', name: '', icon: 'compass', note: '' };
   openSheet({ ...lifeAreaFormSheet(ui.laf, areas.length > 1), draft: `area:${id || 'new'}`, onClose: () => { ui.laf = null; } });
 }
@@ -2902,12 +3010,15 @@ function saveLifeAreaForm() {
   }
   const note = (sh?.querySelector('[data-role="lanote"]')?.value || '').trim();
   const roles = lifeRoles(sh.querySelector('[data-role="laroles"]').value.split(/[،,]/));
+  const monthGoal = sh.querySelector('[data-role="lamonth"]').value.trim();
+  const month = state.today.slice(0, 7);
   const list = structuredClone(activeLifeAreas(state.settings));
   if (f.origId) {
     const it = list.find((x) => x.id === f.origId);
     if (it) {
       it.name = name;
       it.icon = f.icon || 'target';
+      Object.assign(it, { monthGoal, month });
       if (roles.length) it.roles = roles;
       else delete it.roles;
       if (note) it.note = note;
@@ -2918,6 +3029,7 @@ function saveLifeAreaForm() {
   } else {
     const newArea = { id: `la_${uid().slice(-5)}`, name, icon: f.icon || 'compass', ...(note ? { note } : {}) };
     if (roles.length) newArea.roles = roles;
+    if (monthGoal) Object.assign(newArea, { monthGoal, month });
     list.push(newArea);
     patchSettings({ lifeAreas: list });
     toast(`اتضاف مجال «${name}»`);
@@ -3737,6 +3849,32 @@ document.addEventListener('click', async (e) => {
     case 'idel': return deleteItem('ideas', id);
     case 'igoal': return ideaToGoal(id);
     // 2026-12-15: الاختصار بيروح لنفس صفحة «حياتي» في الخطة عشان ميبقاش ليها بيتين
+    case 'jrselect': case 'jrchoose': case 'jrstart': case 'jrstop': case 'jrfinish': case 'jrundo':
+    case 'jrwords': case 'jredit': case 'jrbegin': case 'jranswer': case 'jrshow':
+      return journeyAction(b);
+    case 'wordexample': {
+      const input = sheetEl().querySelector('[data-role="deck"]');
+      if (!input.value.trim()) input.value = 'alert | تنبيه | I received an alert.\nreview | يراجع | Please review your notes.\nevidence | دليل | We found evidence.';
+      else toast('امسح النص الأول لو عايز تجرّب المثال');
+      return;
+    }
+    case 'wordsave': return saveWords(id);
+    case 'dreamedit': return editDream(id);
+    case 'dreamsave': return saveDream(id);
+    case 'dreamplan': {
+      const idea = state.ideas.find(i => String(i.id) === id);
+      if (idea) openFilterSheet({ kind: 'goal', p: ui.lifeArea, t: idea.t, why: idea.dreamWhy });
+      return;
+    }
+    case 'lifearea':
+      ui.lifeArea = b.dataset.v.slice(5);
+      render();
+      return $('#life-path')?.scrollIntoView({ block: 'nearest' });
+    case 'lifemoment':
+      state.tab = 'day';
+      await goTo(b.dataset.key);
+      render();
+      return window.scrollTo(0, 0);
     case 'life':
       state.tab = 'tasks';
       ui.planView = 'areas';

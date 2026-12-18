@@ -57,6 +57,10 @@ const energyOf = (data, k) => {
   return v >= 1 && v <= 5 ? v : null;
 };
 
+export function dayEnergy(data, periods) {
+  return avg(periods.map(([k]) => energyOf(data, k)).filter(v => v != null));
+}
+
 // ---------- اللحظة ----------
 
 /** لحظات اليوم كقايمة نضيفة (أي حاجة مش لحظة بتتشال). */
@@ -234,7 +238,7 @@ export function statePatterns(days, { today, settings } = {}) {
   const need = [];
   const push = (x) => { if (x) lines.push(x); };
   const allM = W.flatMap(({ key, data }) => dayMoments(data).map((m) => ({ ...m, key, data })));
-  const dayAvg = (data) => avg(pers.map(([k]) => energyOf(data, k)).filter((v) => v != null));
+  const dayAvg = data => dayEnergy(data, pers);
 
   // ١. إمتى الطاقة بتوطى: بالفترة، وباليوم في الأسبوع
   const energyDays = W.filter(({ data }) => dayAvg(data) != null);

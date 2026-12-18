@@ -935,25 +935,22 @@ h3.blk-h { display: block; }
 .life-fixed, .life-hero .life-link { flex: none; white-space: nowrap; }
 .life-grp, .life-tile, .life-hero { background: var(--surf); border: 0; border-radius: var(--r-grp); box-shadow: none; }
 .life-grp { padding: 0 16px; }
-.life-grp > * + *, .life-goal, .life-period, .life-next { border-top: 1px solid var(--line); }
-.life-hero { padding: var(--edge-box); border: 1px solid var(--line2); }
+.life-grp > * + *, .life-period, .life-next { border-top: 1px solid var(--line); }
 .life-hero .life-link { margin: -10px 0; }
 .life-hero > .life-row small, .life-dates { line-height: 1; }
 .life-hero p { margin: 0; line-height: 1.6; }
 .life-hero .life-lead { font: 600 20px/1.4 var(--disp); }
 .life-roles { display: flex; flex-wrap: wrap; gap: 4px; }
 .life-roles bdi { max-width: 100%; padding: 4px 12px; background: var(--surf2); border-radius: var(--r-pill); font-size: 12px; }
-.life-goal, .life-period, .life-next { padding-top: 12px; }
-.life-goal button { display: flex; align-items: flex-start; width: 100%; gap: 8px; margin: -4px 0; }
-.life-goal .ico { margin-top: 2px; }
-.life-goal .life-col, .life-next, .life-tile .life-col, .life-cells button { gap: 4px; }
-.life-goal small:first-child, .life-period > :first-child, .life-main > small:first-child, .life-money button > b { line-height: 1.25; }
+.life-next { padding-block: 12px; }
+.life-next, .life-cells button { gap: 4px; }
+.life-period > :first-child, .life-main > small:first-child, .life-money button > b { line-height: 1.25; }
 .life-track { display: block; height: 6px; border-radius: var(--r-pill); background: var(--surf2); overflow: hidden; }
 .life-track i { display: block; height: 100%; background: var(--ink); }
 .life-focus { padding: 16px 0; }
 .life-split { align-items: flex-start; gap: 12px; }
 .life-name { font-size: 16px; }
-.life-split .life-name, .life-extra b.cl2, .life-tile b { flex: 1; }
+.life-split .life-name, .life-extra b.cl2 { flex: 1; }
 .life-count { flex: none; min-width: 56px; max-width: 48%; gap: 0; text-align: end; line-height: 1.25; }
 .life-count b { font: 600 28px/1.25 var(--disp); }
 .life-next > small:first-child { color: var(--attn); font-weight: 600; }
@@ -965,17 +962,9 @@ h3.blk-h { display: block; }
 .life-extra .dir-seg i, .life-extra .rv-pbar { height: 6px; }
 .life-grid, .life-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .life-grid { gap: 8px; }
-.life-tile { padding: 12px 16px; min-height: 120px; }
-.life-tile b { font-size: 16px; line-height: 1.25; }
-.life-tile .life-row > svg:first-child { width: 20px; height: 20px; color: var(--ink); }
-.life-tile .life-col { margin-top: auto; line-height: 1.25; }
-.life-tile .life-track i, .life-project-dot::before { background: var(--done); }
-.life-project-dot::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: var(--r-pill); margin-inline-end: 4px; }
+.life-tile .life-track i { background: var(--done); }
 .life-add { align-items: center; justify-content: center; color: var(--muted); }
 .life-wide { grid-column: 1 / -1; min-height: 48px; flex-direction: row; }
-@media (max-width: 359px) {
-  .life-tile { padding-inline: 12px; }
-}
 .life-cells button { padding: 12px; min-height: 60px; }
 .life-cells:not(.life-counters) button:nth-child(odd) { padding-inline-start: 0; }
 .life-cells:not(.life-counters) button:nth-child(even) { padding-inline-end: 0; border-inline-start: 1px solid var(--line); }
@@ -996,6 +985,79 @@ h3.blk-h { display: block; }
 .life-counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .life-counters button { min-height: 68px; padding: 12px 8px; text-align: center; line-height: 1.25; }
 .life-counters button + button { border-inline-start: 1px solid var(--line); }
+/* حياتي و«رحلتي» بيتبعوا ألوان التطبيق في الوضعين. */
+.life-hero { overflow: hidden; border: 0; padding: 16px 16px 0; gap: 8px; background: linear-gradient(var(--amber-w), transparent), var(--surf); }
+.life-hero .life-goal-title { font: 600 20px/1.5 var(--disp); }
+.life-hero .life-period { padding-top: 8px; gap: 4px; min-height: 44px; }
+.life-hero .life-track { background: var(--line); height: 4px; }
+.life-hero .life-track i { background: var(--amber); }
+.life-sky { width: calc(100% + 32px); margin: -8px -16px 0; height: 64px; pointer-events: none; }
+.journey, .life-path, .life-stories { background: var(--surf); border-radius: var(--r-grp); padding: 16px; }
+.journey { border: 1px solid var(--line2); padding: 12px var(--edge-box) 16px; }
+.journey > .life-row { margin-block: -8px; min-height: 44px; }
+.jr-label { display: inline-flex; align-items: center; gap: 8px; color: var(--attn); }
+.life .jr-label .ico, .life .jr-label .ic { color: inherit; width: 20px; height: 20px; }
+.jr-title { font: 600 20px/1.55 var(--disp); }
+.journey .life-track i, .life-route .life-track i { background: var(--done); }
+.journey .life-track { margin-top: 4px; }
+.journey .life-row > button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.journey .jr-primary, .jr-options button { text-align: center; padding: 8px; border-radius: var(--r-ctl); }
+.journey .jr-primary { display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--pri); color: var(--on-pri); font-weight: 600; }
+.life .jr-correct { color: var(--done); }
+.journey .jr-primary .ic { color: inherit; vertical-align: middle; }
+.journey .life-actions > :only-child { grid-column: 1 / -1; }
+.jr-marks, .jr-options { display: flex; gap: 8px; }
+.jr-options { flex-wrap: wrap; }
+.jr-options button { flex: 1 1 80px; background: var(--surf2); }
+.jr-options .miss { color: var(--coral); background: var(--coral-w); }
+.jr-marks i { flex: 1; height: 6px; background: var(--surf3); border-radius: var(--r-pill); }
+.jr-marks i.past { background: var(--done); }
+.jr-marks i.current { box-shadow: inset 0 0 0 1px var(--attn); }
+.life-map { position: relative; height: 316px; background: radial-gradient(ellipse, var(--mint-w), transparent 70%); }
+.life-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--line2); stroke-width: .4; }
+.life-map ellipse { stroke-dasharray: 1.4 2; }
+.life-map > :is(.life-tile, .life-plus, .life-self) { position: absolute; transform: translate(-50%, -50%); width: 31%; }
+.life-self { top: 50%; left: 50%; aspect-ratio: 1; max-width: 84px; border-radius: 50%; background: var(--done); color: var(--on-done); display: grid; place-items: center; outline: 1px solid var(--done); outline-offset: 4px; font: 600 20px/1 var(--disp); }
+.life .life-tile { padding: 8px 4px; height: 76px; min-height: 0; align-items: center; justify-content: center; gap: 2px; text-align: center; box-shadow: inset 0 0 0 1px var(--line); }
+.life-tile b, .life-tile small { max-width: 100%; font-size: 14px; }
+.life-tile small { position: relative; }
+.life .life-tile .ico { color: var(--ink); width: 20px; height: 20px; }
+.life-tile .life-track { height: 2px; }
+.life-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--done); background: linear-gradient(var(--done-w), var(--done-w)), var(--surf); }
+.life .life-tile[aria-pressed="true"] :is(b, .ico) { color: var(--done); }
+.life-plus .life-add { width: 100%; flex-direction: column; }
+.life-grid .life-add { height: auto; min-height: 48px; }
+.life-path { padding-top: 8px; scroll-margin-block: 100px; }
+.life-path > .life-row { flex-wrap: wrap; }
+.life-path > .life-name { padding-top: 12px; border-top: 1px solid var(--line); }
+.life-route :is(div, button) { width: 100%; display: flex; flex-direction: column; gap: 4px; position: relative; padding: 0 16px 16px 0; }
+.life-route > :last-child { padding-bottom: 0; }
+.life-route > :not(:last-child)::before { content: ""; position: absolute; right: 4px; top: 8px; height: 100%; border-right: 1px solid var(--line2); }
+.life-route > *::after { content: ""; position: absolute; right: 0; top: 4px; width: 7px; height: 7px; background: var(--surf); border-radius: 50%; border: 1px solid var(--done); }
+.life-route > :last-child::after { background: var(--done); box-shadow: 0 0 0 4px var(--done-w); }
+.life-route small { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.life-projects { background: var(--surf); border-radius: var(--r-grp); }
+.life-projects summary { padding: 16px; font-weight: 600; cursor: pointer; }
+.life-projects summary::marker { color: var(--done); }
+.life-projects .life-focus { border-top: 1px solid var(--line); }
+.life-energy { padding-block: 12px; }
+.life-route .life-track { width: 100%; }
+.life-compare { padding: 16px 0; gap: 12px; }
+.life-key { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; }
+.life-key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 50%; background: var(--muted); }
+.life-compare-row { display: grid; grid-template-columns: 24% 1fr auto; align-items: center; gap: 8px; }
+.life-compare-row i { display: block; height: 5px; border-radius: var(--r-pill); background: var(--muted); }
+.life-compare-row i + i { margin-top: 4px; }
+.life-pair { display: flex; gap: 8px; align-items: center; }
+.life-pair span { min-width: 32px; text-align: center; color: var(--muted); }
+.life-pair span + span { color: var(--done); }
+.life-key span + span::before, .life-compare-row i + i { background: var(--done); }
+.life-stories { padding-block: 8px; }
+.life-stories summary { padding: 12px 0; cursor: pointer; min-height: 44px; font-weight: 600; }
+.life-stories summary::marker { color: var(--done); }
+.life-stories details + details { border-top: 1px solid var(--line); }
+.life-stories p { margin: 8px 0; line-height: 1.6; }
+.life-stories .life-quote { width: 100%; padding-inline-start: 12px; border-inline-start: 3px solid var(--attn); margin-block: 12px; line-height: 1.6; font-size: 16px; }
 .seg-top { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--r-ctl); background: var(--surf); border: 1px solid var(--line); box-shadow: var(--sheen); }
 .seg-top button { min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-in); background: none; color: var(--muted); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
 .seg-top button.on { background: var(--surf2); color: var(--ink); font-weight: 600; box-shadow: var(--sheen); }

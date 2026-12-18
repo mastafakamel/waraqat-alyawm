@@ -1027,6 +1027,9 @@ export function lifeAreaFormSheet(f, canDelete) {
       <label class="f"><span class="lbl">إيه اللي مهم تحافظ عليه هنا؟<small class="lbl-h">اختياري</small></span>
         <input class="fld" data-role="lanote" autocomplete="off" placeholder="مثلاً: أحافظ على هدوئي ووقت حقيقي مع أهلي" value="${esc(f.note || '')}">
       </label>
+      <label class="f"><span class="lbl">هدف الشهر ده<small class="lbl-h">اختياري، بيتغيّر مع بداية كل شهر</small></span>
+        <input class="fld" data-role="lamonth" maxlength="180" placeholder="مثلاً أخلص أول وحدة وأطبّقها" value="${esc(f.monthGoal || '')}">
+      </label>
       <div><span class="lbl">الأيقونة</span>
         <div class="picks">${LIFE_AREA_ICONS.map(([id, l]) => `<button class="bchip" type="button" data-act="laico" data-v="${id}" data-keep aria-pressed="${f.icon === id}"><span class="bic">${ico(id)}</span><span>${l}</span></button>`).join('')}</div>
       </div>

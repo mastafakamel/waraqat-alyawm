@@ -85,7 +85,7 @@ function page({ config = {}, goals = [], days = [], ideas = [] } = {}) {
 
 function checkZones(html) {
   const body = html.slice(html.indexOf('<div class="life">'));
-  assert.match(body, /أنا مين[\s\S]*شغّال على[\s\S]*مجالات حياتي[\s\S]*توازن الأسبوع[\s\S]*في بالي واللي خلّصته/);
+  assert.match(body, /أنا مين[\s\S]*رحلتي[\s\S]*خريطة حياتي[\s\S]*طموحاتي[\s\S]*طريقي[\s\S]*شغّال على[\s\S]*توازني[\s\S]*يومياتي[\s\S]*أحلامي[\s\S]*في بالي واللي خلّصته/);
   assert.equal(body.match(/class="life-hero"/g)?.length, 1);
   assert.equal(body.match(/class="life-grp"/g)?.length, 3);
   assert.doesNotMatch(body, /class="(?:panel|b-pri|life-card)|[0-9٠-٩]\s*·|·\s*[0-9٠-٩]/);
@@ -94,7 +94,7 @@ function checkZones(html) {
   }
 }
 
-test('الخمس مجموعات من أول يوم، والبدء من غير مشروع', () => {
+test('خريطة حياتي والبدء من غير مشروع', () => {
   const { render, ctx } = page();
   const html = render();
   checkZones(html);
@@ -102,7 +102,8 @@ test('الخمس مجموعات من أول يوم، والبدء من غير م
   assert.doesNotMatch(html, /life-roles|life-lead|life-track life-over/);
   for (const label of ['اكتب جملتك', 'لسه مفيش فترة شغّالة', 'ابدأ فترة', 'لسه مفيش مشروع شغّال', 'لسه فاضي',
     'لسه مفيش تسجيل', 'صفر من ٣٥', 'لسه مفيش وقت صاحي متسجّل', 'من غير سقف', 'لسه مفيش تجربة']) assert.ok(html.includes(label), label);
-  assert.equal(html.match(/data-v="area:/g).length, 5);
+  assert.equal(html.match(/data-act="lifearea" data-v="area:/g).length, 5);
+  assert.equal(html.match(/data-act="planview" data-v="area:/g).length, 1);
   assert.doesNotMatch(html, /life-wide/);
   ctx.na = { kind: 'task', what: 'مهمة', gid: 'غير مرتبط' };
   assert.match(render(), /data-act="na10" data-v="مهمة">/);
