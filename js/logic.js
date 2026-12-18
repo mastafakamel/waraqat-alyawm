@@ -3991,6 +3991,7 @@ export function buildTasksNotification(tasks, today) {
     count: open.length,
     firstId: open[0].id,
     firstTitle: open[0].t,
+    firstDue: open[0].due,
     title: `مهام النهارده (${fmtNum(open.length)})`,
     body: lines.join('\n'),
     actions: [
@@ -4025,6 +4026,7 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
       payload: {
         kind: 'habit',
         k: h.k,
+        rem: h.rem,
         today,
         badgeCount,
         title: `وقت ${h.n}`,
@@ -4050,6 +4052,8 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
             today,
             badgeCount,
             firstId: tn.firstId,
+            firstDue: tn.firstDue,
+            firstTitle: tn.firstTitle,
             title: tn.title,
             body: tn.body,
             tag: 'today-tasks',

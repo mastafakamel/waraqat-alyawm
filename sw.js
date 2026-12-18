@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = 'b18f89b93f';
+const VERSION = 'da9ec2b8f9';
 const FILES = [
   './',
   'index.html',
@@ -124,15 +124,6 @@ function idbGet(id) {
   }));
 }
 
-function idbPut(doc) {
-  return openIdb().then((db) => new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, 'readwrite');
-    t.objectStore(STORE).put(doc);
-    t.oncomplete = () => resolve();
-    t.onerror = () => reject(t.error);
-  }));
-}
-
 // التعديل من الإشعار لازم يشوف آخر كتابة للتبويبات في نفس المعاملة.
 function idbUpdate(id, change) {
   return openIdb().then((db) => new Promise((resolve, reject) => {
@@ -174,13 +165,31 @@ async function notifyClients(msg) {
   for (const c of list) c.postMessage(msg);
 }
 
+// نفس مخزن وحجز الصفحة. يوم الطلبات يبدأ في منتصف الليل حتى مع بداية يوم مختلفة.
+async function bgFetch(url, init) {
+  const id = 'local/quota';
+  const reserved = await idbUpdate(id, current => {
+    const day = dayKeyNow(0);
+    const n = current?.data?.day === day ? current.data.n : 0;
+    return n >= 400 ? null : { id, data: { day, n: n + 1 }, updatedAt: Date.now(), dirty: 0 };
+  });
+  if (!reserved) throw new Error('quota');
+  return fetch(url, init);
+}
+
+function canonical(data) {
+  return JSON.stringify(data, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
+}
+
 async function bgPushDocs(docs) {
   try {
     const supa = (await idbGet('local/supa'))?.data;
     let sess = (await idbGet('local/session'))?.data;
     if (!supa?.url || !supa?.key || !sess?.access_token) return;
     if (Date.now() > (sess.expires_at || 0) - 60_000 && sess.refresh_token) {
-      const r = await fetch(`${supa.url}/auth/v1/token?grant_type=refresh_token`, {
+      const previous = sess.access_token;
+      const r = await bgFetch(`${supa.url}/auth/v1/token?grant_type=refresh_token`, {
         method: 'POST',
         headers: { apikey: supa.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: sess.refresh_token }),
@@ -193,9 +202,11 @@ async function bgPushDocs(docs) {
         expires_at: Date.now() + (j.expires_in || 3600) * 1000,
         email: j.user?.email || sess.email,
       };
-      await idbPut({ id: 'local/session', data: sess, updatedAt: Date.now(), dirty: 0 });
+      const saved = await idbUpdate('local/session', cur => cur?.data?.access_token === previous
+        ? { ...cur, data: sess, updatedAt: Date.now() } : null);
+      if (!saved) return;
     }
-    const res = await fetch(`${supa.url}/rest/v1/rpc/put_docs`, {
+    const res = await bgFetch(`${supa.url}/rest/v1/rpc/put_docs`, {
       method: 'POST',
       headers: {
         apikey: supa.key,
@@ -205,8 +216,17 @@ async function bgPushDocs(docs) {
       body: JSON.stringify({ p_docs: docs.map((d) => ({ id: d.id, data: d.data, updated_at: d.updatedAt })) }),
     });
     if (!res.ok) return;
+    const ids = docs.map(d => d.id).join(',');
+    const check = await bgFetch(`${supa.url}/rest/v1/docs?select=id,data,updated_at&id=in.(${ids})`, {
+      headers: { apikey: supa.key, Authorization: `Bearer ${sess.access_token}` },
+    });
+    if (!check.ok) return;
+    const rows = await check.json();
     for (const d of docs) {
-      await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt ? { ...cur, dirty: 0 } : null);
+      const row = rows.find(r => r.id === d.id);
+      if (+row?.updated_at !== d.updatedAt || canonical(row.data) !== canonical(d.data)) continue;
+      await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt && canonical(cur.data) === canonical(d.data)
+        ? { ...cur, dirty: 0 } : null);
     }
   } catch { /* محفوظة في IndexedDB وهتترفع أول ما التطبيق يفتح */ }
 }
@@ -232,22 +252,26 @@ async function showTodayTasksNotif(items, today, { badgeOn = true, silent = true
       { action: 'done-task', title: '✓ خلّصت أول مهمة' },
       { action: 'open-tasks', title: 'افتح المهام' },
     ],
-    data: { kind: 'tasks', firstId: open[0].id, url: './?open=tasks' },
+    data: { kind: 'tasks', today, firstId: open[0].id, firstDue: open[0].due, firstTitle: open[0].t, url: './?open=tasks' },
   });
   return true;
 }
 
-async function completeTaskFromNotif(firstId) {
+async function completeTaskFromNotif({ firstId, today: shownDay, firstTitle, firstDue, body }) {
   const setDoc = await idbGet('list/settings');
   const dayStart = [3, 4, 5].includes(+setDoc?.data?.dayStart) ? +setDoc.data.dayStart : 4;
   const badgeOn = setDoc?.data?.notify?.badge !== false;
   const today = dayKeyNow(dayStart);
+  if (!firstId || shownDay !== today) return openApp('./?open=tasks');
   let target, remaining;
   const nextDoc = await idbUpdate('list/tasks', doc => {
     const items = doc?.data?.items || [];
     remaining = openTodayTasks(items, today);
-    target = firstId ? items.find(t => String(t.id) === String(firstId) && !t.done) : remaining[0];
+    target = remaining.find(t => t.id === firstId);
     if (!target) return null;
+    // الإصدارات القديمة من دالة الإرسال كانت بتبعت العنوان في أول سطر فقط.
+    if (firstDue == null ? body?.split('\n')[0] !== `${target.pri ? '⚑' : '•'} ${target.t}`
+      : target.due !== firstDue || target.t !== firstTitle) return null;
     target.done = true;
     target.dAt = Date.now();
     return { ...doc, updatedAt: Math.max(Date.now(), (doc.updatedAt || 0) + 1), dirty: 1 };
@@ -271,15 +295,20 @@ async function completeTaskFromNotif(firstId) {
   await bgPushDocs([nextDoc]);
 }
 
-async function completeHabitFromNotif(k, todayArg) {
+async function completeHabitFromNotif({ k, today, title, rem }) {
   if (!k) return;
   const setDoc = await idbGet('list/settings');
   const dayStart = [3, 4, 5].includes(+setDoc?.data?.dayStart) ? +setDoc.data.dayStart : 4;
-  const today = todayArg || dayKeyNow(dayStart);
+  const habit = setDoc?.data?.habits?.find(h => h.k === k && h.on !== false);
+  if (today !== dayKeyNow(dayStart) || !habit?.rem || title !== `وقت ${habit.n}` ||
+      (rem != null && rem !== habit.rem)) return openApp('./?open=day');
   const id = `day/${today}`;
-  const nextDoc = await idbUpdate(id, doc => ({
-    id, data: { ...doc?.data, [k]: 2 }, updatedAt: Math.max(Date.now(), (doc?.updatedAt || 0) + 1), dirty: 1,
-  }));
+  const nextDoc = await idbUpdate(id, doc => {
+    const answer = doc?.data?.[k];
+    if (answer != null && answer !== 0 && answer !== '') return null;
+    return { id, data: { ...doc?.data, [k]: 2 }, updatedAt: Math.max(Date.now(), (doc?.updatedAt || 0) + 1), dirty: 1 };
+  });
+  if (!nextDoc) return;
   await notifyClients({ type: 'waraqa-updated', id });
   await bgPushDocs([nextDoc]);
 }
@@ -297,8 +326,14 @@ async function openApp(relUrl = './') {
   if (self.clients.openWindow) await self.clients.openWindow(full);
 }
 
+async function allowPush() {
+  return !!(await idbGet('local/session'))?.data?.access_token &&
+    !(await idbGet('local/notificationPrefs'))?.data?.pushOff;
+}
+
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
+    if (!await allowPush()) return;
     let p = {};
     try { p = e.data ? e.data.json() : {}; } catch { p = { body: e.data?.text?.() || '' }; }
     if (typeof p.badgeCount === 'number') {
@@ -316,7 +351,7 @@ self.addEventListener('push', (e) => {
       silent: !!p.silent,
       requireInteraction: p.kind === 'tasks' || p.kind === 'habit',
       actions: Array.isArray(p.actions) ? p.actions : [],
-      data: p,
+      data: { ...p, remote: true },
     });
   })());
 });
@@ -325,8 +360,9 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const d = e.notification.data || {};
   e.waitUntil((async () => {
-    if (e.action === 'done-task') return completeTaskFromNotif(d.firstId);
-    if (e.action === 'done-habit') return completeHabitFromNotif(d.k, d.today);
+    if ((await idbGet('local/notificationPrefs'))?.data?.paused || (d.remote && !await allowPush())) return;
+    if (e.action === 'done-task' && d.kind === 'tasks') return completeTaskFromNotif(d);
+    if (e.action === 'done-habit' && d.kind === 'habit') return completeHabitFromNotif(d);
     if (e.action === 'open-tasks') return openApp('./?open=tasks');
     if (e.action === 'open-newtask') return openApp('./?open=newtask');
     return openApp(d.url || './');

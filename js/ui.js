@@ -194,6 +194,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export function openSheet({ head, body, foot, label, onClose: cb, draft = null }) {
   const ov = $('#ov');
   if (drf && drf.key !== draft) saveDraft(); // شاشة تانية بتاخد مكان فورم مفتوح
+  const notice = $('#toast');
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1">
     <div class="sh-top"><div class="handle"></div>
       <div class="sh-h"><div class="tt">${head}</div><button class="xbtn" type="button" data-close aria-label="اقفل">${ic(P.close)}</button></div></div>
@@ -203,11 +204,14 @@ export function openSheet({ head, body, foot, label, onClose: cb, draft = null }
     opener = document.activeElement;
     history.pushState({ sheet: 1 }, '');
     ov.hidden = false;
+    for (const el of $$('.app, .tabs, #save-warning button')) el.inert = true;
     document.documentElement.classList.add('locked');
     open = true;
   } else {
     ov.querySelector('.sheet').style.animation = 'none';
   }
+  // خلي رسائل الخطأ وزر «رجّع» متاحين حتى جوه النافذة.
+  if (notice) ov.querySelector('.sheet').append(notice);
   onClose = cb || null;
   if (draft && !drf) startDraft(draft);
   ov.querySelector('.sheet').focus({ preventScroll: true });
@@ -226,17 +230,34 @@ export function closeSheet() {
   saveDraft();
   const ov = $('#ov');
   ov.hidden = true;
+  const notice = $('#toast');
+  if (notice) document.body.append(notice);
   ov.innerHTML = '';
+  for (const el of $$('.app, .tabs, #save-warning button')) el.inert = false;
   document.documentElement.classList.remove('locked');
   const cb = onClose;
   onClose = null;
-  if (cb) cb();
-  if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+  const previous = opener;
   opener = null;
+  if (cb) cb();
+  if (!open && previous && document.contains(previous)) previous.focus({ preventScroll: true });
 }
 
 export const isSheetOpen = () => open;
 export const sheetEl = () => (open ? $('#ov .sheet') : null);
+
+document.addEventListener('keydown', e => {
+  if (!open || e.key !== 'Tab' || e.defaultPrevented) return;
+  const sheet = sheetEl();
+  const stops = $$('button, input, select, textarea, a[href], [tabindex], [contenteditable="true"]', sheet)
+    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+      el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const here = stops.indexOf(document.activeElement);
+  if (here === -1 || (e.shiftKey ? here === 0 : here === stops.length - 1)) {
+    e.preventDefault();
+    (stops.at(e.shiftKey ? -1 : 0) || sheet).focus();
+  }
+});
 
 window.addEventListener('popstate', () => { if (open) closeSheet(); });
 

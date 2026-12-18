@@ -206,6 +206,7 @@ export function buildDueForUser(args: {
       payload: {
         kind: 'habit',
         k: h.k,
+        rem: h.rem,
         today,
         badgeCount,
         title: `وقت ${h.n}`,
@@ -232,6 +233,8 @@ export function buildDueForUser(args: {
           today,
           badgeCount,
           firstId: open[0].id,
+          firstDue: open[0].due,
+          firstTitle: open[0].t,
           title: `مهام النهارده (${toAr(open.length)})`,
           body: lines.join('\n'),
           tag: 'today-tasks',
@@ -349,10 +352,11 @@ Deno.serve(async (req) => {
     return r.json();
   };
   const delGone = async (endpoint: string) => {
-    await fetch(`${SUPABASE_URL}/rest/v1/push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`, {
       method: 'DELETE',
       headers: srvHeaders,
-    }).catch(() => {});
+    });
+    if (!res.ok) throw new Error('push_subs delete failed');
   };
 
   let body: Record<string, unknown> = {};
@@ -399,6 +403,7 @@ Deno.serve(async (req) => {
 
   const now = new Date();
   let sentCount = 0;
+  let failed = 0;
   let checkedUsers = 0;
 
   for (const [uid, subs] of byUser) {
@@ -420,29 +425,43 @@ Deno.serve(async (req) => {
     const day = (dayRows?.[0]?.data || {}) as Record<string, unknown>;
     const sentSet = new Set<string>((logRows || []).map((r: { kind: string }) => r.kind));
 
+    // سجلات الإصدار السابق (بدون بصمة) تظل سارية حتى نهاية اليوم.
     const due = buildDueForUser({ settings, day, tasks, today, hhmm, sent: sentSet });
     for (const item of due) {
-      let delivered = false;
       for (const sub of subs) {
         try {
+          const hash = await crypto.subtle.digest('SHA-256', enc.encode(sub.endpoint));
+          const kind = `${item.key}:${b64UrlEncode(new Uint8Array(hash))}`;
+          if (sentSet.has(kind)) continue;
+          // المفتاح الفريد يحسم السباق بين تشغيلين قبل إرسال أي رسالة.
+          const claim = await fetch(`${SUPABASE_URL}/rest/v1/push_log`, {
+            method: 'POST', headers: srvHeaders,
+            body: JSON.stringify({ user_id: uid, day: today, kind }),
+          });
+          if (claim.status === 409 && (await claim.json()).code === '23505') continue;
+          if (!claim.ok) throw new Error('push_log insert failed');
           const st = await sendWebPush(sub, item.payload, VAPID_PUB, VAPID_PRIV, VAPID_SUBJECT);
           if (st >= 200 && st < 300) {
-            delivered = true;
             sentCount += 1;
           } else if (st === 404 || st === 410) {
             await delGone(sub.endpoint);
+          } else {
+            // رفض صريح من مقدم الخدمة. نسمح بإعادة المحاولة للجهاز ده بس.
+            const query = new URLSearchParams({ user_id: 'eq.' + uid, day: 'eq.' + today, kind: 'eq.' + kind });
+            const release = await fetch(`${SUPABASE_URL}/rest/v1/push_log?${query}`, {
+              method: 'DELETE', headers: srvHeaders,
+            });
+            if (!release.ok) throw new Error('push_log delete failed');
+            failed += 1;
           }
-        } catch { /* نكمّل باقي الأجهزة */ }
-      }
-      if (delivered) {
-        await fetch(`${SUPABASE_URL}/rest/v1/push_log?on_conflict=user_id,day,kind`, {
-          method: 'POST',
-          headers: { ...srvHeaders, Prefer: 'resolution=ignore-duplicates,return=minimal' },
-          body: JSON.stringify({ user_id: uid, day: today, kind: item.key }),
-        }).catch(() => {});
+        } catch {
+          // انقطاع الاتصال بعد الإرسال يترك النتيجة مجهولة. نحتفظ بالحجز تجنبًا للتكرار.
+          failed += 1;
+        }
       }
     }
   }
 
+  if (failed) return reply({ ok: false, users: checkedUsers, sent: sentCount, failed }, 503);
   return reply({ ok: true, users: checkedUsers, sent: sentCount });
 });

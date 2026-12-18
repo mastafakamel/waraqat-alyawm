@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { keyOf, HABIT_NO } from '../js/logic.js';
+
+// شغّل نفس معالجات عامل الخدمة مع تخزين وإشعارات محلية للاختبار.
+function worker() {
+  const docs = new Map(), events = {}, shown = [], uploads = [];
+  const sw = vm.createContext({
+    URL, self: {
+      location: 'https://example.test/sw.js',
+      addEventListener: (name, fn) => { events[name] = fn; },
+      registration: { scope: 'https://example.test/', showNotification: (...args) => shown.push(args) },
+      clients: { matchAll: async () => [] },
+    },
+    fetch: async url => {
+      uploads.push(url);
+      return Response.json([]);
+    },
+  });
+  vm.runInContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), sw);
+  sw.idbGet = async id => structuredClone(docs.get(id));
+  sw.idbUpdate = async (id, fn) => {
+    const next = fn(structuredClone(docs.get(id)));
+    if (next) docs.set(id, structuredClone(next));
+    return next;
+  };
+  const put = (id, data) => docs.set(id, { id, data, updatedAt: 1, dirty: 0 });
+  const fire = (name, args) => new Promise((resolve, reject) =>
+    events[name]({ ...args, waitUntil: p => p.then(resolve, reject) }));
+  const click = data => fire('notificationclick', {
+    action: data.kind === 'tasks' ? 'done-task' : 'done-habit', notification: { data, close() {} },
+  });
+  const push = () => fire('push', { data: { json: () => ({ title: 'private' }) } });
+  return { docs, put, click, push, shown, uploads, today: sw.dayKeyNow() };
+}
+
+test('إشعار مهمة قديمة أو مكررة لا ينجز مهمة تانية ولا مهمة اتأجلت', async () => {
+  const { docs, put, click, today, shown } = worker();
+  const data = { kind: 'tasks', firstId: 'a', today, firstDue: today, firstTitle: 'A' };
+  const a = { id: 'a', t: 'A', due: today };
+  const b = { id: 'b', t: 'B', due: today };
+  for (const change of [{ done: true }, { due: '2099-12-01' }, { t: 'new' }, { id: 'other' }]) {
+    put('list/tasks', { items: [{ ...a, ...change }, b] });
+    await click(data);
+    assert.equal(docs.get('list/tasks').dirty, 0);
+  }
+  put('list/tasks', { items: [a, b] });
+  await click({ ...data, today: '2000-01-01' });
+  await click({ ...data, firstId: null });
+  assert.equal(docs.get('list/tasks').dirty, 0);
+  await click(data);
+  await click(data);
+  const [first, second] = docs.get('list/tasks').data.items;
+  assert.ok(first.done && !second.done);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0][1].data.firstId, 'b');
+});
+
+test('إشعار العادة يحترم لأ والجزئي والتجميد وتغيير اليوم والضغط مرتين', async () => {
+  const { docs, put, click, today } = worker();
+  const id = 'day/' + today;
+  const habit = { k: 'wird', n: 'الورد', rem: '08:30' };
+  const data = { kind: 'habit', today, title: 'وقت الورد', k: 'wird', rem: habit.rem };
+  put('list/settings', { habits: [habit] });
+  for (const wird of [HABIT_NO, 1, 2]) {
+    put(id, { wird });
+    await click(data);
+    assert.equal(docs.get(id).dirty, 0);
+    assert.equal(docs.get(id).data.wird, wird);
+  }
+  put(id, { mood: 5 });
+  await click({ ...data, today: '2001-01-01' });
+  assert.ok(!docs.has('day/2001-01-01'));
+  await click({ ...data, k: 'mood' });
+  put('list/settings', { habits: [{ ...habit, on: false }] });
+  await click(data);
+  assert.equal(docs.get(id).dirty, 0);
+  put('list/settings', { habits: [habit] });
+  await click(data);
+  const saved = docs.get(id);
+  await click(data);
+  assert.equal(docs.get(id), saved);
+  assert.deepEqual(saved.data, { mood: 5, wird: 2 });
+});
+
+test('لا تظهر رسائل الخلفية بعد الخروج أو إيقاف الاشتراك على الجهاز', async () => {
+  const { put, push, shown } = worker();
+  await push();
+  put('local/session', { access_token: 'test' });
+  await push();
+  put('local/notificationPrefs', { pushOff: true });
+  await push();
+  assert.equal(shown.length, 1);
+});
+
+test('الخلفية تحترم الحصة المشتركة وتحتفظ بالتعديل عند فشل تأكيد الرفع', async () => {
+  for (const n of [398, 399, 400]) {
+    const { put, click, today, uploads, docs } = worker();
+    put('local/quota', { day: keyOf(new Date()), n });
+    put('local/session', { access_token: 'test', expires_at: Date.now() + 300000 });
+    put('local/supa', { url: 'https://example.test', key: 'test' });
+    put('list/tasks', { items: [{ id: 'a', due: today, t: 'A' }] });
+    await click({ kind: 'tasks', firstId: 'a', today, firstDue: today, firstTitle: 'A' });
+    assert.equal(uploads.length, 400 - n);
+    assert.equal(docs.get('local/quota').data.n, 400);
+    assert.equal(docs.get('list/tasks').dirty, 1);
+  }
+});

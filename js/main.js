@@ -12,7 +12,7 @@ import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js'
 import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
 import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
 import {
-  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, signOut,
+  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp,
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
@@ -63,7 +63,7 @@ import { wordsSheet } from './views/journey.js';
 import { cardsOf, journeyProject, parseCards, startRound } from './journey.js';
 import {
   haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
-  sendLocalTest, sendRemoteTest,
+  sendLocalTest, sendRemoteTest, signOutWithNotifications, resumeLocalNotifications,
 } from './notify.js';
 
 // حالة الواجهة بس (مش بتتحفظ)
@@ -2239,6 +2239,8 @@ async function login(form, isNew) {
   try {
     toast(isNew ? 'بيعمل الحساب…' : 'بيدخل…');
     const result = await (isNew ? signUp : signIn)(email, pass);
+    if (result !== 'signedout') await resumeLocalNotifications();
+    refreshPushUi();
     ui.sf = { email: '' };
     updateSettings(sheetEl(), state, ui, sx());
     if (result === 'ok') return toast(isNew ? 'الحساب اتعمل، والمزامنة اكتملت' : 'دخلت، والمزامنة اكتملت');
@@ -4330,9 +4332,14 @@ document.addEventListener('click', async (e) => {
       if (!nx || state.cur !== state.today) return undefined;
       return applyTomorrow(nx, { after: () => openSheet(aiSheet('day', state)) });
     }
-    case 'sout':
-      await signOut();
-      return toast('خرجت. بياناتك لسه على الجهاز ده');
+    case 'sout': {
+      try {
+        const stopped = await signOutWithNotifications();
+        ui.push = null;
+        refreshPushUi();
+        return stopped ? toast('خرجت. بياناتك لسه على الجهاز ده') : toastErr('خرجت، لكن راجع إيقاف الإشعارات من المتصفح');
+      } catch { return toastErr('الخروج ماكملش، جرّب تاني'); }
+    }
     default: return undefined;
   }
 });
@@ -4650,6 +4657,7 @@ if ('serviceWorker' in navigator && !devHost) {
     if (msg.type === 'waraqa-nav' && msg.url) {
       await handleOpenTarget(msg.url);
     } else if (msg.type === 'waraqa-updated') {
+      schedule();
       try {
         if (await loadLists() && await loadDay(state.cur)) await refreshDaysCache();
       } catch { toastErr('تعذّر تحديث البيانات، جرّب تفتح التطبيق تاني'); }

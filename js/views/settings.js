@@ -405,7 +405,7 @@ function syncCard(s, sx) {
     ok: at ? `آخر مزامنة الساعة ${at}.` : 'متزامن.',
     busy: 'بيزامن دلوقتي…',
     offline: 'مستني النت. كل حاجة محفوظة على الجهاز، وهتترفع لوحدها أول ما النت يرجع.',
-    capped: 'وقفت النهارده عشان وصلت للحد اللي في الكود، وهترجع بكرة لوحدها. بياناتك محفوظة على الجهاز.',
+    capped: 'وصلت لحد ٤٠٠ طلب النهارده في المتصفح ده. بياناتك على الجهاز، وهنحاول تاني بعد نص الليل أو أول ما تفتح التطبيق.',
     error: `المزامنة ماكملتش (${esc(sx.error)}). جرّب «زامن دلوقتي» بعد مراجعة الاتصال أو حالة Supabase.`,
   }[s.sync] || '';
   return `<div class="pad"><b>داخل بـ <bdi>${esc(sx.email)}</bdi></b><span>${line}</span>
@@ -431,6 +431,11 @@ function pushCard(s, ps) {
   }
   if (ps.perm === 'denied') {
     return '<div class="pad"><b>الإشعارات مقفولة من الموبايل</b><span>افتح إعدادات الموقع في Chrome (أو إعدادات تطبيق ورقة اليوم) واسمح بالإشعارات، وبعدين ارجع هنا.</span></div>';
+  }
+  if (ps.unverified) {
+    return `<div class="pad"><b>تعذّر تأكيد اشتراك الإشعارات</b>
+      <span>راجع الاتصال وافتح الإعدادات تاني عشان نتأكد من تسجيل الجهاز على السيرفر.</span>
+      <div class="btns"><button type="button" data-act="npushoff">وقف على الجهاز ده</button></div></div>`;
   }
   if (ps.subscribed) {
     return `<div class="pad"><b>إشعارات الخلفية شغالة على الجهاز ده ✓</b>
@@ -561,7 +566,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
   const nc = cfg.notify || {};
   const actHabits = activeHabits(cfg);
   const remCount = actHabits.filter((h) => h.rem).length;
-  const pushOn = !!ui.push?.subscribed;
+  const pushOn = !!ui.push?.subscribed && s.sync !== 'signedout' && s.sync !== 'off';
   const notifySub = [
     nc.tasksPin ? 'المهام في الستارة' : '',
     pushOn ? 'إشعارات الخلفية شغالة' : '',

@@ -248,12 +248,15 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
 
   const calls = [];
   let pushStatus = 201;
+  let devices = ['dev1'];
+  const claims = new Set();
+  let logFailure = false;
   const nowClk = localClock(new Date(), 'Africa/Cairo', 4);
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url);
     calls.push({ host: u.host, path: u.pathname, query: u.search, method: init.method || 'GET', headers: init.headers });
     if (u.host === 'fcm.googleapis.com') {
-      return new Response('', { status: pushStatus });
+      return new Response('', { status: u.pathname.endsWith('dev2') ? 503 : pushStatus });
     }
     if (u.pathname === '/auth/v1/user') {
       return init.headers?.Authorization === 'Bearer good-jwt'
@@ -261,10 +264,10 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
         : new Response(JSON.stringify({ msg: 'bad' }), { status: 401 });
     }
     if (u.pathname === '/rest/v1/push_subs' && (init.method || 'GET') === 'GET') {
-      return new Response(JSON.stringify([{ user_id: 'u1', endpoint: 'https://fcm.googleapis.com/fcm/send/dev1', p256dh, auth }]), { status: 200 });
+      return Response.json(devices.map(id => ({ user_id: 'u1', endpoint: 'https://fcm.googleapis.com/fcm/send/' + id, p256dh, auth })));
     }
     if (u.pathname === '/rest/v1/push_subs' && init.method === 'DELETE') {
-      return new Response('', { status: 204 });
+      return new Response(null, { status: 204 });
     }
     if (u.pathname === '/rest/v1/docs' && u.search.includes('list/settings')) {
       return new Response(JSON.stringify([
@@ -274,7 +277,17 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
     }
     if (u.pathname === '/rest/v1/docs') return new Response(JSON.stringify([]), { status: 200 });
     if (u.pathname === '/rest/v1/push_log' && (init.method || 'GET') === 'GET') return new Response(JSON.stringify([]), { status: 200 });
-    if (u.pathname === '/rest/v1/push_log' && init.method === 'POST') return new Response('', { status: 201 });
+    if (u.pathname === '/rest/v1/push_log' && init.method === 'POST') {
+      const { kind } = JSON.parse(init.body);
+      if (logFailure) return new Response('', { status: 503 });
+      if (claims.has(kind)) return Response.json({ code: '23505' }, { status: 409 });
+      claims.add(kind);
+      return new Response('', { status: 201 });
+    }
+    if (u.pathname === '/rest/v1/push_log' && init.method === 'DELETE') {
+      claims.delete(u.searchParams.get('kind').slice(3));
+      return new Response(null, { status: 204 });
+    }
     return new Response('{}', { status: 404 });
   };
 
@@ -321,8 +334,30 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
   // ٦. اشتراك منتهي 410 → بيتمسح تلقائي من push_subs
   calls.length = 0;
   pushStatus = 410;
+  claims.clear();
   await handler(new Request('https://fake.supabase.co/functions/v1/notify', {
     method: 'POST', headers: { 'x-cron-secret': 'cron-secret-123' }, body: '{}',
   }));
   assert.ok(calls.some((c) => c.path === '/rest/v1/push_subs' && c.method === 'DELETE'));
+
+  const cron = () => handler(new Request('https://fake.supabase.co/functions/v1/notify', {
+    method: 'POST', headers: { 'x-cron-secret': env.CRON_SECRET }, body: '{}',
+  }));
+  calls.length = 0;
+  claims.clear();
+  pushStatus = 201;
+  await Promise.all([cron(), cron()]);
+  assert.equal(calls.filter(c => c.host === 'fcm.googleapis.com').length, 1);
+  claims.clear();
+  calls.length = 0;
+  devices = ['dev1', 'dev2'];
+  assert.equal((await cron()).status, 503);
+  assert.equal((await cron()).status, 503);
+  assert.equal(calls.filter(c => c.path.endsWith('dev1')).length, 1);
+  assert.equal(calls.filter(c => c.path.endsWith('dev2')).length, 2);
+  assert.equal(claims.size, 1);
+  logFailure = true;
+  calls.length = 0;
+  assert.equal((await cron()).status, 503);
+  assert.equal(calls.filter(c => c.host === 'fcm.googleapis.com').length, 0);
 });

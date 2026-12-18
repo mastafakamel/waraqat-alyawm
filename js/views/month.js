@@ -1,4 +1,4 @@
-import { fmtNum, keyOf, addDays, satWeekKeys, dayStatus, dayProgress, habitsDone } from '../logic.js';
+import { arDigits, fmtNum, keyOf, addDays, satWeekKeys, dayStatus, dayProgress, habitsDone } from '../logic.js';
 import { ic, P, setHtml } from '../ui.js';
 
 const WD = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
@@ -80,7 +80,7 @@ export function updateMonth(root, anchor, s, read, weekly) {
   const grid = root?.querySelector('[data-out="mgrid"]');
   if (!grid) return;
   const p = periods(anchor, s.today, weekly);
-  const title = weekly ? range(p.keys) + ' ' + fmtNum(+p.keys.at(-1).slice(0,4))
+  const title = weekly ? range(p.keys) + ' ' + arDigits(p.keys.at(-1).slice(0, 4))
     : date(anchor).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
   setHtml(root.querySelector('[data-out="mtitle"]'), title);
   for (const b of root.querySelectorAll('.cal-mode button')) {

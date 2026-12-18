@@ -4,12 +4,12 @@
 //   (كان كود OTP، بس Supabase مابقاش بيسمح تعدّل قالب الإيميل من غير SMTP خاص)
 // - الرفع: كل المستندات اللي dirty في طلب واحد (put_docs)، ثم التأكد من قبول كل مستند.
 // - السحب: كل اللي synced_at بتاعه بعد آخر سحب. ولو أحدث من اللي عندنا، بيحل محله (آخر تعديل يكسب، على مستوى المستند).
-// - حد للاستخدام: QUOTA طلب في اليوم بالكتير، عشان الخطة المجانية مايحصلهاش أي حاجة حتى لو فيه غلطة بتعمل لفة.
+// - حد محلي لطلبات العميل في اليوم، مش حصة مشتركة للحساب على كل الأجهزة.
 //
 // local/… مستندات على الجهاز بس: مابتترفعش ومابتتصدّرش.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { allDocs, getDoc, putDoc } from './db.js';
+import { allDocs, changeDocs, getDoc, putDoc } from './db.js';
 import { takeRemote, useQuota, keyOf } from './logic.js';
 import { isJournalId } from './journal.js';
 import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
@@ -57,13 +57,19 @@ function err(msg, extra) {
   return Object.assign(new Error(msg), extra);
 }
 
-async function api(path, { method = 'GET', body, auth = true, headers: extra = {} } = {}) {
-  const q = useQuota(await meta('quota'), keyOf(new Date()), QUOTA);
-  await setMeta('quota', q.meta);
-  if (!q.ok) throw err('quota', { capped: true });
+async function api(path, { method = 'GET', body, auth = true, headers: extra = {}, signal } = {}) {
   const headers = { apikey: KEY, 'Content-Type': 'application/json', ...extra };
-  if (auth) headers.Authorization = `Bearer ${await accessToken()}`;
-  const res = await fetch(`${URL_}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (auth) headers.Authorization = `Bearer ${await accessToken(signal)}`;
+  const id = 'local/quota';
+  const reserved = await changeDocs([id], docs => {
+    const q = useQuota(docs.get(id)?.data, keyOf(new Date()), QUOTA);
+    return q.ok ? [{ id, data: q.meta, updatedAt: Date.now(), dirty: 0 }] : [];
+  }, { durable: false });
+  if (!reserved.length) {
+    retryAtMidnight();
+    throw err('quota', { capped: true });
+  }
+  const res = await fetch(`${URL_}${path}`, { method, headers, signal, body: body ? JSON.stringify(body) : undefined });
   if (!res.ok) {
     let msg = `${res.status}`;
     let code = '';
@@ -89,17 +95,21 @@ function toSession(r, email) {
   };
 }
 
-async function accessToken() {
+async function accessToken(signal) {
   let s = await meta('session');
   if (!s) throw err('signed out', { signedOut: true });
   if (Date.now() > s.expires_at - 60_000) {
     try {
-      const r = await api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token }, auth: false });
+      const r = await api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token }, auth: false, signal });
+      const previous = s.access_token;
       s = toSession(r, s.email);
-      await setMeta('session', s);
+      const saved = await putDoc({ id: 'local/session', data: s, updatedAt: Date.now(), dirty: 0 },
+        { accept: current => current?.data?.access_token === previous });
+      if (!saved) throw err('session changed', { signedOut: true });
     } catch (e) {
       if (e.status === 400 || e.status === 401) {
-        await setMeta('session', null); // الجلسة خلصت: لازم دخول تاني
+        await putDoc({ id: 'local/session', data: null, updatedAt: Date.now(), dirty: 0 },
+          { accept: current => current?.data?.access_token === s.access_token });
         throw err('signed out', { signedOut: true });
       }
       throw e;
@@ -133,7 +143,11 @@ export async function signUp(email, password) {
 }
 
 export async function signOut() {
-  await setMeta('session', null);
+  clearTimeout(midnightTimer);
+  midnightTimer = null;
+  await changeDocs(['local/session'], () => [
+    { id: 'local/session', data: null, updatedAt: Date.now(), dirty: 0 },
+  ], { durable: false });
   await setMeta('cursor', null);
   info.email = '';
   info.last = 0;
@@ -164,8 +178,14 @@ export async function removePushSub(endpoint) {
   if (!configured()) throw err('sync off', { code: 'off' });
   return api(`/rest/v1/push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`, {
     method: 'DELETE',
+    signal: AbortSignal.timeout(5000),
     headers: { Prefer: 'return=minimal' },
   });
+}
+
+export async function hasPushSub(endpoint) {
+  const rows = await api(`/rest/v1/push_subs?select=endpoint&endpoint=eq.${encodeURIComponent(endpoint)}`);
+  return Array.isArray(rows) && rows.some(row => row.endpoint === endpoint);
 }
 
 // ---------- الرفع والسحب ----------
@@ -239,6 +259,18 @@ async function pull() {
 let running = null;
 let again = false;
 let timer = null;
+let midnightTimer = null;
+
+function retryAtMidnight() {
+  if (midnightTimer != null) return;
+  const next = new Date();
+  next.setHours(24, 0, 0, 0);
+  midnightTimer = setTimeout(() => {
+    midnightTimer = null;
+    syncNow();
+  }, Math.max(1, next.getTime() - Date.now()));
+  midnightTimer.unref?.();
+}
 
 export async function syncNow() {
   if (!configured()) { set('off'); return state.sync; }
@@ -264,9 +296,10 @@ export async function syncNow() {
       // أيام اتسجّلت على جهاز تاني: أرقام الأهداف محتاجة تتحسب من جديد
       if (changed.some((id) => id.startsWith('day/'))) await hooks.daysPulled?.();
       info.last = Date.now();
-      set('ok');
+      if (await meta('session')) set('ok');
     } catch (e) {
-      if (e.capped) set('capped');
+      if (!await meta('session')) set('signedout');
+      else if (e.capped) set('capped');
       else if (e.signedOut) set('signedout');
       else if (!navigator.onLine || e instanceof TypeError) set('offline'); // TypeError = fetch مقدرش يوصل
       else set('error', e.message);

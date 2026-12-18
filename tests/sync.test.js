@@ -124,7 +124,8 @@ test('المزامنة: الدخول بالكود، والرفع، والسحب�
   await signOut();
 });
 
-test('حد الاستخدام في اليوم بيوقف المزامنة', async () => {
+test('حد الاستخدام بيوقف المزامنة وبيستأنف بعد منتصف الليل من غير تفاعل', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 18, 23, 59, 59).getTime() });
   await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000, email: 'me@example.com' }, updatedAt: 1, dirty: 0 });
   const today = new Date();
   const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -133,6 +134,11 @@ test('حد الاستخدام في اليوم بيوقف المزامنة', asyn
   await syncNow();
   assert.equal(state.sync, 'capped');
   assert.equal(server.calls.length, before); // ولا طلب راح للسيرفر
+  t.mock.timers.tick(1000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.sync, 'ok');
+  assert.ok(server.calls.length > before);
+  assert.equal((await getDoc('local/quota')).data.day, '2026-12-19');
 });
 
 test('الأهداف اللي put_docs القديم رماها بتترفع مرة واحدة بس بعد التحديث', async () => {
