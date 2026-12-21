@@ -562,7 +562,15 @@ html.typing-page .app { padding-bottom: 24px; }
 .b-pri .ic { width: 16px; height: 16px; }
 .b-sec { height: 50px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--line2); font-size: 16px; font-weight: 600; }
 /* قالب الشاشة (2026-12-04): «امسح» لينك صغير في آخر الشاشة، مش زرار جنب «احفظ». والشرح اللي كان بين قوسين في العنوان بقى كلمة رمادية جنبه */
-.sh-del { align-self: center; min-height: 44px; margin-top: 4px; padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
+.sh-del, .ja-del { align-self: center; min-height: 44px; margin-top: 4px; padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
+/* «ملفي» (2026-12-18): عدّاد تحت كل قسم، والملاحظات في صندوق واحد بخط بينها. «امسح» الملاحظة في أولها مش في النص */
+.prof-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.prof-meta small { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
+.prof-meta small.ask { color: var(--attn); font-weight: 600; }
+.ja-note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.ja-note > p { align-self: stretch; }
+.ja-note + .ja-note { padding-top: 12px; border-top: 1px solid var(--line); }
+.ja-note .ja-del { align-self: flex-start; margin: 0; padding: 0; }
 .lbl-h { margin-inline-start: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .sh-draft { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 8px 8px 12px; border-radius: var(--r-ctl); background: var(--attn-w); font-size: 14px; color: var(--ink); }
 .sh-draft button { flex: none; min-height: 40px; padding: 0 8px; border: 0; background: none; color: var(--ink); font-size: 14px; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }

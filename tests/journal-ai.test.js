@@ -129,7 +129,9 @@ test('الموافقة الأولانية منفصلة عن الإرسال، و�
   const preview = analysisPanel(w, []);
   assert.match(preview, /data-v="send"/);
   assert.match(preview, /data-jextra="0"\s+disabled/);
-  assert.equal(preview.match(/data-jsection=/g).length, 5);
+  // 2026-12-18: «ملفي» بقى قسم سادس بمربع اختيار
+  assert.equal(preview.match(/data-jsection=/g).length, 6);
+  assert.match(preview, /data-jsection="profile" checked>ملفي/);
   assert.doesNotMatch(preview, /data-jsection="memory" checked|مش للمشاركة/);
   const shown = preview.match(/data-jdigest>([\s\S]*?)<\/pre>/)[1];
   assert.equal(shown.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'), digest);

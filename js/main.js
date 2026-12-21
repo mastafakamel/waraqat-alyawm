@@ -7,9 +7,11 @@ import {
 import { exportFile, importFile } from './backup.js';
 import { journal, loadJournal, chooseJournalStorage, journalWriter, deleteJournalWithUndo } from './journal-store.js';
 import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storageLabel } from './views/journal.js';
-import { analysisPanel, memorySheet, previewLine, journalOmissionLine } from './views/journal-ai.js';
+import { analysisPanel, memoryEditSheet, memoryNotes, previewLine, journalOmissionLine } from './views/journal-ai.js';
 import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js';
-import { changeMemory, memoryItems, saveAnalysis, updateAnalysis, updateJournalConfig } from './journal-store.js';
+import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig } from './journal-store.js';
+import { PROFILE_SECTIONS, TONE_SUGGESTION, computedProfileLines, profileFilled, profileText } from './profile.js';
+import { profileSheet, profileCount } from './views/profile.js';
 import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict,
@@ -254,6 +256,7 @@ function winCtx() {
     const periods = periodsFor(state.settings.dayStart);
     life.energy = avgOf(docs.filter(d => life.keys.includes(d.key)).map(d => dayEnergy(d.data, periods))).avg;
     life.memoryCount = memoryItems().length;
+    life.profileFilled = profileFilled(journal.profile?.data);
     // اعرض عناوين اليوميات بس، والنص يفضل جوه المحرّر.
     life.highlights = [...life.highlights, ...journal.entries
       .filter(d => d.data.day <= state.today)
@@ -546,6 +549,7 @@ async function openJournal(target = {}) {
     journalTarget = target.settings ? { archive: true } : target;
     return openSheet(journalChoice(journal.config.storage));
   }
+  if (target.profile) return showProfile(target);
   const doc = target.id ? journal.entries.find(d => d.id === target.id) : null;
   if (target.id && !doc) return toastErr('الكتابة دي مش موجودة');
   showWriting(journalWriter(doc, target.day || state.today, target.sourceMoment, writingStatus));
@@ -609,8 +613,12 @@ function journalContext(entry) {
   const ex = experimentOf(rulesNow(days, today));
   if (ex) week.experiment = { t: ex.t, line: experimentLine(ex) };
   const last = decisions()[0];
+  // «ملفي» من غير «اللي فاكره عنك»، لأنها ليها مربعها في المعاينة
+  const profile = profileText(journal.profile?.data, [], computedProfileLines({
+    settings, goals: state.goals, tasks: state.tasks, periods, metrics: state.metrics, days, today,
+  }));
   return {
-    entry, memory: memoryItems(), analyses: journal.analyses, chosenExtra: [],
+    entry, profile, memory: memoryItems(), analyses: journal.analyses, chosenExtra: [],
     plan: { project, period: period && { name: period.name, ...periodDay(period, today) } }, week,
     followUp: last ? followUpLine(last, decisionStatus(last.data.acceptedAction, { ...state, days })) : '',
     include: { ...journal.config.contextDefaults },
@@ -680,9 +688,63 @@ async function sendJournal(w) {
   drawJournalAI(w);
 }
 
-function showMemory() {
-  openSheet(memorySheet(memoryItems()));
+// 2026-12-18: «ملفي» صفحة واحدة: اللي كتبته فوق، و«اللي فاكره عني» تحت. بتتفتح من openJournal عشان اختيار
+// مكان الحفظ يتسأل مرة واحدة. والمستند اللي الشاشة اتفتحت عليه بيتحفظ، عشان لو جهاز تاني عدّل الملف
+// وإنت بتكتب، «احفظ» مايمسحش تعديله من غير ما تعرف.
+let profileBase = null;
+function showProfile({ notes = false } = {}) {
+  profileBase = journal.profile;
+  const storage = profileBase ? (profileBase.id.startsWith('local/') ? 'device' : 'sync') : journal.config.storage;
+  openSheet(profileSheet(profileBase?.data, memoryItems(), storage));
   sheetEl().classList.add('j-full');
+  if (notes) sheetEl().querySelector('[data-jmemory]')?.scrollIntoView({ block: 'start' });
+}
+
+// تعديل الملاحظات بيرسم جزءها بس، عشان كلام الأقسام اللي لسه ماتحفظش مايضيعش
+function drawMemoryNotes() {
+  const box = sheetEl()?.querySelector('[data-jmemory]');
+  if (box) setHtml(box, memoryNotes(memoryItems()));
+}
+
+async function saveProfileSheet(b) {
+  const sh = sheetEl();
+  if (!sh || b.disabled) return;
+  const sections = Object.fromEntries(PROFILE_SECTIONS.map(s => [s.key, sh.querySelector(`[data-role="prof-${s.key}"]`)?.value ?? '']));
+  b.disabled = true;
+  try {
+    const saved = await saveProfile(sections, profileBase);
+    if (sheetEl() === sh) requestClose();
+    if (saved) toast('ملفك اتحفظ');
+    render();
+  } catch (err) {
+    // «احفظ» علّم المسودة إنها اتحفظت. الكتابة المزيّفة دي بترجّعها مسودة، فلو قفلت الكلام مايضيعش
+    sh.querySelector('[data-role^="prof-"]')?.dispatchEvent(new Event('input', { bubbles: true }));
+    if (err.message !== 'journal-conflict') return journalError(err);
+    if (await refreshJournal()) profileBase = journal.profile;
+    toastErr('ملفك اتعدّل على جهاز تاني. كلامك لسه هنا، ولو دوست «احفظ» تاني هو اللي هيتحفظ.');
+  } finally { b.disabled = false; }
+}
+
+function useToneSuggestion() {
+  const el = sheetEl()?.querySelector('[data-role="prof-tone"]');
+  if (!el || el.value.trim()) return;
+  el.value = TONE_SUGGESTION;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.focus({ preventScroll: true });
+}
+
+function profileInput(el) {
+  const key = el.dataset.role.slice('prof-'.length);
+  const s = PROFILE_SECTIONS.find(x => x.key === key);
+  const sh = sheetEl();
+  if (!s || !sh) return;
+  const count = sh.querySelector(`[data-profn="${key}"]`);
+  if (count) {
+    count.textContent = profileCount(el.value.length, s.max);
+    count.classList.toggle('ask', el.value.length >= s.max);
+  }
+  const tone = s.suggest && sh.querySelector('[data-act="proftone"]');
+  if (tone) tone.hidden = !!el.value.trim();
 }
 
 function journalError(error) {
@@ -690,18 +752,34 @@ function journalError(error) {
     error.message === 'journal-conflict' ? 'البيانات اتغيّرت، افتح الكتابة تاني' : 'الحفظ ماكملش، جرّب تاني');
 }
 
+// 2026-12-21: الشاشة دي بتاخد مكان «ملفي»، فمسودة الأقسام بتتحفظ لوحدها وبترجع لما «ملفي» يتفتح تاني
+function showMemoryEdit(id) {
+  const item = memoryItems().find(x => x.id === id);
+  if (item) openSheet(memoryEditSheet(item));
+}
+
 async function editMemory(b, action, id) {
   const item = memoryItems().find(x => x.id === id);
   if (!item) return;
-  const value = action === 'memedit' ? b.closest('details').querySelector('textarea').value.trim() : '';
-  if (action === 'memedit' && !value) return toastErr('اكتب اللي تحب تفتكره');
-  await changeMemory(item, value);
-  if (b.isConnected) showMemory();
+  const field = action === 'memedit' ? sheetEl()?.querySelector('[data-role="memtext"]') : null;
+  const value = field ? field.value.trim() : '';
+  // «احفظ» علّم المسودة إنها اتحفظت. الكتابة المزيّفة دي بترجّعها مسودة لو الحفظ ماتمّش
+  const keepDraft = () => field?.dispatchEvent(new Event('input', { bubbles: true }));
+  if (action === 'memedit' && !value) {
+    keepDraft();
+    return toastErr('اكتب اللي تحب تفتكره');
+  }
+  try { await changeMemory(item, value); } catch (err) {
+    keepDraft();
+    throw err;
+  }
+  if (field) showProfile({ notes: true });
+  else drawMemoryNotes();
   render();
   if (!value) toast('اتمسحت من الذاكرة', 'رجّع', async () => {
     try {
       await changeMemory(item, item.text);
-      if (sheetEl()?.querySelector('[data-jmemory]')) showMemory();
+      drawMemoryNotes();
       render();
     } catch (err) { journalError(err); }
   });
@@ -712,7 +790,9 @@ async function journalClick(b) {
   if (b.disabled) return;
   b.disabled = true;
   try {
-    if (v === 'memory') return showMemory();
+    // «اللي فاكره عني» جزء من «ملفي»، فاللينك بتاعها بيفتح «ملفي» عند الملاحظات
+    if (v === 'memory' || v === 'profile') return await openJournal({ profile: true, notes: v === 'memory' });
+    if (v === 'memopen') return showMemoryEdit(id);
     if (v === 'memdel' || v === 'memedit') return await editMemory(b, v, id);
     const w = writing;
     const a = journal.analyses.find(d => d.id === (v === 'project' ? w?.ai?.projectsFor : id));
@@ -3980,6 +4060,8 @@ document.addEventListener('click', async (e) => {
       ui.lifeHideMoney = !ui.lifeHideMoney;
       try { localStorage.setItem(LIFE_HIDE_KEY, ui.lifeHideMoney ? '1' : '0'); } catch { /* 2026-12-15: لو التخزين مقفول الاختيار بيفضل للجلسة */ }
       return render();
+    case 'profsave': return saveProfileSheet(b);
+    case 'proftone': return useToneSuggestion();
     case 'lifeintro': return openSheet(lifeIntroSheet(state.settings.lifeIntro));
     case 'lifeintrosave':
       patchSettings({ lifeIntro: sheetEl().querySelector('[data-role="lifeintro"]').value });
@@ -4569,6 +4651,7 @@ document.addEventListener('input', (e) => {
     if (role === 'jtext') sizeWriting(el);
     return writing.input(role === 'jtext' ? 'text' : 'title', el.value);
   }
+  if (role?.startsWith('prof-')) return profileInput(el);
 
   // إعدادات الأهداف الرقمية والوقت
   if (el.dataset.setcfg) {

@@ -1,12 +1,18 @@
 // 2026-12-15: السيرفر بيسيب أي اسم فيه أرقام أو شرطة من غير ما يقول، فالحروف بس بعد list/
-const prefixes = { entry: 'jn', analysis: 'ja', memory: 'jmemory' };
-export const isJournalId = id => /^(list|local)\/(j[na][a-z]{14}|jmemory)$/.test(id);
+// 2026-12-18: «ملفي» مستند واحد (jprofile)، وتقرير الفترة jr + ١٤ حرف. بياخدوا نفس المزامنة والدمج والنسخة الاحتياطية
+const prefixes = { entry: 'jn', analysis: 'ja', report: 'jr', memory: 'jmemory', profile: 'jprofile' };
+const single = new Set(['memory', 'profile']);
+export const isJournalId = id => /^(list|local)\/(j[nar][a-z]{14}|jmemory|jprofile)$/.test(id);
 export const isJournalEntry = id => /^(list|local)\/jn[a-z]{14}$/.test(id);
+export const isJournalAnalysis = id => /^(list|local)\/ja[a-z]{14}$/.test(id);
+export const isJournalReport = id => /^(list|local)\/jr[a-z]{14}$/.test(id);
+export const isJournalMemory = id => /^(list|local)\/jmemory$/.test(id);
+export const isJournalProfile = id => /^(list|local)\/jprofile$/.test(id);
 
 export function journalId(kind = 'entry', storage = 'sync') {
   if (!Object.hasOwn(prefixes, kind) || !['sync', 'device'].includes(storage)) throw new Error('journal-id');
   let name = prefixes[kind];
-  if (kind !== 'memory') {
+  if (!single.has(kind)) {
     const bytes = crypto.getRandomValues(new Uint8Array(14));
     for (const b of bytes) name += String.fromCharCode(97 + b % 26);
   }
@@ -114,9 +120,10 @@ export function journalPlanProject(project, goal) {
   return ['income', 'exp_cap'].includes(goal?.src?.kind) ? null : project;
 }
 
-export const JOURNAL_SECTIONS = ['memory', 'last', 'plan', 'week', 'followUp'];
+export const JOURNAL_SECTIONS = ['profile', 'memory', 'last', 'plan', 'week', 'followUp'];
 
-export function buildJournalDigest({ entry, memory, analyses = [], chosenExtra = [], plan, week, followUp, include = {} }, meta = null) {
+// profile: نص «ملفي» جاهز بعناوينه (profileText في profile.js)، من غير «اللي فاكره عنك» لأن ليه قسمه
+export function buildJournalDigest({ entry, profile = '', memory, analyses = [], chosenExtra = [], plan, week, followUp, include = {} }, meta = null) {
   if (meta) { meta.omitted = []; meta.truncatedEntry = false; }
   const e = entry.data || entry;
   const body = ['الكتابة الحالية', e.title, e.text].filter(Boolean).join('\n');
@@ -127,10 +134,12 @@ export function buildJournalDigest({ entry, memory, analyses = [], chosenExtra =
     return body.slice(0, limit - marker.length).replace(/[\uD800-\uDBFF]$/, '') + marker;
   }
   const parts = [];
-  const add = (key, label, lines, priority) => {
+  const add = (key, label, lines, priority, head = label) => {
     const content = lines.filter(Boolean).join('\n');
-    if (content && include[key] !== false) parts.push({ text: '\n\n' + label + '\n' + content, label, priority });
+    if (content && include[key] !== false) parts.push({ text: '\n\n' + (head ? head + '\n' : '') + content, label, priority });
   };
+  // 2026-12-18: «ملفي» بعد الكتابة على طول، وأولويته أقل من الكتابة والذاكرة. ولو الحجم زاد بيتشال كامل
+  add('profile', 'ملفي', [typeof profile === 'string' ? profile.trim() : ''], 2.5, '');
   const [last, ...older] = approvedSummaries(analyses);
   add('memory', 'اللي فاكره عنك', (memory?.items || memory || []).map(m => m.text), 3);
   add('last', 'ملخص آخر تحليل وافقت عليه', [last?.summary], 4);

@@ -4,6 +4,7 @@ import { esc, ic, ico, P } from '../ui.js';
 import { segHtml, progressBar } from './direction.js';
 import { journey } from './journey.js';
 import { cardsOf } from '../journey.js';
+import { PROFILE_SECTIONS } from '../profile.js';
 
 const text = value => `<bdi>${esc(value)}</bdi>`;
 const n = value => +value ? fmtNum(value) : 'صفر';
@@ -312,7 +313,7 @@ function balance(life, hidden) {
     </section>`;
 }
 
-function archive(s, sys, { experiment, journalWeek, memoryCount }) {
+function archive(s, sys, { experiment, journalWeek, memoryCount, profileFilled = 0 }) {
   const done = sys.completedProjects;
   return `${title('في بالي واللي خلّصته')}
     <section class="life-grp">
@@ -321,8 +322,9 @@ function archive(s, sys, { experiment, journalWeek, memoryCount }) {
         ${ic(P.chev)}</button>
       <div class="life-cells">
         <button type="button" data-act="jarchive"><b>اللي في بالي</b><small>${n(journalWeek)} الأسبوع ده</small></button>
-        <button type="button" data-act="jai" data-v="memory"><b>اللي فاكره عني</b>
-          <small>${n(memoryCount)} ${memoryCount >= 3 && memoryCount <= 10 ? 'حاجات' : 'حاجة'}</small></button>
+        <button type="button" data-act="jai" data-v="profile"><b>ملفي</b>
+          <small>${profileFilled ? `${n(profileFilled)} من ${n(PROFILE_SECTIONS.length)} أقسام` : 'اكتب عن نفسك'}</small>
+          ${memoryCount ? `<small>فاكر عني ${n(memoryCount)} ${memoryCount >= 3 && memoryCount <= 10 ? 'حاجات' : 'حاجة'}</small>` : ''}</button>
       </div>
       <div class="life-cells life-counters">
         <button type="button" data-act="planfrozen" data-v="done"><b class="life-num">${n(done.length)}</b><small>مشاريع خلصت</small>
