@@ -139,7 +139,9 @@ test('المزامنة: الدخول والرفع والسحب وتحديث مب
 
 test('حد الاستخدام بيوقف المزامنة وبيستأنف بعد منتصف الليل من غير تفاعل', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 18, 23, 59, 59).getTime() });
-  await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.now() + 3_600_000, email: 'me@example.com' }, updatedAt: 1, dirty: 0 });
+  // الجلسة لازم تفضل صالحة بعد ما الساعة المزيّفة تتشال: الاختبارات اللي بعده بتشتغل بالوقت الحقيقي،
+  // ولو انتهاؤها اتحسب من ١٨ ديسمبر المزيّف، كانت بتبقى منتهية من أول ١٩ ديسمبر الحقيقي.
+  await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.UTC(2100, 0, 1), email: 'me@example.com' }, updatedAt: 1, dirty: 0 });
   const today = new Date();
   const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   await putDoc({ id: 'local/quota', data: { day: key, n: 400 }, updatedAt: 1, dirty: 0 });
