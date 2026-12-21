@@ -8,14 +8,14 @@ const button = (v, label, id = '', cls = 'g-act') => `<button type="button" clas
 const group = html => `<div class="ja-actions">${html}</div>`;
 const edit = (text, action, id) => `<details><summary>عدّلها</summary><textarea aria-label="عدّل الذاكرة" class="fld" rows="3" maxlength="1200">${esc(text)}</textarea>
   ${button(action, 'احفظ', id)}</details>`;
-const labels = { memory: 'اللي فاكره عنك', last: 'آخر ملخص وافقت عليه', plan: 'خطتك', week: 'أسبوعك', followUp: 'متابعة آخر قرار' };
+const labels = { profile: 'ملفي', memory: 'اللي فاكره عنك', last: 'آخر ملخص وافقت عليه', plan: 'خطتك', week: 'أسبوعك', followUp: 'متابعة آخر قرار' };
 
 export const safetyCard = `<section class="panel ja-card" role="status"><b>سلامتك أهم حاجة دلوقتي</b>
   <p>كلّم حد بتثق فيه دلوقتي وخليه يفضل معاك، واطلب مساعدة متخصصة. لو فيه خطر فوري عليك أو على حد تاني، اتصل بالإسعاف ١٢٣ في مصر.</p></section>`;
 
 export function previewLine(include) {
   const omitted = JOURNAL_SECTIONS.filter(k => include[k] === false).map(k => labels[k]);
-  return omitted.length ? `هيتبعت كلامك مع اللي اخترته. استبعدت ${omitted.join('، ')}.` : 'هيتبعت كلامك، وآخر تحليل وافقت عليه، واللي فاكره عنك، وملخص خطتك وأسبوعك.';
+  return omitted.length ? `هيتبعت كلامك مع اللي اخترته. استبعدت ${omitted.join('، ')}.` : 'هيتبعت كلامك، وملفك، واللي فاكره عنك، وآخر تحليل وافقت عليه، وملخص خطتك وأسبوعك.';
 }
 
 export function journalOmissionLine(meta = {}) {
@@ -92,14 +92,28 @@ export function analysisPanel(w, docs) {
     ${older.length ? `<details><summary>التحليلات اللي فاتت</summary>${older.map(d => analysisCard(d, rev, ai)).join('')}</details>` : ''}`;
 }
 
-export function memorySheet(items) {
-  return {
-    label: 'اللي فاكره عني',
-    head: '<h2>اللي فاكره عني</h2>',
-    body: `<div class="ja-box" data-jmemory>${items.map(m => `<section class="panel ja-card"><p>${bdi(m.text)}</p>
+// 2026-12-18: «اللي فاكره عني» بقت الجزء التاني من «ملفي» (views/profile.js)، في صندوق واحد.
+// «امسح» هنا ja-del مش sh-del: sh-del بيعلّم مسودة الشاشة إنها اتحفظت، فكلام الأقسام كان هيضيع لو قفلت.
+// 2026-12-21: ومفيش خانة كتابة هنا خالص. المسودة بترجع بس لو خانات الشاشة زي ما كانت وقت الفتح،
+// فخانة تعديل لكل ملاحظة كانت بتضيّع كلام «ملفي» اللي ماتحفظش أول ما ملاحظة تتمسح. «عدّلها» بتفتح memoryEditSheet.
+export function memoryNotes(items) {
+  const count = items.length ? `${fmtNum(items.length)} ${items.length >= 3 && items.length <= 10 ? 'حاجات' : 'حاجة'}` : '';
+  return `<div class="sec"><b>اللي فاكره عني</b>${count ? `<span class="mut">${count}</span>` : ''}</div>
+    ${items.length ? `<section class="panel ja-card">${items.map(m => `<div class="ja-note"><p>${bdi(m.text)}</p>
       <small>${storageLabel(m.docId.startsWith('local/') ? 'device' : 'sync')}</small>
-      ${edit(m.text, 'memedit', m.id)}${button('memdel', 'امسح', m.id, 'sh-del')}</section>`).join('') || 'لسه مفيش حاجة اخترت أفتكرها.'}</div>`,
-    foot: `<button class="b-sec" type="button" data-act="jarchive">كتاباتي</button>`,
+      <div class="ja-actions">${button('memopen', 'عدّلها', m.id, 'life-link')}${button('memdel', 'امسح', m.id, 'ja-del')}</div></div>`).join('')}</section>`
+      : '<p class="note">لسه مفيش حاجة اخترت أفتكرها. لما تحليل «اللي في بالي» يقترح حاجة عنك، مابتتحفظش غير لما تدوس «افتكرها».</p>'}`;
+}
+
+/** تعديل ملاحظة واحدة من «اللي فاكره عني» في شاشة لوحدها. «احفظ» بيرجّعك لـ«ملفي» عند الملاحظات. */
+export function memoryEditSheet(item) {
+  return {
+    label: 'عدّل اللي فاكره عنك',
+    head: '<h2>عدّل اللي فاكره عنك</h2>',
+    draft: `memory:${item.id}`,
+    body: `<label class="f"><span class="lbl">اللي فاكره عنك<small class="lbl-h">${storageLabel(item.docId.startsWith('local/') ? 'device' : 'sync')}</small></span>
+      <textarea class="fld" rows="4" maxlength="1200" data-role="memtext">${esc(item.text)}</textarea></label>`,
+    foot: button('memedit', 'احفظ', item.id, 'b-pri'),
   };
 }
 

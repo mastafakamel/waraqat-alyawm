@@ -1,11 +1,16 @@
 import { allDocs, changeDocs, putDoc } from './db.js';
 import { hooks } from './store.js';
 import {
-  isJournalEntry, isJournalId, journalArchive, journalConfig, journalCounts, journalEntry, journalId, journalTombstone,
+  isJournalAnalysis, isJournalEntry, isJournalId, isJournalMemory, isJournalProfile, isJournalReport,
+  journalArchive, journalConfig, journalCounts, journalEntry, journalId, journalTombstone,
 } from './journal.js';
+import { PROFILE_SECTIONS, profileDoc } from './profile.js';
 
 const CONFIG = 'local/journal-config';
-export const journal = { config: journalConfig(), entries: [], counts: new Map(), ready: false, analyses: [], memories: [] };
+// profile: مستند «ملفي» (الأحدث لو فيه نسخة متزامنة ونسخة على الجهاز). reports: تقارير الفترة اللي مااتمسحتش
+export const journal = {
+  config: journalConfig(), entries: [], counts: new Map(), ready: false, analyses: [], memories: [], profile: null, reports: [],
+};
 let generation = 0;
 
 function updateEntries(docs) {
@@ -22,8 +27,11 @@ export async function loadJournal() {
   journal.config = journalConfig(local.find(d => d.id === CONFIG)?.data);
   const docs = [...synced, ...local].filter(d => isJournalId(d.id) && d.data);
   updateEntries(docs);
-  journal.memories = docs.filter(d => d.id.endsWith('/jmemory'));
-  journal.analyses = docs.filter(d => d.id.includes('/ja') && !d.data.deletedAt).sort(newest);
+  // 2026-12-18: كل نوع ببادئته، عشان التقارير و«ملفي» عمرهم ما يظهروا وسط الكتابات أو التحليلات
+  journal.memories = docs.filter(d => isJournalMemory(d.id));
+  journal.analyses = docs.filter(d => isJournalAnalysis(d.id) && !d.data.deletedAt).sort(newest);
+  journal.reports = docs.filter(d => isJournalReport(d.id) && !d.data.deletedAt).sort(newest);
+  journal.profile = docs.filter(d => isJournalProfile(d.id)).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
   // 2026-12-15: ممكن علامة المسح تيجي من جهاز تاني قبل ما يوصل التحليل
   const removed = new Set(docs.filter(d => isJournalEntry(d.id) && d.data.deletedAt).map(d => d.id));
   for (const id of removed) await deleteJournalAnalysis(id);
@@ -55,9 +63,12 @@ async function commit(id, before, data) {
     },
   });
   if (!saved) throw new Error('journal-conflict');
+  const others = (list, keep = !data.deletedAt) => [...list.filter(d => d.id !== id), ...(keep ? [doc] : [])];
   if (isJournalEntry(id)) updateEntries([...journal.entries.filter(d => d.id !== id), doc]);
-  else if (id.endsWith('/jmemory')) journal.memories = [...journal.memories.filter(d => d.id !== id), doc];
-  else journal.analyses = [...journal.analyses.filter(d => d.id !== id), ...(data.deletedAt ? [] : [doc])].sort(newest);
+  else if (isJournalMemory(id)) journal.memories = others(journal.memories, true);
+  else if (isJournalProfile(id)) journal.profile = doc;
+  else if (isJournalReport(id)) journal.reports = others(journal.reports).sort(newest);
+  else journal.analyses = others(journal.analyses).sort(newest);
   if (dirty) hooks.saved?.();
   return doc;
 }
@@ -88,6 +99,18 @@ export async function saveAnalysis(entry, result, { model, promptVersion }, stor
 
 export function updateAnalysis(doc, patch) {
   return commit(doc.id, doc, { ...doc.data, ...patch });
+}
+
+/**
+ * «احفظ» في «ملفي». before = المستند اللي الشاشة اتفتحت عليه: لو جهاز تاني عدّله من ساعتها، بيرجع journal-conflict.
+ * 2026-12-18: التعديل بيرجع لنفس المستند حتى لو مكان الكتابات الجديدة اتغيّر (زي الكتابة)، والملف الجديد
+ * بياخد اختيار «اللي في بالي» (local/journal-config). والملف الفاضي مابيتعملش.
+ */
+export async function saveProfile(sections, before = journal.profile, storage = journal.config.storage) {
+  const now = Math.max(Date.now(), (before?.updatedAt || 0) + 1);
+  const data = profileDoc(before?.data, sections, now);
+  if (!before && PROFILE_SECTIONS.every(s => !data.sections[s.key])) return null;
+  return commit(before?.id || journalId('profile', storage), before, data);
 }
 
 export function memoryItems() {

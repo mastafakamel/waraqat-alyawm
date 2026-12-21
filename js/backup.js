@@ -3,7 +3,7 @@
 
 import { allDocs, changeDocs, isMemoryOnly } from './db.js';
 import { BACKUP_APP, validFinancialData, normalizeSpending, canTransfer, acBalance, mergeDoc, parseBackup, keyOf } from './logic.js';
-import { isJournalId } from './journal.js';
+import { isJournalId, isJournalProfile, isJournalReport } from './journal.js';
 import { state, flush, pendingDocs, loadLists, loadDay, hooks, syncOrigin } from './store.js';
 
 const isData = (id) => /^(day|list)\//.test(id);
@@ -46,11 +46,23 @@ export async function exportFile() {
   return { count: docs.length, how: 'download' };
 }
 
+const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// يوم حقيقي بس: «2026-02-30» بيترفض لأنه بيرجع تاريخ تاني
+const isDay = v => {
+  const t = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v + 'T00:00:00Z') : NaN;
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+
 function checkJournal({ id, data }) {
   if (!isJournalId(id)) return;
   let valid;
   if (id === 'list/jmemory') {
     valid = Array.isArray(data.items) && data.items.every(x => x && typeof x.text === 'string' && x.id);
+  } else if (isJournalProfile(id)) {
+    valid = record(data.sections) && Object.values(data.sections).every(v => typeof v === 'string');
+  } else if (isJournalReport(id)) {
+    // علامة مسح التقرير بتفضل فيها الفترة، عشان كده from وto مطلوبين في الحالتين
+    valid = isDay(data.from) && isDay(data.to) && data.from <= data.to && (!!data.deletedAt || record(data.parts));
   } else if (id.startsWith('list/jn')) {
     valid = typeof data.day === 'string' && (data.deletedAt || typeof data.text === 'string');
   } else {
