@@ -1,7 +1,7 @@
 // views/ai.js — قسم "تقرير الذكاء الاصطناعي" في تبويبة اليوم، والشاشة اللي بتعرض التقرير.
 // التقرير متخزّن في اليوم نفسه: day.ai (اليومي) و day.aiw (الأسبوعي) = { t: النص، at: وقت عمله }.
 
-import { reportBlocks, reportNext, decisionText, shortDate, addDays, dateTitle } from '../logic.js';
+import { reportBlocks, reportNext, decisionText, shortDate, addDays, dateTitle, fmtNum } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 
 const FIELD = { day: 'ai', week: 'aiw' };
@@ -45,6 +45,12 @@ export function aiSection(s) {
     <section class="ledger">
       ${row('day', 'دوس وهيحلل اليوم ده')}
       ${row('week', 'آخر ٧ أيام لحد اليوم ده')}
+      <button class="lr c" type="button" data-act="rrpick">
+        <span class="m"><span class="t">فترة تانية…</span><span class="s">من يوم لـ يوم، بالتفصيل وعلى جزئين</span></span>
+        <span class="chev">${ic(P.chev)}</span></button>
+      ${s.rangeCount ? `<button class="lr c" type="button" data-act="rrlist">
+        <span class="m"><span class="t">تقاريري</span><span class="s">${fmtNum(s.rangeCount)} ${s.rangeCount <= 10 && s.rangeCount > 2 ? 'تقارير' : 'تقرير'}</span></span>
+        <span class="chev">${ic(P.chev)}</span></button>` : ''}
     </section>`;
 }
 

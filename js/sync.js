@@ -86,12 +86,15 @@ async function api(path, { method = 'GET', body, auth = true, headers: extra = {
   if (!res.ok) {
     let msg = `${res.status}`;
     let code = '';
+    let detail = null;
     try {
       const j = await res.json();
       msg = j.msg || j.message || j.error_description || j.error || msg;
       code = j.error_code || j.code || j.error || '';
+      // 2026-12-21: باقي الرد (left وretryAfterMs والنص الخام…) عشان «تقرير الفترة» يتصرّف بيه
+      if (j && typeof j === 'object') detail = j;
     } catch { /* مش JSON */ }
-    throw err(msg, { status: res.status, code: String(code) });
+    throw err(msg, { status: res.status, code: String(code), detail });
   }
   if (res.status === 204) return null;
   const txt = await res.text();

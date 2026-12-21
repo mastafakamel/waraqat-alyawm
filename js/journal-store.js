@@ -113,6 +113,26 @@ export async function saveProfile(sections, before = journal.profile, storage = 
   return commit(before?.id || journalId('profile', storage), before, data);
 }
 
+/** تقرير فترة جديد (list/jr… أو local/jr… حسب اختيار «اللي في بالي»). بيتعمل أول ما الجزء أ يوصل. */
+export function saveReport(data, storage = journal.config.storage) {
+  return commit(journalId('report', storage), null, data);
+}
+
+/** تعديل تقرير (الجزء ب، والملاحظات، والأزرار). doc = آخر نسخة، ولو جهاز تاني عدّله بيرجع journal-conflict. */
+export function updateReport(doc, patch) {
+  return commit(doc.id, doc, { ...doc.data, ...patch });
+}
+
+/** «امسح»: علامة مسح فيها الفترة بس (النسخة الاحتياطية بتطلبها)، من غير النص اللي اتبعت ولا الرد. */
+export function deleteReport(doc, now = Date.now()) {
+  return commit(doc.id, doc, { from: doc.data.from, to: doc.data.to, createdAt: doc.data.createdAt, deletedAt: now });
+}
+
+/** «رجّع» بعد «امسح»: البيانات القديمة كاملة مكان علامة المسح. */
+export function restoreReport(tomb, data) {
+  return commit(tomb.id, tomb, data);
+}
+
 export function memoryItems() {
   return journal.memories.flatMap(d => d.data.items.map(item => ({ ...item, docId: d.id })));
 }
@@ -125,7 +145,7 @@ export async function changeMemory(item, text) {
   if (clean) {
     const used = memoryItems().reduce((sum, m) => sum + (m.id === item.id ? 0 : m.text.length), 0);
     if (used + clean.length > 1200) throw new Error('memory-full');
-    items.push({ id: item.id, text: clean, sourceAnalysisId: item.sourceAnalysisId, approvedAt: Date.now() });
+    items.push({ id: item.id, text: clean, sourceAnalysisId: item.sourceAnalysisId, ...(item.sourceReportId ? { sourceReportId: item.sourceReportId } : {}), approvedAt: Date.now() });
   }
   return commit(docId, before, { items, updatedAt: Math.max(Date.now(), (before?.updatedAt || 0) + 1) });
 }

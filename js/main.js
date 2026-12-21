@@ -7,14 +7,17 @@ import {
 import { exportFile, importFile } from './backup.js';
 import { journal, loadJournal, chooseJournalStorage, journalWriter, deleteJournalWithUndo } from './journal-store.js';
 import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storageLabel } from './views/journal.js';
-import { analysisPanel, memoryEditSheet, memoryNotes, previewLine, journalOmissionLine } from './views/journal-ai.js';
-import { buildJournalDigest, journalPlanProject, riskCheck } from './journal.js';
-import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig } from './journal-store.js';
+import { analysisPanel, memoryEditSheet, memoryNotes, previewLine, journalOmissionLine, safetyCard } from './views/journal-ai.js';
+import { buildJournalDigest, journalPlanProject, riskCheck, approvedSummaries, journalId } from './journal.js';
+import { rangePresets, validRange, firstLogged, countLogged, evidenceIds, estTokens } from './insight.js';
+import { LIMITS, digestBudget, buildRangeDigest, newReportData, runRangeReport, reportStage, lastReportOf } from './report.js';
+import { rangePickSheet, rangeCountLine, rangeReviewSheet, rangeSizeLine, reportSheet, reportsListSheet } from './views/report.js';
+import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig, saveReport, updateReport, deleteReport, restoreReport } from './journal-store.js';
 import { PROFILE_SECTIONS, TONE_SUGGESTION, computedProfileLines, profileFilled, profileText } from './profile.js';
 import { profileSheet, profileCount } from './views/profile.js';
 import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
 import {
-  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict,
+  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
 } from './sync.js';
 import { askPersist, getDoc } from './db.js';
 import {
@@ -300,6 +303,7 @@ function restoreScroll(view, keep) {
 }
 
 function render() {
+  state.rangeCount = journal.reports.length; // سطر «تقاريري» في قسم الذكاء الاصطناعي
   const warning = $('#save-warning');
   warning.hidden = !['conflict', 'failed', 'memory'].includes(state.status);
   warning.querySelector('[data-act="retry-save"]').hidden = state.status !== 'failed';
@@ -2455,6 +2459,287 @@ async function makeReport(kind) {
   return undefined;
 }
 
+// ---------- تقرير الفترة (2026-12-21) ----------
+// اختيار الفترة ← المراجعة (النص اللي هيتبعت بالحرف) ← الجزء أ يتحفظ ← انتظار حد الدقيقة ← الجزء ب.
+// المستند list/jr… (أو local/jr…) جنب «اللي في بالي»، فبياخد نفس المزامنة والنسخة الاحتياطية.
+let rrPick = null; // { from, to, days, firstDay }
+let rrReview = null; // { from, to, n, built }
+let rrBusy = null; // { id, stage, until }
+let rrTimer = 0;
+
+const rrDoc = (id) => journal.reports.find(d => d.id === id) || null;
+const rrOpenId = () => sheetEl()?.querySelector('[data-rrdoc]')?.dataset.rrdoc || '';
+const rrState = (doc) => ({ busy: rrBusy, canTomorrow: doc?.data.to === state.today });
+
+/** يرسم التقرير تاني من غير ما الشاشة ترجع لأولها. */
+function redrawReport(id, force = false) {
+  const sh = sheetEl();
+  const doc = rrDoc(id);
+  if (!doc || !sh || (!force && rrOpenId() !== id && !sh.querySelector('[data-rrwaiting]'))) return;
+  const top = sh.querySelector('.sh-body')?.scrollTop || 0;
+  openSheet(reportSheet(doc, rrState(doc)));
+  const body = sheetEl()?.querySelector('.sh-body');
+  if (body && rrOpenId() === id) body.scrollTop = top;
+}
+
+async function rrReady() {
+  if (!configured()) return toastErr(aiError({ code: 'off' })), false;
+  if (state.sync === 'signedout') return toastErr(aiError({ signedOut: true })), false;
+  if (!journal.ready && !(await refreshJournal())) return false;
+  refreshToday();
+  await flush();
+  return true;
+}
+
+async function openRangePick(from = '', to = '') {
+  if (!await rrReady()) return;
+  const days = await allDays();
+  const presets = rangePresets(state.today);
+  const last3 = presets.find(p => p.id === 'last3');
+  rrPick = { from: from || rrPick?.from || last3.from, to: to || rrPick?.to || last3.to, days, firstDay: firstLogged(days) };
+  const check = validRange(rrPick.from, rrPick.to, { today: state.today, firstDay: rrPick.firstDay });
+  openSheet(rangePickSheet({
+    presets, from: rrPick.from, to: rrPick.to, today: state.today, firstDay: rrPick.firstDay, check,
+    logged: check.ok ? countLogged(days, check.from, check.to) : 0,
+  }));
+}
+
+function updateRangePick() {
+  const sh = sheetEl();
+  if (!sh || !rrPick) return;
+  rrPick.from = sh.querySelector('[data-role="rrfrom"]')?.value || '';
+  rrPick.to = sh.querySelector('[data-role="rrto"]')?.value || '';
+  const check = validRange(rrPick.from, rrPick.to, { today: state.today, firstDay: rrPick.firstDay });
+  const line = sh.querySelector('[data-rrcount]');
+  if (line) line.textContent = rangeCountLine(check, check.ok ? countLogged(rrPick.days, check.from, check.to) : 0);
+  const next = sh.querySelector('[data-act="rrnext"]');
+  if (next) next.disabled = !check.ok;
+  for (const b of sh.querySelectorAll('[data-act="rrpreset"]')) b.setAttribute('aria-pressed', String(b.dataset.from === rrPick.from && b.dataset.to === rrPick.to));
+}
+
+/** النص اللي هيتبعت: «ملفي» (اللي كتبته، واللي وافقت إنه يتفتكر، والمحسوب) + الأدلة. */
+function rangeDigest(from, to, days, include) {
+  const { settings, goals, tasks, periods, metrics, today } = state;
+  const profile = profileText(journal.profile?.data, memoryItems(), computedProfileLines({ settings, goals, tasks, periods, metrics, days, today }));
+  const last = journal.reports.find(r => r.data.parts?.a?.result && r.data.parts.a.result.safety !== 'risk');
+  return buildRangeDigest({
+    from, to, today, days, tasks, goals, periods, metrics, settings, profile, include, profileWritten: profileFilled(journal.profile?.data),
+    journal: { summaries: approvedSummaries(journal.analyses) }, lastReport: lastReportOf(last),
+  });
+}
+
+async function openRangeReview(from, to, include = {}) {
+  if (!await rrReady()) return;
+  const days = await allDays();
+  const check = validRange(from, to, { today: state.today, firstDay: firstLogged(days) });
+  if (!check.ok) return toastErr(rangeCountLine(check, 0));
+  const built = rangeDigest(check.from, check.to, days, include);
+  rrPick = { ...rrPick, from: check.from, to: check.to, days, firstDay: firstLogged(days) };
+  rrReview = { from: check.from, to: check.to, n: check.n, built };
+  openSheet(rangeReviewSheet({ from: check.from, to: check.to, n: check.n, text: built.text, meta: built.meta }));
+}
+
+function rangeIncludeChanged() {
+  const sh = sheetEl();
+  if (!sh || !rrReview) return;
+  const include = Object.fromEntries([...sh.querySelectorAll('[data-role="rrinc"]')].map(el => [el.value, el.checked]));
+  return openRangeReview(rrReview.from, rrReview.to, include);
+}
+
+function rangeTextInput(el) {
+  const out = sheetEl()?.querySelector('[data-rrsize]');
+  if (out) out.textContent = rangeSizeLine(el.value.length, estTokens(el.value), digestBudget());
+}
+
+function rangeError(e) {
+  if (e?.code === 'digest_too_big' || e?.code === 'ai_too_big') return 'النص كبير على حد Groq في الدقيقة: شيل أقسام (زي «اليوم بيومه») وجرّب تاني';
+  if (e?.code === 'ai_cut') return 'الرد اتقص قبل ما يخلص: صغّر النص وجرّب تاني';
+  return aiError(e);
+}
+
+function startRrTimer() {
+  clearInterval(rrTimer);
+  rrTimer = setInterval(() => {
+    const el = sheetEl()?.querySelector('[data-rrleft]');
+    if (el && rrBusy?.until) el.textContent = fmtNum(Math.max(0, Math.ceil((rrBusy.until - Date.now()) / 1000)));
+  }, 1000);
+}
+
+/** بيشغّل التقرير من مكانه (جديد، أو «كمّل الجزء التاني»). كل جزء بيتحفظ أول ما يوصل. */
+async function runRange(data, doc = null) {
+  if (rrBusy) return;
+  let cur = doc;
+  // التقرير بيتحفظ زي «اللي في بالي». ولو لسه مااخترتش، على الجهاز بس لحد ما تختار
+  const storage = journal.config.storage || 'device';
+  rrBusy = { id: doc?.id || '', stage: 'a', until: 0 };
+  render();
+  if (doc) redrawReport(doc.id, true);
+  else {
+    openSheet({
+      label: 'تقرير الفترة', head: '<h2>تقرير الفترة</h2>',
+      body: '<p class="note" data-rrwaiting aria-live="polite">الجزء الأول بيتجهّز… ده بياخد لحد دقيقة. ممكن تقفل الشاشة، وهيكمّل لوحده طول ما التطبيق مفتوح.</p>',
+      foot: '<button class="b-sec full" type="button" data-close>اقفل</button>',
+    });
+  }
+  const save = async (next) => {
+    const latest = cur ? rrDoc(cur.id) || cur : null;
+    cur = latest ? await updateReport(latest, next) : await saveReport(next, storage);
+    rrBusy.id = cur.id;
+    return cur.data;
+  };
+  try {
+    const r = await runRangeReport({
+      data, save, send: body => callFunction('report', body),
+      onStage: (st) => {
+        rrBusy.stage = st.stage;
+        rrBusy.until = st.ms ? Date.now() + st.ms : 0;
+        if (st.stage === 'wait') startRrTimer();
+        if (cur && st.stage !== 'a') redrawReport(cur.id);
+      },
+    });
+    toast(Number.isFinite(r.left) ? `التقرير جاهز، فاضلك ${fmtNum(r.left)} النهارده` : 'التقرير جاهز');
+  } catch (e) {
+    if (e?.message === 'journal-conflict' || e?.message === 'journal-id') journalError(e);
+    else toastErr(cur?.data.parts?.a ? `الجزء الأول اتحفظ، والتاني ماكملش: ${rangeError(e)}` : rangeError(e));
+    if (!cur && sheetEl()?.querySelector('[data-rrwaiting]')) requestClose();
+  } finally {
+    clearInterval(rrTimer);
+    rrBusy = null;
+    render();
+    if (cur) redrawReport(cur.id);
+  }
+}
+
+async function sendRange() {
+  if (rrBusy || !rrReview) return undefined;
+  const text = sheetEl()?.querySelector('[data-role="rrtext"]')?.value ?? '';
+  if (text.trim().length < 10 || text.length > LIMITS.maxDigest) return toastErr('النص اللي هيتبعت لازم يكون من ١٠ لـ ١٦٠٠٠ حرف');
+  if (!evidenceIds(text).size) return toastErr('النص مافيهوش أدلة [E1]…، فالتقرير مش هيقدر يشاور على حاجة');
+  if (riskCheck(text)) {
+    return openSheet({ label: 'سلامتك', head: '<h2>قبل أي تقرير</h2>', body: safetyCard, foot: '<button class="b-pri" type="button" data-close>تمام</button>' });
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return toastErr('مفيش نت');
+  const { from, to, n, built } = rrReview;
+  const m = built.meta;
+  const data = newReportData({ from, to, n, text, include: m.include, omitted: m.omitted.map(o => o.id), compressed: m.compressed });
+  rrReview = null;
+  return runRange(data);
+}
+
+/** اللي اخترته من التقرير بيتسجّل فيه، عشان التقرير الجاي يعرف حصل فيه إيه (decisionStatus). */
+async function recordReportAction(id, entry) {
+  try {
+    if (!await flush()) throw new Error('save-failed');
+    const doc = rrDoc(id);
+    if (!doc) return;
+    await updateReport(doc, { actions: [...(doc.data.actions || []), { ...entry, at: Date.now() }] });
+  } catch {
+    toastErr('اتضافت، بس ربطها بالتقرير ماتحفظش');
+  }
+}
+
+function addTaskForReport(t, options, ra) {
+  const targetId = addTask(t, options);
+  recordReportAction(ra.id, { i: ra.i, text: ra.text, action: { kind: 'task', targetId } });
+  return targetId;
+}
+
+async function reportAction(b) {
+  const doc = rrDoc(rrOpenId());
+  const res = doc?.data.parts?.b?.result;
+  if (!res) return undefined;
+  const i = +b.dataset.i;
+  const v = b.dataset.v;
+  refreshToday();
+  if (v === 'tomorrow') {
+    const x = res.tomorrow;
+    if (!x || doc.data.to !== state.today || !await goTo(state.today)) return undefined;
+    const dayKey = addDays(state.today, 1);
+    return applyTomorrow({ what: x.what, amt: x.amt, at: x.at, where: x.where }, {
+      after: () => recordReportAction(doc.id, { text: x.what, action: { kind: 'tomorrow', dayKey, expectedText: x.what } }).then(() => redrawReport(doc.id, true)),
+    });
+  }
+  const imp = res.improvements[i];
+  if (!imp) return undefined;
+  if (v === 'task') return openFilterSheet({ t: imp.what, kind: 'task', reportAction: { id: doc.id, i, text: imp.what } });
+  if (v === 'experiment') {
+    const sat = weekStart(state.today);
+    const rules = seedRules(sat);
+    const old = rules?.next?.[0]?.trim();
+    if (old && old !== imp.what) return toastErr(`فيه تجربة للأسبوع الجاي: «${old}». غيّرها من «اتجاهي» الأول`);
+    await writeDayKey(sat, 'rvw', patchReview(rules, { rule: 0, value: imp.what }));
+    toast('بقت تجربة الأسبوع الجاي');
+    await recordReportAction(doc.id, { i, text: imp.what, action: { kind: 'experiment', ruleWeek: addDays(sat, 7), ruleSlot: 0, expectedText: imp.what } });
+    return redrawReport(doc.id);
+  }
+  return undefined;
+}
+
+/** «ملاحظات عنك»: مابتتحفظش في «اللي فاكره عني» غير بـ «افتكرها». */
+async function reportNote(b) {
+  const doc = rrDoc(rrOpenId());
+  const i = +b.dataset.i;
+  const n = doc?.data.parts?.b?.result?.profile_notes?.[i];
+  if (!n || doc.data.notes?.[i]) return undefined;
+  try {
+    if (b.dataset.v !== 'decline') {
+      const text = b.dataset.v === 'remember' ? n.text : sheetEl()?.querySelector(`[data-role="rrnotetext"][data-i="${i}"]`)?.value.trim();
+      if (!text) return toastErr('اكتب اللي تحب تفتكره');
+      // نفس مستند «اللي فاكره عني»، ولو لسه مااخترتش مكان «اللي في بالي»: على الجهاز بس، زي التقرير
+      const docId = journal.memories[0]?.id || journalId('memory', journal.config.storage || 'device');
+      await changeMemory({ id: `${doc.id.split('/')[1]}n${i}`, sourceReportId: doc.id, docId }, text);
+      toast('هفتكرها');
+    }
+    const fresh = rrDoc(doc.id);
+    await updateReport(fresh, { notes: { ...fresh.data.notes, [i]: b.dataset.v === 'decline' ? 'declined' : 'saved' } });
+    render();
+  } catch (err) { journalError(err); }
+  return redrawReport(doc.id);
+}
+
+async function removeReport() {
+  const doc = rrDoc(rrOpenId());
+  if (!doc || rrBusy?.id === doc.id) return;
+  try {
+    const before = doc.data;
+    const tomb = await deleteReport(doc);
+    render();
+    requestClose();
+    toast('التقرير اتمسح', 'رجّع', async () => {
+      try { await restoreReport(tomb, before); render(); } catch (err) { journalError(err); }
+    });
+  } catch (err) { journalError(err); }
+}
+
+async function rangeClick(b) {
+  const act = b.dataset.act;
+  if (act === 'rrpick') return openRangePick();
+  if (act === 'rrpreset') {
+    const sh = sheetEl();
+    sh.querySelector('[data-role="rrfrom"]').value = b.dataset.from;
+    sh.querySelector('[data-role="rrto"]').value = b.dataset.to;
+    return updateRangePick();
+  }
+  if (act === 'rrnext') return rrPick && openRangeReview(rrPick.from, rrPick.to);
+  if (act === 'rrsend') return sendRange();
+  if (act === 'rrprofile') return openJournal({ profile: true });
+  if (act === 'rrlist') {
+    if (!journal.ready && !(await refreshJournal())) return undefined;
+    return openSheet(reportsListSheet(journal.reports));
+  }
+  if (act === 'rropen') {
+    const doc = rrDoc(b.dataset.id);
+    return doc ? openSheet(reportSheet(doc, rrState(doc))) : toastErr('التقرير ده مش موجود');
+  }
+  const doc = rrDoc(rrOpenId());
+  if (act === 'rrcont') return doc && reportStage(doc.data) === 'needB' ? runRange(doc.data, doc) : undefined;
+  if (act === 'rrredo') return doc && !rrBusy ? openRangeReview(doc.data.from, doc.data.to, doc.data.sent?.include || {}) : undefined;
+  if (act === 'rrdel') return removeReport();
+  if (act === 'rract') return reportAction(b);
+  if (act === 'rrnote') return reportNote(b);
+  return undefined;
+}
+
 // ---------- التنقل ----------
 async function goTo(key) {
   if (!key || key === state.cur) return !!key;
@@ -2734,11 +3019,12 @@ function openFilterSheet(prefill = {}) {
     swapTaskId: '',
     fromReview: !!prefill.fromReview,
     journalAnalysis: prefill.journalAnalysis,
+    reportAction: prefill.reportAction,
     fromArea: !!prefill.fromArea && areas.some((a) => a.id === prefill.p),
   };
   openSheet({
     ...filterSheet(ui.flt, sys, state),
-    draft: prefill.journalAnalysis ? null : 'flt:new',
+    draft: prefill.journalAnalysis || prefill.reportAction ? null : 'flt:new',
     onClose: () => {
       ui.flt = null;
       if (ui.rev && !ui.rev._handoff) ui.rev = null;
@@ -2842,6 +3128,7 @@ function saveFilterSheet() {
     const cat = areaObj?.name || '';
     const save = due => {
       const options = { due, pri: !!f.pri, goalId, cat };
+      if (f.reportAction) return addTaskForReport(t, options, f.reportAction);
       return f.journalAnalysis ? addTaskFromForm(sh, options, f.journalAnalysis) : addTask(t, options);
     };
     if (f.st === 'frozen') {
@@ -4483,6 +4770,8 @@ document.addEventListener('click', async (e) => {
     case 'ssignup': return login(b.closest('form'), true);
     case 'ssync': return syncNow().then(() => refreshDaysCache());
     case 'sync-review': return reviewSyncConflict();
+    case 'rrpick': case 'rrpreset': case 'rrnext': case 'rrsend': case 'rrprofile': case 'rrlist': case 'rropen':
+    case 'rrcont': case 'rrredo': case 'rrdel': case 'rract': case 'rrnote': return rangeClick(b);
     case 'ai': return openAi(b.dataset.kind);
     case 'airegen': return previewReport(b.dataset.kind);
     case 'aisend': return makeReport(b.dataset.kind);
@@ -4652,6 +4941,7 @@ document.addEventListener('input', (e) => {
     return writing.input(role === 'jtext' ? 'text' : 'title', el.value);
   }
   if (role?.startsWith('prof-')) return profileInput(el);
+  if (role === 'rrtext') return rangeTextInput(el);
 
   // إعدادات الأهداف الرقمية والوقت
   if (el.dataset.setcfg) {
@@ -4744,6 +5034,8 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-jsection], [data-jextra]')) return journalToggle(e.target);
+  if (e.target.matches('[data-role="rrinc"]')) return rangeIncludeChanged();
+  if (e.target.matches('[data-role="rrfrom"], [data-role="rrto"]')) return updateRangePick();
   const el = e.target;
   const role = el.dataset?.role;
   if (el.dataset?.ncfg) {
