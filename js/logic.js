@@ -3027,22 +3027,23 @@ export function uid() {
 }
 
 // ---------- تقرير الذكاء الاصطناعي: ملخص البيانات ----------
-const clip = (s, n = 200) => {
+// clip وhmEn وnumOf وweekday وlogged متصدّرين كمان لمحرك أدلة «تقرير الفترة» (js/insight.js)، عشان يقرا اليوم بنفس القواعد
+export const clip = (s, n = 200) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n)}…` : t;
 };
 const r1 = (n) => Math.round(n * 10) / 10;
-const hmEn = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
-const numOf = (v) => {
+export const hmEn = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+export const numOf = (v) => {
   if (!has(v)) return null;
   const n = Number(toEn(v));
   return Number.isFinite(n) ? n : null;
 };
-const weekday = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' });
+export const weekday = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' });
 const AI_KEYS = ['ai', 'aiw'];
 // مفاتيح «مراجعة الأسبوع» (week.js) مش تسجيل لليوم نفسه: السبت اللي فيه ملاحظات المراجعة بس يفضل فاضي
 const NOT_LOG_KEYS = [...AI_KEYS, 'rvw', 'rvt'];
-const logged = (d) => Object.keys(d || {}).some((k) => !NOT_LOG_KEYS.includes(k));
+export const logged = (d) => Object.keys(d || {}).some((k) => !NOT_LOG_KEYS.includes(k));
 const screenMin = (v) => mins(v) ?? (numOf(v) != null ? numOf(v) * 60 : null);
 
 export const HABIT_NUMS = [
