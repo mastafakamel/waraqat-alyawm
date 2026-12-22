@@ -325,7 +325,7 @@ function render() {
   if (onDir) {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
-      decisions: fridayDecisions(days),
+      decisions: fridayDecisions(days), friday: fridayReport(days),
       range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore,
     }));
     syncDirection(view, days, state.today);
@@ -590,6 +590,17 @@ function fridayDecisions(days) {
     const key = dayKeyAt(action.acceptedAt, state.settings.dayStart);
     return key >= from && key <= state.today && ['open', 'unknown'].includes(decisionStatus(action, { ...state, days }));
   });
+}
+
+/** مراجعة الجمعة: آخر تقرير فترة، والحاجات اللي اخترتها منه وحالة كل واحدة (قفل الدايرة). */
+function fridayReport(days) {
+  if (new Date(state.today + 'T12:00:00').getDay() !== 5) return null;
+  const doc = journal.reports.find(r => r.data.parts?.a?.result && r.data.parts.a.result.safety !== 'risk');
+  const last = doc && lastReportOf(doc);
+  if (!last) return { last: null };
+  const picks = last.actions.filter(x => x.action && x.action.kind !== 'idea')
+    .map(x => ({ text: x.text, st: decisionStatus(x.action, { ...state, days }) || 'unknown' }));
+  return { last: { id: doc.id, from: last.from, to: last.to, picks } };
 }
 
 async function followDecision(action) {
@@ -2726,6 +2737,8 @@ async function rangeClick(b) {
     return updateRangePick();
   }
   if (act === 'rrnext') return rrPick && openRangeReview(rrPick.from, rrPick.to);
+  // مراجعة الجمعة: آخر ٧ أيام على طول لشاشة مراجعة النص (مابيتبعتش غير لما تدوس «ابعت»)
+  if (act === 'rrweek') return openRangeReview(addDays(state.today, -6), state.today);
   if (act === 'rrsend') return sendRange();
   if (act === 'rrprofile') return openJournal({ profile: true });
   if (act === 'rrlist') {
@@ -4787,7 +4800,7 @@ document.addEventListener('click', async (e) => {
     case 'ssignup': return login(b.closest('form'), true);
     case 'ssync': return syncNow().then(() => refreshDaysCache());
     case 'sync-review': return reviewSyncConflict();
-    case 'rrpick': case 'rrpreset': case 'rrnext': case 'rrsend': case 'rrprofile': case 'rrlist': case 'rropen':
+    case 'rrpick': case 'rrpreset': case 'rrnext': case 'rrweek': case 'rrsend': case 'rrprofile': case 'rrlist': case 'rropen':
     case 'rrcont': case 'rrredo': case 'rrdel': case 'rract': case 'rrnote': return rangeClick(b);
     case 'ai': return openAi(b.dataset.kind);
     case 'airegen': return previewReport(b.dataset.kind);

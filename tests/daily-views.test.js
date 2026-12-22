@@ -86,3 +86,26 @@ test('التجربة اللي ما نفعتش بتطلب تصغيرها وخان
   assert.doesNotMatch(dir, /data-rvr="1"|data-act="dirrule"/);
   assert.equal(renderDirection(s, { ...dc, days: [] }).match(/data-rvr=/g)?.length, 1);
 });
+
+test('مراجعة الجمعة: آخر تقرير اخترت منه إيه وحصل فيه إيه، وتقرير آخر ٧ أيام لو الأسبوع ده لسه', async () => {
+  const { fridayHtml } = await import('../js/views/direction.js');
+  const fri = '2026-12-18';
+  const none = fridayHtml({ last: null }, fri);
+  assert.match(none, /لسه مفيش تقرير فترة/);
+  assert.match(none, /data-act="rrweek"/);
+  assert.match(none, /راجع حياتك/);
+  const old = fridayHtml({ last: { id: 'r1', from: '2026-12-05', to: '2026-12-11', picks: [{ text: 'نام قبل ١٢', st: 'done' }] } }, fri);
+  assert.match(old, /آخر تقرير/);
+  assert.match(old, /data-act="rropen" data-id="r1"/);
+  assert.match(old, /نام قبل ١٢[\s\S]*v-tag ok">اتعملت/);
+  assert.match(old, /data-act="rrweek"/);
+  // تقرير الأسبوع ده اتعمل: مفيش زرار تقرير تاني (كل تقرير طلبين من الـ ٦)
+  const done = fridayHtml({ last: { id: 'r2', from: '2026-12-12', to: fri, picks: [] } }, fri);
+  assert.match(done, /تقرير الأسبوع ده/);
+  assert.match(done, /مااخترتش منه خطوة لسه/);
+  assert.doesNotMatch(done, /data-act="rrweek"/);
+  // «اتجاهي» بيعرضها يوم الجمعة بس
+  const dc = { today: fri, days: [], range: '7', loaded: true, friday: { last: null } };
+  assert.match(renderDirection(s, dc), /id="fri-sec"/);
+  assert.doesNotMatch(renderDirection(s, { ...dc, today: '2026-12-17' }), /id="fri-sec"/);
+});

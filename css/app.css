@@ -1709,6 +1709,16 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 #view[data-tab="dir"] > .panel.rv-grp { display: flex; flex-direction: column; gap: 8px; margin-top: 0; padding: 16px 16px 16px; border: 0; border-radius: var(--r-grp); background: var(--surf); box-shadow: none; }
 #view[data-tab="dir"] > .v-list { margin-top: 0; padding: 0 16px; border-radius: var(--r-grp); background: var(--surf); }
 .dir-rng { margin-bottom: 4px; }
+/* مراجعة الجمعة في «اتجاهي» (2026-12-22): مجموعة هادية، والزرار بإطار لأن «اتجاهي» مالوش زرار أساسي */
+.fri-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.fri-row + .fri-row { border-top: 1px solid var(--line); }
+.fri-row .m { display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.6; }
+.fri-row .m > span { font-size: 12px; color: var(--muted); }
+.fri-row .m { flex: 1; }
+.fri-open { width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
+.fri-open .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.fri-go { align-self: flex-start; margin-top: 4px; }
+.fri-rev .hint { margin: 0; }
 /* غرف «اليوم» (2026-12-22): نفس تبديل «الخطة» و«اتجاهي». والنقطة الصفرا على «آخر اليوم» = وقت القفلة ولسه مااتقفلش */
 .day-rooms { margin-bottom: 4px; }
 .rm-pip { width: 6px; height: 6px; border-radius: 50%; background: var(--attn); flex: none; }

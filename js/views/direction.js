@@ -5,7 +5,7 @@
 // وفي الآخر التفاصيل مقفولة تحت سطر (التشتيت في كل ساعة، والعادات يوم بيوم).
 // كل ده بيتحسب من جديد كل رسمة (direction.js و week.js)، فمفيش حاجة هنا ثابتة.
 
-import { normalizeSettings, fmtNum, fmtHour, shortDate, durAr, wakeStats, fmtRemTime } from '../logic.js';
+import { normalizeSettings, fmtNum, fmtHour, shortDate, durAr, wakeStats, fmtRemTime, addDays } from '../logic.js';
 import { NEXT_RULES, groupNames, weekMap, phoneWeek, weekHabits } from '../week.js';
 import {
   RANGES, rangeKeys, projectsPace, drivers, driverOrder, directionVerdict, suggestions, rulesNow, experimentOf, experimentLine, dueDate,
@@ -329,6 +329,36 @@ function habitsHtml(hb, hg, today) {
  * الصفحة كلها. dc = { range, today, days, loaded, editing, more }.
  * خانات القواعد مالهاش value هنا: syncDirection بيملاها بعد الرسم، عشان الصفحة ماتترسمش تاني وإنت بتكتب.
  */
+// ---------- مراجعة الجمعة (2026-12-22) ----------
+const PICK_ST = { done: ['ok', 'اتعملت'], open: ['wait', 'لسه مفتوحة'], failed: ['warn', 'ما نفعتش'], unknown: ['', 'مش معروف'] };
+/**
+ * الـ AI مراجعة أسبوعية، مش محور اليوم: التقرير اللي فات اخترت منه إيه وحصل فيه إيه، وزرار لتقرير آخر ٧ أيام.
+ * الزرار بيفتح النص تراجعه قبل ما يتبعت (عمره ما يتبعت لوحده)، وبياخد طلبين من الـ ٦.
+ * والخطوة بتتختار من جوه التقرير نفسه (أولوية بكرة أو تجربة الأسبوع)، والتقرير الجاي بيقول حصل فيها إيه (قفل الدايرة).
+ * fr = { last: { id, from, to, picks: [{ text, st }] } | null }
+ */
+export function fridayHtml(fr, today, decisions = []) {
+  const last = fr?.last || null;
+  const thisWeek = !!last && last.to >= addDays(today, -1);
+  const range = last ? `${shortDate(last.from)} لـ ${shortDate(last.to)}` : '';
+  const pick = last?.picks?.length ? last.picks[last.picks.length - 1] : null;
+  const [cls, word] = pick ? PICK_ST[pick.st] || PICK_ST.unknown : ['', ''];
+  const lastRow = !last ? '<p class="rv-key">لسه مفيش تقرير فترة. أول واحد بيبدأ الدايرة.</p>'
+    : `<button type="button" class="fri-row fri-open" data-act="rropen" data-id="${esc(last.id)}"><span class="m"><b>${thisWeek ? 'تقرير الأسبوع ده' : 'آخر تقرير'}</b><span>${esc(range)}</span></span>${ic(P.chev)}</button>
+      <div class="fri-row"><span class="m">${pick ? `<span>اخترت منه</span><b><bdi>${esc(pick.text)}</bdi></b>` : '<span>مااخترتش منه خطوة لسه</span>'}</span>
+        ${pick ? `<span class="v-tag ${cls}">${word}</span>` : ''}</div>`;
+  const ask = thisWeek ? '' : `<button type="button" class="g-act fri-go" data-act="rrweek">تقرير آخر ٧ أيام</button>
+      <p class="hint">بتشوف النص قبل ما يتبعت، وبياخد طلبين من الـ ٦. ومنه اختار خطوة واحدة بس: أولوية بكرة أو تجربة الأسبوع.</p>`;
+  return `<div class="sec" id="fri-sec"><b>مراجعة الجمعة</b><span class="mut">ربع ساعة</span></div>
+    <section class="panel rv-grp fri-rev" aria-label="مراجعة الجمعة">
+      ${lastRow}
+      ${ask}
+      <div class="j-friday"><button type="button" class="life-link" data-act="life">راجع حياتك${ic(P.chev)}</button>
+        <button type="button" class="life-link" data-act="jnew">اكتب اللي في بالك</button></div>
+    </section>
+    ${openDecisionRows(decisions)}`;
+}
+
 export function renderDirection(s, dc) {
   const cfg = normalizeSettings(s.settings);
   const { today, days } = dc;
@@ -349,8 +379,7 @@ export function renderDirection(s, dc) {
   const group = (body, cls = '') => `<section class="panel rv-grp${cls}">${body}</section>`;
   return `${seg}
     ${hero(v, acc, ps, rk.keys, today)}
-    ${dow(today) === 5 ? `<div class="j-friday"><button type="button" class="life-link" data-act="life">راجع حياتك${ic(P.chev)}</button>
-      <button type="button" class="life-link" data-act="jnew">اكتب اللي في بالك</button></div>${openDecisionRows(dc.decisions)}` : ''}
+    ${dow(today) === 5 ? fridayHtml(dc.friday, today, dc.decisions) : ''}
     ${sec('مشاريعك', ps.length ? 'كل حتة في الشريط خطوة' : '')}
     ${group(projectsHtml(ps, today, acc))}
     ${sec('اللي بيحرّكهم', `كل عمود ${long ? 'أسبوع' : 'يوم'}، والخط المطلوب`)}
