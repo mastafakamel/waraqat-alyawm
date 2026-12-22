@@ -16,6 +16,7 @@ import { segHtml } from './direction.js';
 import { stepsNow, experimentOf, experimentLine } from '../direction.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
+import { mapStrip } from './game.js';
 
 export const HINTS = {
   sleep: 'من الساعات اللي لوّنتها نوم في «الوقت»، والمدة بتتحسب لوحدها',
@@ -262,7 +263,7 @@ function nowBox(v, s, ctx, { ready, isToday, tb }) {
   const npDone = isToday && has(s.day.npDone) && !!ctx.prevDec;
   const na = isToday ? ctx.na || null : null;
   // «أكبر فرق عن عادتك» بقت جملة صغيرة تحت الحاجة الجاية: عادتك سياق بس، مش هدف
-  return `<section class="panel v-hero nb" aria-label="دلوقتي">
+  return `<section class="panel v-hero nb" id="now-sec" aria-label="دلوقتي">
       ${focusBlock(s, ctx, na)}
       <div class="nb-verdict">${verdictBlock(v, ready, isToday, npDone, !!na)}</div>
       ${isToday ? `<div class="nb-rescue"><span>وقتك ضيق؟</span>
@@ -365,7 +366,7 @@ function rescueView(s, ctx, items, commitments) {
     ${commitments}
     ${minSection(s, items)}
     <div class="sec"><b>النوم</b><span class="mut">من الإعدادات</span></div>
-    <section class="v-list" aria-label="ميعاد النوم">
+    <section class="v-list" id="rescue-sleep" aria-label="ميعاد النوم">
       <div class="v-row">
         <span class="v-n">نام الساعة ${fmtRemTime(cfg.sleepBed)}</span>
         <span class="v-v">${esc(leftTxt)}</span>
@@ -592,7 +593,10 @@ function optionalClose(s, closeOpen) {
 // ---------- غرف «اليوم» (2026-12-22): ٣ غرف بدل ١٠ أقسام ورا بعض (كان ٣٫١ شاشة و٥١ زرار) ----------
 export const ROOMS = [['now', 'دلوقتي'], ['habits', 'صلاتي وعاداتي'], ['close', 'آخر اليوم']];
 // القسم ده في أنهي غرفة: عشان أي زرار بيودّي لقسم (زي «العادات» في الأساسي) يفتح غرفته الأول
-export const ROOM_OF = { 'habits-sec': 'habits', 'prayers-sec': 'habits', 'rules-sec': 'habits', 'eod-sec': 'close' };
+export const ROOM_OF = {
+  'now-sec': 'now', 'min-sec': 'now', 'inner-sec': 'now',
+  'habits-sec': 'habits', 'prayers-sec': 'habits', 'rules-sec': 'habits', 'eod-sec': 'close',
+};
 
 /**
  * الغرفة الطبيعية: «آخر اليوم» من وقت القفلة لحد ما تقفل (نفس closeFirst اللي كان بيطلّع القفلة فوق)، وغير كده «دلوقتي».
@@ -623,11 +627,13 @@ export function renderToday(s, ctx = {}) {
     tasks: isToday ? ctx.tasksNow : null,
   });
   const tasks = v.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(v.tasks, ready)}</section>` : '';
-  if (isToday && s.day.rescue) return rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`);
+  // خريطة اليوم أول حاجة في «اليوم» (2026-12-22): فوق الغرف، وفي «وقتك ضيق؟» كمان
+  const map = mapStrip(ctx.game, { fx: ctx.gfx, isToday });
+  if (isToday && s.day.rescue) return `${map}${rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`)}`;
   const evening = closeFirst(s.cur, s.today, ctx.hour ?? new Date().getHours(), s.settings.dayStart);
   const closed = has(s.day.closed);
   const room = dayRoom(ctx.room, evening, closed);
-  const bar = roomsBar(room, evening && !closed);
+  const bar = `${map}${roomsBar(room, evening && !closed)}`;
   if (room === 'habits') {
     return `${bar}
     ${prayersSection(s, ctx.prayPick)}

@@ -39,6 +39,8 @@ import { acNewSheet, acSheet, acInfo, acCtx, trSheet, trPick } from './views/acc
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF } from './views/today.js';
+import { gameState, gameDiff, gameSeen } from './game.js';
+import { mapSheet } from './views/game.js';
 import { renderTime, hourSheet, updateHourSheet } from './views/time.js';
 import {
   renderPlan, planHeader, filterSheet, updateFilterSheet, projectSwapSheet, taskLimitSheet, nextProjectSheet,
@@ -95,6 +97,8 @@ const ui = {
   prayPick: null,
   // غرفة «اليوم» اللي اخترتها { v, def }: بتفضل لحد ما الغرفة الطبيعية تتغيّر (dayRoom في today.js)
   room: null,
+  // اللعبة: آخر حالة اتشافت على اليوم ده، ولحظة الاحتفال لو فيه (game.js)
+  gseen: null, gfx: null,
   closeOpen: false,
   mOpen: false, // «مقاييسي» وهي فاضية كلها بتتقفل لحد ما تفتحها
   late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
@@ -191,6 +195,30 @@ function allDaysSync() {
   out.push({ key: state.cur, data: state.day });
   return out;
 }
+/** اللعبة (2026-12-22): بتتحسب من كل الأيام والمشاريع الشغّالة. chains لو اتحسبت قبل كده. */
+function gameFor(chains) {
+  const ch = chains || (() => { const sys = sysNow(); return [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean); })();
+  return gameState({
+    days: allDaysSync(), goals: state.goals, tasks: state.tasks, settings: state.settings,
+    today: state.today, cur: state.cur, active: ch.map((c) => c.project),
+  });
+}
+/**
+ * لحظة اللعبة: بنقارن باللي اتشاف آخر مرة على نفس اليوم. أول مرة (أو بعد ما الأيام تتحمّل) مفيش احتفال،
+ * عشان النقط اللي بتظهر وقت التحميل ماتتقريش «كسبت». والاحتفال بيفضل ١٫٨ ثانية بس.
+ */
+function gameNow(chains) {
+  const g = gameFor(chains);
+  const key = `${state.cur}|${state.today}|${daysLoaded}`;
+  const d = ui.gseen?.key === key ? gameDiff(ui.gseen, g) : null;
+  ui.gseen = { key, ...gameSeen(g) };
+  if (d) {
+    ui.gfx = { ...d, until: Date.now() + 1800 };
+    if (d.done.length || d.up || d.badges.length) haptic('done');
+  }
+  return g;
+}
+
 function sysNow() {
   return systemState(state.goals, state.tasks, state.settings, {
     days: allDaysSync(), metrics: state.metrics, today: state.today,
@@ -278,6 +306,7 @@ function winCtx() {
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
     prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen, room: ui.room,
+    game: onDay ? gameNow(chains) : null, gfx: ui.gfx && Date.now() < ui.gfx.until ? ui.gfx : null,
     // «قواعدك» بتتعلّم في «اليوم» (2026-12-08)، فقواعد أسبوع اليوم المفتوح بتتحسب هنا بس وإنت على «اليوم»
     rules: state.tab === 'day' && state.cur <= state.today ? rulesNow(allDaysSync(), state.cur) : null,
   };
@@ -4216,8 +4245,10 @@ document.addEventListener('click', async (e) => {
         ui.room = { v: ROOM_OF[to], def: $('.day-rooms')?.dataset.def || 'now' };
         render();
       }
-      return document.getElementById(to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return (document.getElementById(to) || document.getElementById(b.dataset.alt || ''))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+    // خريطة اللعبة كاملة: المستوى والسلسلة والدروع، ونقط اليوم، والمحطات، والشارات
+    case 'map': return openSheet(mapSheet(gameFor(), { isToday: state.cur === state.today }));
     case 'room':
       ui.room = { v: b.dataset.v, def: b.closest('.day-rooms')?.dataset.def || 'now' };
       render();

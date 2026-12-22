@@ -2178,3 +2178,77 @@ body { overflow-wrap: break-word; }
   .b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active, .v-cta:active,
   .b-sec:active, .nb-done:active, .eod-done:not(.pri):active, .eod-start:active { transform: none; }
 }
+
+/* ---------- خريطة اليوم واللعبة (2026-12-22) ----------
+   الشريط مجموعة هادية من غير إطار (الصندوق الوحيد في «اليوم» لسه «دلوقتي»)، ومفيش زرار أساسي فيه.
+   الأخضر = اتعدّت (والشعلة لما النهارده كسبان)، والأصفر = المحطة اللي دلوقتي، والمستوى بلون الحبر. */
+.gm { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; padding: 12px 12px 8px; border-radius: var(--r-grp); background: var(--surf); }
+.gm-hud { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.gm-lv { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--pri); color: var(--on-pri); box-shadow: 0 2px 0 var(--pri-lip); }
+.gm-lv b { font: 600 16px/1 var(--disp); }
+.gm-lv.lg { width: 56px; height: 56px; }
+.gm-lv.lg b { font-size: 20px; }
+.gm-xp { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.gm-xp-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.gm-xp-t b { font-size: 14px; font-weight: 600; }
+.gm-xp-t small, .gm-big-t small { font-size: 12px; color: var(--muted); }
+.gm-bar { display: block; height: 8px; border-radius: var(--r-pill); background: var(--surf2); overflow: hidden; }
+.gm-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--done); transition: width .4s ease; }
+.gm-fire { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.gm-fire b { font: 600 16px/1 var(--disp); }
+.gm-fire.on { color: var(--done); }
+.gm-gain { position: absolute; inset-inline-start: 48px; top: -8px; font-size: 14px; font-weight: 600; color: var(--done); pointer-events: none; animation: gm-float 1.6s ease-out forwards; }
+.gm-path { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.gm-path::before { content: ""; position: absolute; top: 20px; inset-inline: 10%; height: 2px; background: var(--line2); }
+.gm-st { position: relative; }
+.gm-st button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 64px; padding: 0 2px 4px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.gm-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surf); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line2), 0 2px 0 var(--lip); }
+.gm-n { font-size: 12px; line-height: 1.3; text-align: center; }
+.gm-st.done .gm-ic { background: var(--done); color: var(--on-done); box-shadow: 0 2px 0 var(--lip); }
+.gm-st.done .gm-n { color: var(--ink); }
+.gm-st.now .gm-ic { background: var(--attn-w); color: var(--attn); box-shadow: inset 0 0 0 2px var(--attn), 0 2px 0 var(--lip); }
+.gm-st.now .gm-n { color: var(--ink); font-weight: 600; }
+.gm-st.none { opacity: .5; }
+.gm-st button:active .gm-ic { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--line2); }
+.gm-st.just .gm-ic { animation: gm-pop .6s ease-out; }
+.gm-lv.up { animation: gm-pop .6s ease-out; }
+.gm-msg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 0 4px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--done); }
+@keyframes gm-pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes gm-float { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+
+/* الخريطة كاملة (sheet) */
+.gm-big { display: flex; align-items: center; gap: 16px; }
+.gm-big-t { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.gm-big-t b { font-size: 16px; font-weight: 600; }
+.gm-big-t > span:not(.gm-bar) { font-size: 14px; color: var(--muted); }
+.gm-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.gm-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border-radius: var(--r-ctl); background: var(--surf2); }
+.gm-tile .ic, .gm-tile .ico { color: var(--muted); }
+.gm-tile.on .ic { color: var(--done); }
+.gm-tile b { font-size: 14px; font-weight: 600; }
+.gm-tile span { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.gm-parts .v-row { min-height: 44px; }
+.gm-parts .v-n { font-size: 14px; font-weight: 400; }
+.gm-parts .v-v { font: 600 14px/1.25 var(--sans); color: var(--done); }
+.gm-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.gm-step { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.gm-step .gm-ic { flex: none; }
+.gm-step.done .gm-ic { background: var(--done); color: var(--on-done); box-shadow: none; }
+.gm-step.now .gm-ic { background: var(--attn-w); color: var(--attn); box-shadow: inset 0 0 0 2px var(--attn); }
+.gm-step .m { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.gm-step .m b { font-size: 14px; font-weight: 600; }
+.gm-step .m span { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.gm-badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gm-badge { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border-radius: var(--r-ctl); background: var(--surf2); }
+.gm-badge.got { background: var(--done-w); }
+.gm-bic { color: var(--muted); }
+.gm-badge.got .gm-bic { color: var(--done); }
+.gm-badge b { font-size: 14px; font-weight: 600; }
+.gm-badge span { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.gm-rules { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-inline-start: 16px; font-size: 14px; line-height: 1.7; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .gm-st.just .gm-ic, .gm-lv.up, .gm-gain { animation: none; }
+  .gm-gain { opacity: 0; }
+  .gm-bar i { transition: none; }
+  .gm-st button:active .gm-ic { transform: none; }
+}
