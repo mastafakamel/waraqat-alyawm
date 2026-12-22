@@ -94,7 +94,7 @@ export function mapSheet(g, { isToday = true } = {}) {
       <span class="v-tag ${s.state === 'done' ? 'ok' : s.state === 'now' ? 'warn' : 'wait'}">${ST_WORD[s.state]}</span></li>`).join('')}</ol>`;
   const badges = `<div class="gm-badges">${g.badges.map((b) => `<div class="gm-badge${b.got ? ' got' : ''}">
       <span class="gm-bic" aria-hidden="true">${b.got ? ico('trophy') : ic(P.lock)}</span>
-      <b>${esc(b.name)}</b><span>${b.got ? 'اتكسبت' : `${esc(b.how)}${b.of > 1 ? `: ${num(b.cur)} من ${fmtNum(b.of)}` : ''}`}</span></div>`).join('')}</div>`;
+      <b>${esc(b.name)}</b><span>${b.got ? 'اتكسبت' : `${esc(b.how)}${b.of > 1 && !b.pct ? `: ${num(b.cur)} من ${fmtNum(b.of)}` : ''}`}</span></div>`).join('')}</div>`;
   const rules = `<ul class="gm-rules">
       <li>السلسلة = أيام «يومك كسبان» ورا بعض. والنهارده لسه مابيكسرهاش لحد ما يخلص.</li>
       <li>كل ${fmtNum(SHIELD_EVERY)} أيام في السلسلة بتكسب درع، و${fmtNum(SHIELD_MAX)} بالكتير. اليوم اللي يفوت والدرع موجود، الدرع بيتصرف والسلسلة بتفضل.</li>

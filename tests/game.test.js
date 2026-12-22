@@ -83,6 +83,8 @@ test('خطوة اتعلّمت من «الخطة» في يوم مالوش ورق�
   assert.equal(half.got, true);
   const proj100 = g.badges.find((b) => b.id === 'project');
   assert.deepEqual([proj100.got, proj100.cur, proj100.of], [false, 50, 100]);
+  assert.equal(proj100.pct, true);
+  assert.equal(g.badges.find((b) => b.id === 'steps25').pct, false);
 });
 
 test('لحظة اللعبة: أول مرة مفيش احتفال، وبعدها المحطة اللي نوّرت والنقط والمستوى', () => {

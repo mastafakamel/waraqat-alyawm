@@ -157,8 +157,8 @@ const BADGES = [
   { id: 'month', name: 'شهر كسبان', how: '٣٠ يوم كسبانين ورا بعض', v: (x) => x.best, of: 30 },
   { id: 'close10', name: '١٠ قفلات', how: 'اقفل اليوم ١٠ مرات', v: (x) => x.closes, of: 10 },
   { id: 'steps25', name: '٢٥ خطوة', how: 'خلّص ٢٥ خطوة في مشاريعك', v: (x) => x.steps, of: 25 },
-  { id: 'half', name: 'نص الطريق', how: 'نص خطوات مشروع واحد', v: (x) => x.halfPct, of: 50 },
-  { id: 'project', name: 'خلّصت مشروع', how: 'كل خطوات مشروع واحد', v: (x) => x.fullPct, of: 100 },
+  { id: 'half', name: 'نص الطريق', how: 'نص خطوات مشروع واحد', v: (x) => x.halfPct, of: 50, pct: true },
+  { id: 'project', name: 'خلّصت مشروع', how: 'كل خطوات مشروع واحد', v: (x) => x.fullPct, of: 100, pct: true },
   { id: 'day24', name: 'يوم متسجل كله', how: '٢٤ ساعة متسجلة في يوم واحد', v: (x) => x.maxHrs, of: 24 },
   { id: 'lv10', name: 'المستوى ١٠', how: 'اجمع ٤٥٠٠ نقطة', v: (x) => x.level, of: 10 },
 ];
@@ -166,7 +166,8 @@ const BADGES = [
 export function badgesOf(x) {
   return BADGES.map((b) => {
     const cur = Math.min(b.of, Math.max(0, Math.floor(b.v(x) || 0)));
-    return { id: b.id, name: b.name, how: b.how, got: cur >= b.of, cur, of: b.of };
+    // pct: التقدّم نسبة من المشروع، فمابيتكتبش «٢١ من ٥٠» (يتقري خطوات) ولا بالـ ٪
+    return { id: b.id, name: b.name, how: b.how, got: cur >= b.of, cur, of: b.of, pct: !!b.pct };
   });
 }
 
