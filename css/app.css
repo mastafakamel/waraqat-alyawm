@@ -2,74 +2,74 @@
    المعاني: --attn = محتاج انتباهك، --done = خلص أو شغال، --money = فلوس وبس، --pri = الزرار الأساسي والمختار.
    الكود بيستخدم المعاني دي، مش أسامي الألوان (--amber و--mint و--coral) مباشرة. */
 
-/* ---------- الألوان: «حجري» (2026-12-22) — ورق دافي وحبر أخضر غامق، وكل لون ليه معنى واحد ----------
+/* ---------- الألوان: «ليل أزرق» (2026-12-22) — فاتح رمادي بارد، وغامق كحلي، وكل لون ليه معنى واحد ----------
    --lip = الحافة اللي تحت الحاجة اللي بتتداس (الشكل الملموس)، و--pri-lip تحت الزرار الأساسي.
-   اللي قبلها: Obsidian & Champagne غامق + Alabaster & Bronze فاتح (لحد 2026-12-21). */
+   اللي قبلها: «حجري» (ورق دافي وحبر أخضر غامق، نفس اليوم)، وقبله Obsidian & Champagne (لحد 2026-12-21). */
 :root {
   color-scheme: light;
-  --bg: #f4f1ea; --surf: #ffffff; --surf2: #eae5da; --surf3: #ded8cb;
-  --ink: #1e2320; --muted: #5f6761; --line: rgba(30, 35, 32, .08); --line2: rgba(30, 35, 32, .16);
-  --sheen: 0 1px 3px rgba(30, 35, 32, .04);
+  --bg: #f1f3f6; --surf: #ffffff; --surf2: #e5e9ef; --surf3: #d9dfe7;
+  --ink: #17202b; --muted: #5a6472; --line: rgba(23, 32, 43, .08); --line2: rgba(23, 32, 43, .15);
+  --sheen: 0 1px 3px rgba(23, 32, 43, .04);
   --glass: rgba(255, 255, 255, .92);
-  --lip: #d3cbba; --pri-lip: #000000;
-  --amber: #8a5610; --on-amber: #ffffff; --amber-w: rgba(180, 116, 26, .12);
-  --mint: #2a7d5f; --on-mint: #ffffff; --mint-w: rgba(42, 125, 95, .10);
-  --coral: #b4503b; --on-coral: #ffffff; --coral-w: rgba(180, 80, 59, .09);
-  --scrim: rgba(20, 23, 21, .48);
-  /* مجالات الوقت (فاتح — ألوان حجر وتراب، ومفيش بنفسجي) */
-  --c-sleep: #486a80;  --c-sleep-w: rgba(72, 106, 128, .10);
-  --c-work: #8c6a3f;   --c-work-w: rgba(140, 106, 63, .10);
-  --c-learn: #3a7686;  --c-learn-w: rgba(58, 118, 134, .10);
+  --lip: #cbd3de; --pri-lip: #000000;
+  --amber: #8a5a0e; --on-amber: #ffffff; --amber-w: rgba(201, 133, 22, .12);
+  --mint: #1b7f5c; --on-mint: #ffffff; --mint-w: rgba(27, 127, 92, .10);
+  --coral: #b5473a; --on-coral: #ffffff; --coral-w: rgba(181, 71, 58, .09);
+  --scrim: rgba(15, 20, 27, .48);
+  /* مجالات الوقت (فاتح — درجات باردة متناغمة مع الأزرق، ومفيش بنفسجي) */
+  --c-sleep: #3f6a8e;  --c-sleep-w: rgba(63, 106, 142, .10);
+  --c-work: #8e6b3e;   --c-work-w: rgba(142, 107, 62, .10);
+  --c-learn: #2f7a92;  --c-learn-w: rgba(47, 122, 146, .10);
   --c-move: #647078;   --c-move-w: rgba(100, 112, 120, .10);
-  --c-health: #4e8752; --c-health-w: rgba(78, 135, 82, .10);
-  --c-deen: #2f7a72;   --c-deen-w: rgba(47, 122, 114, .10);
+  --c-health: #3f8a5a; --c-health-w: rgba(63, 138, 90, .10);
+  --c-deen: #2b7c74;   --c-deen-w: rgba(43, 124, 116, .10);
   --c-life: #b06740;   --c-life-w: rgba(176, 103, 64, .10);
   --c-rest: #7d7459;   --c-rest-w: rgba(125, 116, 89, .10);
-  --c-distract: #b4503b; --c-distract-w: rgba(180, 80, 59, .095);
+  --c-distract: #b5473a; --c-distract-w: rgba(181, 71, 58, .095);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #141715; --surf: #212622; --surf2: #2a302b; --surf3: #343b35;
-    --ink: #efece4; --muted: #98a09a; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
+    --bg: #0e131a; --surf: #1c2430; --surf2: #26303d; --surf3: #303b4a;
+    --ink: #ecf0f5; --muted: #94a0b0; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
     --sheen: inset 0 1px 0 rgba(255, 255, 255, .045);
-    --glass: rgba(28, 32, 29, .94);
-    --lip: #0b0d0c; --pri-lip: #8e8a80;
-    --amber: #e09b36; --on-amber: #141715; --amber-w: rgba(224, 155, 54, .14);
-    --mint: #3dae84; --on-mint: #06150f; --mint-w: rgba(61, 174, 132, .14);
-    --coral: #dc725b; --on-coral: #141715; --coral-w: rgba(220, 114, 91, .13);
-    --scrim: rgba(5, 7, 6, .76);
-    --c-sleep: #6d93ac;  --c-sleep-w: rgba(109, 147, 172, .13);
-    --c-work: #c9a26e;   --c-work-w: rgba(201, 162, 110, .13);
-    --c-learn: #5a9db0;  --c-learn-w: rgba(90, 157, 176, .13);
+    --glass: rgba(28, 36, 48, .94);
+    --lip: #06090d; --pri-lip: #8c96a4;
+    --amber: #f0aa40; --on-amber: #0e131a; --amber-w: rgba(240, 170, 64, .15);
+    --mint: #40c08f; --on-mint: #06150f; --mint-w: rgba(64, 192, 143, .14);
+    --coral: #e5735f; --on-coral: #0e131a; --coral-w: rgba(229, 115, 95, .13);
+    --scrim: rgba(4, 6, 10, .76);
+    --c-sleep: #6c9cc4;  --c-sleep-w: rgba(108, 156, 196, .13);
+    --c-work: #cfa46e;   --c-work-w: rgba(207, 164, 110, .13);
+    --c-learn: #58a7c2;  --c-learn-w: rgba(88, 167, 194, .13);
     --c-move: #8e9ba4;   --c-move-w: rgba(142, 155, 164, .13);
     --c-health: #6bb36f; --c-health-w: rgba(107, 179, 111, .12);
-    --c-deen: #5db3a7;   --c-deen-w: rgba(93, 179, 167, .12);
+    --c-deen: #5db8ac;   --c-deen-w: rgba(93, 184, 172, .12);
     --c-life: #d98a60;   --c-life-w: rgba(217, 138, 96, .12);
     --c-rest: #a89d7e;   --c-rest-w: rgba(168, 157, 126, .13);
-    --c-distract: #dc725b; --c-distract-w: rgba(220, 114, 91, .13);
+    --c-distract: #e5735f; --c-distract-w: rgba(229, 115, 95, .13);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #141715; --surf: #212622; --surf2: #2a302b; --surf3: #343b35;
-  --ink: #efece4; --muted: #98a09a; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
+  --bg: #0e131a; --surf: #1c2430; --surf2: #26303d; --surf3: #303b4a;
+  --ink: #ecf0f5; --muted: #94a0b0; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
   --sheen: inset 0 1px 0 rgba(255, 255, 255, .045);
-  --glass: rgba(28, 32, 29, .94);
-  --lip: #0b0d0c; --pri-lip: #8e8a80;
-  --amber: #e09b36; --on-amber: #141715; --amber-w: rgba(224, 155, 54, .14);
-  --mint: #3dae84; --on-mint: #06150f; --mint-w: rgba(61, 174, 132, .14);
-  --coral: #dc725b; --on-coral: #141715; --coral-w: rgba(220, 114, 91, .13);
-  --scrim: rgba(5, 7, 6, .76);
-  --c-sleep: #6d93ac;  --c-sleep-w: rgba(109, 147, 172, .13);
-  --c-work: #c9a26e;   --c-work-w: rgba(201, 162, 110, .13);
-  --c-learn: #5a9db0;  --c-learn-w: rgba(90, 157, 176, .13);
+  --glass: rgba(28, 36, 48, .94);
+  --lip: #06090d; --pri-lip: #8c96a4;
+  --amber: #f0aa40; --on-amber: #0e131a; --amber-w: rgba(240, 170, 64, .15);
+  --mint: #40c08f; --on-mint: #06150f; --mint-w: rgba(64, 192, 143, .14);
+  --coral: #e5735f; --on-coral: #0e131a; --coral-w: rgba(229, 115, 95, .13);
+  --scrim: rgba(4, 6, 10, .76);
+  --c-sleep: #6c9cc4;  --c-sleep-w: rgba(108, 156, 196, .13);
+  --c-work: #cfa46e;   --c-work-w: rgba(207, 164, 110, .13);
+  --c-learn: #58a7c2;  --c-learn-w: rgba(88, 167, 194, .13);
   --c-move: #8e9ba4;   --c-move-w: rgba(142, 155, 164, .13);
   --c-health: #6bb36f; --c-health-w: rgba(107, 179, 111, .12);
-  --c-deen: #5db3a7;   --c-deen-w: rgba(93, 179, 167, .12);
+  --c-deen: #5db8ac;   --c-deen-w: rgba(93, 184, 172, .12);
   --c-life: #d98a60;   --c-life-w: rgba(217, 138, 96, .12);
   --c-rest: #a89d7e;   --c-rest-w: rgba(168, 157, 126, .13);
-  --c-distract: #dc725b; --c-distract-w: rgba(220, 114, 91, .13);
+  --c-distract: #e5735f; --c-distract-w: rgba(229, 115, 95, .13);
 }
 :root {
   /* المعاني (بتتحسب من الألوان اللي فوق، فبتتبع الغامق والفاتح لوحدها) */
