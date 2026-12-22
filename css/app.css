@@ -2252,3 +2252,19 @@ body { overflow-wrap: break-word; }
   .gm-bar i { transition: none; }
   .gm-st button:active .gm-ic { transform: none; }
 }
+
+/* ---------- شكل اللعبة في «صلاتي وعاداتي» والمشاريع (2026-12-22) ----------
+   الصلاة قبة (فوق مدوّر وتحت شبه مستقيم)، والعادة ختم بيتداس، وشريط الخطوات فيه «إنت هنا» بالأصفر. */
+.ps5-v { height: 44px; border-radius: 20px 20px 8px 8px; box-shadow: inset 0 0 0 1px var(--line2), 0 2px 0 var(--lip); }
+.ps5.lv-3 .ps5-v, .ps5.lv-4 .ps5-v, .ps5.lv-5 .ps5-v { box-shadow: inset 0 0 0 1.5px var(--done), 0 2px 0 var(--lip); }
+.ps5.lv-1 .ps5-v, .ps5.lv-2 .ps5-v { box-shadow: inset 0 0 0 1.5px var(--attn), 0 2px 0 var(--lip); }
+.ps5.picking .ps5-v { box-shadow: inset 0 0 0 2px var(--ink), 0 2px 0 var(--lip); }
+.ps5:active .ps5-v { transform: translateY(2px); }
+.ht { box-shadow: 0 2px 0 var(--lip); }
+.ht:active { transform: translateY(2px); box-shadow: none; }
+.ht.vno { box-shadow: none; }
+/* أول خطوة لسه بعد اللي خلص = «إنت هنا» */
+.dir-seg > i:first-child:not([class]), .dir-seg > i.o + i:not([class]), .dir-seg > i.n + i:not([class]),
+.dir-seg > i.o + i.g, .dir-seg > i.n + i.g, .dir-seg > i:first-child.g,
+.m-segs > i:first-child:not(.on), .m-segs > i.on + i:not(.on) { background: var(--attn); }
+@media (prefers-reduced-motion: reduce) { .ps5:active .ps5-v, .ht:active { transform: none; } }
