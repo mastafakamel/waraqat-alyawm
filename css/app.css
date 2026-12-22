@@ -2,70 +2,74 @@
    المعاني: --attn = محتاج انتباهك، --done = خلص أو شغال، --money = فلوس وبس، --pri = الزرار الأساسي والمختار.
    الكود بيستخدم المعاني دي، مش أسامي الألوان (--amber و--mint و--coral) مباشرة. */
 
-/* ---------- الألوان (Obsidian & Champagne غامق + Alabaster & Bronze فاتح — نظام موحّد وهادئ) ---------- */
+/* ---------- الألوان: «حجري» (2026-12-22) — ورق دافي وحبر أخضر غامق، وكل لون ليه معنى واحد ----------
+   --lip = الحافة اللي تحت الحاجة اللي بتتداس (الشكل الملموس)، و--pri-lip تحت الزرار الأساسي.
+   اللي قبلها: Obsidian & Champagne غامق + Alabaster & Bronze فاتح (لحد 2026-12-21). */
 :root {
   color-scheme: light;
-  --bg: #f4f3ef; --surf: #ffffff; --surf2: #efede8; --surf3: #e5e2db;
-  --ink: #171614; --muted: #63605a; --line: rgba(23, 22, 20, .075); --line2: rgba(23, 22, 20, .145);
-  --sheen: 0 1px 3px rgba(23, 22, 20, .04);
+  --bg: #f4f1ea; --surf: #ffffff; --surf2: #eae5da; --surf3: #ded8cb;
+  --ink: #1e2320; --muted: #5f6761; --line: rgba(30, 35, 32, .08); --line2: rgba(30, 35, 32, .16);
+  --sheen: 0 1px 3px rgba(30, 35, 32, .04);
   --glass: rgba(255, 255, 255, .92);
-  --amber: #8f6218; --on-amber: #ffffff; --amber-w: rgba(143, 98, 24, .10);
-  --mint: #1b6f54; --on-mint: #ffffff; --mint-w: rgba(27, 111, 84, .095);
-  --coral: #a14434; --on-coral: #ffffff; --coral-w: rgba(161, 68, 52, .09);
-  --scrim: rgba(20, 19, 17, .48);
-  /* مجالات الوقت (فاتح — درجات معدنية وترابية متناغمة وهادية) */
-  --c-sleep: #5a638e;  --c-sleep-w: rgba(90, 99, 142, .10);
-  --c-work: #8f6218;   --c-work-w: rgba(143, 98, 24, .10);
-  --c-learn: #2e6b8a;  --c-learn-w: rgba(46, 107, 138, .10);
-  --c-move: #6e6960;   --c-move-w: rgba(110, 105, 96, .10);
-  --c-health: #1b6f54; --c-health-w: rgba(27, 111, 84, .095);
-  --c-deen: #23706a;   --c-deen-w: rgba(35, 112, 106, .095);
-  --c-life: #a14434;   --c-life-w: rgba(161, 68, 52, .09);
-  --c-rest: #6e598c;   --c-rest-w: rgba(110, 89, 140, .10);
-  --c-distract: #a14434; --c-distract-w: rgba(161, 68, 52, .095);
+  --lip: #d3cbba; --pri-lip: #000000;
+  --amber: #8a5610; --on-amber: #ffffff; --amber-w: rgba(180, 116, 26, .12);
+  --mint: #2a7d5f; --on-mint: #ffffff; --mint-w: rgba(42, 125, 95, .10);
+  --coral: #b4503b; --on-coral: #ffffff; --coral-w: rgba(180, 80, 59, .09);
+  --scrim: rgba(20, 23, 21, .48);
+  /* مجالات الوقت (فاتح — ألوان حجر وتراب، ومفيش بنفسجي) */
+  --c-sleep: #486a80;  --c-sleep-w: rgba(72, 106, 128, .10);
+  --c-work: #8c6a3f;   --c-work-w: rgba(140, 106, 63, .10);
+  --c-learn: #3a7686;  --c-learn-w: rgba(58, 118, 134, .10);
+  --c-move: #647078;   --c-move-w: rgba(100, 112, 120, .10);
+  --c-health: #4e8752; --c-health-w: rgba(78, 135, 82, .10);
+  --c-deen: #2f7a72;   --c-deen-w: rgba(47, 122, 114, .10);
+  --c-life: #b06740;   --c-life-w: rgba(176, 103, 64, .10);
+  --c-rest: #7d7459;   --c-rest-w: rgba(125, 116, 89, .10);
+  --c-distract: #b4503b; --c-distract-w: rgba(180, 80, 59, .095);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0a0b0e; --surf: #1a1c22; --surf2: #25282f; --surf3: #2f333d;
-    --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
-    --sheen: inset 0 1px 0 rgba(255, 255, 255, .048);
-    --glass: rgba(21, 23, 28, .94);
-    --amber: #d8b26e; --on-amber: #0a0b0e; --amber-w: rgba(216, 178, 110, .11);
-    --mint: #5bc09c; --on-mint: #08120e; --mint-w: rgba(91, 192, 156, .11);
-    --coral: #d48272; --on-coral: #0a0b0e; --coral-w: rgba(212, 130, 114, .10);
-    --scrim: rgba(4, 5, 8, .76);
-    /* مجالات الوقت (غامق — ألوان معادن وأحجار طبيعية مطفية وموحّدة التشبع) */
-    --c-sleep: #8f99bd;  --c-sleep-w: rgba(143, 153, 189, .13);
-    --c-work: #d8b26e;   --c-work-w: rgba(216, 178, 110, .13);
-    --c-learn: #7eb1cc;  --c-learn-w: rgba(126, 177, 204, .13);
-    --c-move: #9c968b;   --c-move-w: rgba(156, 150, 139, .13);
-    --c-health: #5bc09c; --c-health-w: rgba(91, 192, 156, .12);
-    --c-deen: #6eb8ad;   --c-deen-w: rgba(110, 184, 173, .12);
-    --c-life: #d48272;   --c-life-w: rgba(212, 130, 114, .12);
-    --c-rest: #a899bf;   --c-rest-w: rgba(168, 153, 191, .13);
-    --c-distract: #d48272; --c-distract-w: rgba(212, 130, 114, .13);
+    --bg: #141715; --surf: #212622; --surf2: #2a302b; --surf3: #343b35;
+    --ink: #efece4; --muted: #98a09a; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
+    --sheen: inset 0 1px 0 rgba(255, 255, 255, .045);
+    --glass: rgba(28, 32, 29, .94);
+    --lip: #0b0d0c; --pri-lip: #8e8a80;
+    --amber: #e09b36; --on-amber: #141715; --amber-w: rgba(224, 155, 54, .14);
+    --mint: #3dae84; --on-mint: #06150f; --mint-w: rgba(61, 174, 132, .14);
+    --coral: #dc725b; --on-coral: #141715; --coral-w: rgba(220, 114, 91, .13);
+    --scrim: rgba(5, 7, 6, .76);
+    --c-sleep: #6d93ac;  --c-sleep-w: rgba(109, 147, 172, .13);
+    --c-work: #c9a26e;   --c-work-w: rgba(201, 162, 110, .13);
+    --c-learn: #5a9db0;  --c-learn-w: rgba(90, 157, 176, .13);
+    --c-move: #8e9ba4;   --c-move-w: rgba(142, 155, 164, .13);
+    --c-health: #6bb36f; --c-health-w: rgba(107, 179, 111, .12);
+    --c-deen: #5db3a7;   --c-deen-w: rgba(93, 179, 167, .12);
+    --c-life: #d98a60;   --c-life-w: rgba(217, 138, 96, .12);
+    --c-rest: #a89d7e;   --c-rest-w: rgba(168, 157, 126, .13);
+    --c-distract: #dc725b; --c-distract-w: rgba(220, 114, 91, .13);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0b0e; --surf: #1a1c22; --surf2: #25282f; --surf3: #2f333d;
-  --ink: #f1efe9; --muted: #8b8e98; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
-  --sheen: inset 0 1px 0 rgba(255, 255, 255, .048);
-  --glass: rgba(21, 23, 28, .94);
-  --amber: #d8b26e; --on-amber: #0a0b0e; --amber-w: rgba(216, 178, 110, .11);
-  --mint: #5bc09c; --on-mint: #08120e; --mint-w: rgba(91, 192, 156, .11);
-  --coral: #d48272; --on-coral: #0a0b0e; --coral-w: rgba(212, 130, 114, .10);
-  --scrim: rgba(4, 5, 8, .76);
-  --c-sleep: #8f99bd;  --c-sleep-w: rgba(143, 153, 189, .13);
-  --c-work: #d8b26e;   --c-work-w: rgba(216, 178, 110, .13);
-  --c-learn: #7eb1cc;  --c-learn-w: rgba(126, 177, 204, .13);
-  --c-move: #9c968b;   --c-move-w: rgba(156, 150, 139, .13);
-  --c-health: #5bc09c; --c-health-w: rgba(91, 192, 156, .12);
-  --c-deen: #6eb8ad;   --c-deen-w: rgba(110, 184, 173, .12);
-  --c-life: #d48272;   --c-life-w: rgba(212, 130, 114, .12);
-  --c-rest: #a899bf;   --c-rest-w: rgba(168, 153, 191, .13);
-  --c-distract: #d48272; --c-distract-w: rgba(212, 130, 114, .13);
+  --bg: #141715; --surf: #212622; --surf2: #2a302b; --surf3: #343b35;
+  --ink: #efece4; --muted: #98a09a; --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .18);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, .045);
+  --glass: rgba(28, 32, 29, .94);
+  --lip: #0b0d0c; --pri-lip: #8e8a80;
+  --amber: #e09b36; --on-amber: #141715; --amber-w: rgba(224, 155, 54, .14);
+  --mint: #3dae84; --on-mint: #06150f; --mint-w: rgba(61, 174, 132, .14);
+  --coral: #dc725b; --on-coral: #141715; --coral-w: rgba(220, 114, 91, .13);
+  --scrim: rgba(5, 7, 6, .76);
+  --c-sleep: #6d93ac;  --c-sleep-w: rgba(109, 147, 172, .13);
+  --c-work: #c9a26e;   --c-work-w: rgba(201, 162, 110, .13);
+  --c-learn: #5a9db0;  --c-learn-w: rgba(90, 157, 176, .13);
+  --c-move: #8e9ba4;   --c-move-w: rgba(142, 155, 164, .13);
+  --c-health: #6bb36f; --c-health-w: rgba(107, 179, 111, .12);
+  --c-deen: #5db3a7;   --c-deen-w: rgba(93, 179, 167, .12);
+  --c-life: #d98a60;   --c-life-w: rgba(217, 138, 96, .12);
+  --c-rest: #a89d7e;   --c-rest-w: rgba(168, 157, 126, .13);
+  --c-distract: #dc725b; --c-distract-w: rgba(220, 114, 91, .13);
 }
 :root {
   /* المعاني (بتتحسب من الألوان اللي فوق، فبتتبع الغامق والفاتح لوحدها) */
@@ -2147,3 +2151,20 @@ body { overflow-wrap: break-word; }
 .rr-ev summary { min-height: 44px; line-height: 44px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .rr-ev ul { margin: 0; padding: 8px 12px; list-style: none; background: var(--surf2); border-radius: var(--r-ctl); font-size: 12px; line-height: 1.8; display: flex; flex-direction: column; gap: 4px; }
 .rr-ev li b { font-size: 12px; margin-inline-end: 4px; }
+
+/* ---------- الشكل الملموس (2026-12-22) ----------
+   روح اللعبة من الإحساس، مش من النقط: الحاجة اللي بتتداس ليها حافة تحت (--lip)، ولما تدوسها بتنزل.
+   الكروت والمجموعات زي ما هي: مفيش ظل ولا توهّج (القاعدة ٢). والزرار الأساسي لسه واحد في الشاشة (القاعدة ٣). */
+.b-pri, .addbtn, .plus, .addb, .btns button.pri, .tn-b.pri, .journey .jr-primary, .eod-done.pri, .v-cta { box-shadow: 0 3px 0 var(--pri-lip); }
+.b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active, .v-cta:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--pri-lip); opacity: 1; }
+.b-sec, .nb-done, .eod-done:not(.pri) { box-shadow: inset 0 0 0 1px var(--line2), 0 2px 0 var(--lip); }
+.nb-done { box-shadow: 0 2px 0 var(--lip); }
+.b-sec:active, .nb-done:active, .eod-done:not(.pri):active { transform: translateY(2px); box-shadow: inset 0 0 0 1px var(--line2); }
+.seg-top button.on, .mseg button[aria-pressed="true"], .seg2 .so.on, .seg2 .so[aria-pressed="true"] { box-shadow: 0 2px 0 var(--lip); }
+/* «ابدأ القفلة» بقى بإطار: الأساسي في «آخر اليوم» هو «اعتمد لبكرة»، ولما الأسئلة تخلص «خلاص» */
+.eod-start { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), 0 2px 0 var(--lip); }
+.eod-start:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active, .v-cta:active,
+  .b-sec:active, .nb-done:active, .eod-done:not(.pri):active, .eod-start:active { transform: none; }
+}
