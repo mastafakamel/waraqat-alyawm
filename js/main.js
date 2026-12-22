@@ -38,7 +38,7 @@ import { svNewSheet, svSheet, svInfo } from './views/savings.js';
 import { acNewSheet, acSheet, acInfo, acCtx, trSheet, trPick } from './views/accounts.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
-import { renderHeader, updateStatus, renderToday, renderTabs } from './views/today.js';
+import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF } from './views/today.js';
 import { renderTime, hourSheet, updateHourSheet } from './views/time.js';
 import {
   renderPlan, planHeader, filterSheet, updateFilterSheet, projectSwapSheet, taskLimitSheet, nextProjectSheet,
@@ -93,6 +93,8 @@ const ui = {
   sf: { email: '' },
   push: null,
   prayPick: null,
+  // غرفة «اليوم» اللي اخترتها { v, def }: بتفضل لحد ما الغرفة الطبيعية تتغيّر (dayRoom في today.js)
+  room: null,
   closeOpen: false,
   mOpen: false, // «مقاييسي» وهي فاضية كلها بتتقفل لحد ما تفتحها
   late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
@@ -275,7 +277,7 @@ function winCtx() {
     journalCount: journal.counts.get(state.cur) || 0,
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, prevNextp, prevDec, review,
-    prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen,
+    prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen, room: ui.room,
     // «قواعدك» بتتعلّم في «اليوم» (2026-12-08)، فقواعد أسبوع اليوم المفتوح بتتحسب هنا بس وإنت على «اليوم»
     rules: state.tab === 'day' && state.cur <= state.today ? rulesNow(allDaysSync(), state.cur) : null,
   };
@@ -424,10 +426,13 @@ async function handleOpenTarget(rawUrl) {
   } else if (open === 'quick') {
     // اختصار "تسجيل سريع" من أيقونة التطبيق: نفس زرار "+ سجّل"
     state.tab = 'day';
+    ui.room = null;
     render();
     setTimeout(startCoreGuide, 60);
   } else if (open === 'day') {
+    // الإشعار (زي تذكير القفلة) بيفتح الغرفة الطبيعية: «آخر اليوم» بالليل
     state.tab = 'day';
+    ui.room = null;
     render();
     window.scrollTo(0, 0);
   }
@@ -4191,7 +4196,19 @@ document.addEventListener('click', async (e) => {
     case 'mnext': return moveMonth(1);
     case 'wprev': return goTo(addDays(state.cur, -7));
     case 'wnext': return goTo(addDays(state.cur, 7));
-    case 'scroll': return document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    case 'scroll': {
+      // القسم ممكن يكون في غرفة تانية من غرف «اليوم»: نفتحها الأول وبعدين ننزل له
+      const to = b.dataset.to;
+      if (!document.getElementById(to) && ROOM_OF[to]) {
+        ui.room = { v: ROOM_OF[to], def: $('.day-rooms')?.dataset.def || 'now' };
+        render();
+      }
+      return document.getElementById(to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    case 'room':
+      ui.room = { v: b.dataset.v, def: b.closest('.day-rooms')?.dataset.def || 'now' };
+      render();
+      return window.scrollTo(0, 0);
     // تاب «الوقت»
     case 'timecat':
       // من جوه شاشة (زي «سجّله في الوقت» في شاشة النوم): الشاشة بتتقفل الأول

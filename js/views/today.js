@@ -381,9 +381,11 @@ function innerSection(day, count = 0, today = true) {
   const kinds = [...new Set(moments.map(m => kindLabel(m.k)))];
   const sub = moments.length ? esc(`${nMoments(moments.length)}، ${kinds.join('، ')}`) : 'طاقتي واطية، اتشتت، حاجة ضايقتني';
   const writing = count ? `كتبت ${fmtNum(count)} ${today ? 'النهارده' : 'اليوم ده'}` : 'اكتب اللي شاغلك براحتك';
+  // بلاطتين جنب بعض بدل صفين (2026-12-22): نفس الدوستين، ونص الطول في غرفة «دلوقتي»
+  const tile = (sheet, t, s, done) => `<button class="in-tile" type="button" data-act="sheet" data-sheet="${sheet}" aria-label="${t}">
+      <span class="t"><i class="dot sm ${done ? 'done' : 'later'}" aria-hidden="true"></i>${t}</span><span class="s">${s}</span></button>`;
   return `<div class="sec" id="inner-sec"><b>جوايا إيه؟</b></div>
-    <section class="panel">${row({ sheet: 'energy', t: 'حالتي دلوقتي', sub, st: moments.length ? 'done' : 'later' })}
-      ${row({ sheet: 'journal', t: 'اللي في بالي', sub: writing, st: count ? 'done' : 'later' })}</section>`;
+    <div class="in-tiles">${tile('energy', 'حالتي دلوقتي', sub, moments.length)}${tile('journal', 'اللي في بالي', writing, count)}</div>`;
 }
 
 const RULE_ST = { 2: ['done', 'اتعملت'], '-1': ['no', 'لأ'] };
@@ -587,6 +589,31 @@ function optionalClose(s, closeOpen) {
     ${drawer}`;
 }
 
+// ---------- غرف «اليوم» (2026-12-22): ٣ غرف بدل ١٠ أقسام ورا بعض (كان ٣٫١ شاشة و٥١ زرار) ----------
+export const ROOMS = [['now', 'دلوقتي'], ['habits', 'صلاتي وعاداتي'], ['close', 'آخر اليوم']];
+// القسم ده في أنهي غرفة: عشان أي زرار بيودّي لقسم (زي «العادات» في الأساسي) يفتح غرفته الأول
+export const ROOM_OF = { 'habits-sec': 'habits', 'prayers-sec': 'habits', 'rules-sec': 'habits', 'eod-sec': 'close' };
+
+/**
+ * الغرفة الطبيعية: «آخر اليوم» من وقت القفلة لحد ما تقفل (نفس closeFirst اللي كان بيطلّع القفلة فوق)، وغير كده «دلوقتي».
+ * واختيارك (pick = { v, def }) بيفضل لحد ما الغرفة الطبيعية تتغيّر: لو اخترت «دلوقتي» الضهر، بالليل بترجع
+ * «آخر اليوم» لوحدها، فالقفلة مابتستخباش ورا تبديل اتعمل من ساعات.
+ */
+export function dayRoom(pick, evening, closed) {
+  const def = evening && !closed ? 'close' : 'now';
+  if (pick && pick.def === def && ROOMS.some(([k]) => k === pick.v)) return pick.v;
+  return def;
+}
+
+function roomsBar(room, closeDue) {
+  const def = closeDue ? 'close' : 'now';
+  return `<div class="seg-top seg-top3 day-rooms" role="tablist" aria-label="غرف اليوم" data-def="${def}">${ROOMS.map(([k, l]) => {
+    const pip = k === 'close' && closeDue;
+    return `<button type="button" role="tab" class="${room === k ? 'on' : ''}" data-act="room" data-v="${k}" aria-selected="${room === k}">${l}${pip
+      ? '<i class="rm-pip" aria-hidden="true"></i><span class="sr">، وقت القفلة</span>' : ''}</button>`;
+  }).join('')}</div>`;
+}
+
 export function renderToday(s, ctx = {}) {
   const isToday = s.cur === s.today;
   const minItems = minList(s, ctx);
@@ -595,26 +622,32 @@ export function renderToday(s, ctx = {}) {
     settings: s.settings, isToday, hour: ctx.hour, base: ctx.base, tbase: ctx.tbase, hb: ctx.hb,
     tasks: isToday ? ctx.tasksNow : null,
   });
-  const commitments = `${v.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(v.tasks, ready)}</section>` : ''}
-    ${prayersSection(s, ctx.prayPick)}`;
-  if (isToday && s.day.rescue) return rescueView(s, ctx, minItems, commitments);
-  const tb = timeByCat(s.day, s.settings);
+  const tasks = v.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(v.tasks, ready)}</section>` : '';
+  if (isToday && s.day.rescue) return rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`);
   const evening = closeFirst(s.cur, s.today, ctx.hour ?? new Date().getHours(), s.settings.dayStart);
-  const close = `${closeCard(s, ctx.closeOpen, evening, ctx.tmr)}${ctx.closeOpen ? aiSection(s) : ''}`;
-  // القفلة اللي اتقفلت بتنزل تحت، حتى بالليل: خلاص مش محتاجة منك حاجة
-  const closeOnTop = evening && !has(s.day.closed);
+  const closed = has(s.day.closed);
+  const room = dayRoom(ctx.room, evening, closed);
+  const bar = roomsBar(room, evening && !closed);
+  if (room === 'habits') {
+    return `${bar}
+    ${prayersSection(s, ctx.prayPick)}
+    ${habitsSection(s, ctx.gsum?.linkedHabits, ctx.hOpen)}
+    ${experimentSection(s, ctx.rules)}`;
+  }
+  if (room === 'close') {
+    return `${bar}
+    ${closeCard(s, ctx.closeOpen, evening, ctx.tmr)}${ctx.closeOpen ? aiSection(s) : ''}
+    ${metricsSection(s, { open: ctx.mOpen })}`;
+  }
+  const tb = timeByCat(s.day, s.settings);
   const na = isToday ? ctx.na || null : null;
-  return `${nowBox(v, s, ctx, { ready, isToday, tb })}
+  return `${bar}
+    ${nowBox(v, s, ctx, { ready, isToday, tb })}
     ${isToday ? reviewMini(ctx.review) : ''}
-    ${closeOnTop ? close : ''}
-    ${commitments}
+    ${tasks}
     ${minSection(s, minItems, na)}
     ${innerSection(s.day, ctx.journalCount, isToday)}
-    <button type="button" class="life-link" data-act="life">بص على حياتك${ic(P.chev)}</button>
-    ${experimentSection(s, ctx.rules)}
-    ${habitsSection(s, ctx.gsum?.linkedHabits, ctx.hOpen)}
-    ${closeOnTop ? '' : close}
-    ${metricsSection(s, { open: ctx.mOpen })}`;
+    <button type="button" class="life-link" data-act="life">بص على حياتك${ic(P.chev)}</button>`;
 }
 
 export function renderTabs(s) {

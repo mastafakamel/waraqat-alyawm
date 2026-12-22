@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '18ee339dc8';
+const VERSION = 'c9f1c5d287';
 const FILES = [
   './',
   'index.html',

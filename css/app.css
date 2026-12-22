@@ -1705,6 +1705,14 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 #view[data-tab="dir"] > .panel.rv-grp { display: flex; flex-direction: column; gap: 8px; margin-top: 0; padding: 16px 16px 16px; border: 0; border-radius: var(--r-grp); background: var(--surf); box-shadow: none; }
 #view[data-tab="dir"] > .v-list { margin-top: 0; padding: 0 16px; border-radius: var(--r-grp); background: var(--surf); }
 .dir-rng { margin-bottom: 4px; }
+/* غرف «اليوم» (2026-12-22): نفس تبديل «الخطة» و«اتجاهي». والنقطة الصفرا على «آخر اليوم» = وقت القفلة ولسه مااتقفلش */
+.day-rooms { margin-bottom: 4px; }
+.rm-pip { width: 6px; height: 6px; border-radius: 50%; background: var(--attn); flex: none; }
+/* «جوايا إيه؟»: بلاطتين جنب بعض، مجموعة هادية من غير إطار */
+.in-tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.in-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 72px; padding: 12px; border: 0; border-radius: var(--r-grp); background: var(--surf); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.in-tile .t { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.in-tile .s { font-size: 12px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dir-sub { margin: -6px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .dir-goal { font-size: 12px; color: var(--muted); }
 .rv-proj p { margin: 0; }
@@ -1946,11 +1954,11 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .nb-what { margin: 0; font: 600 20px/1.4 var(--disp); color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
 .nb-what small { font: 400 14px var(--sans); color: var(--muted); }
 .nb-sub { font-size: 14px; color: var(--muted); }
-.nb-acts { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.nb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
 .nb-done { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: var(--r-pill); background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
 .nb-done .ic { width: 16px; height: 16px; }
 .nb-done:active { background: var(--surf2); }
-.nb-acts .v-add { margin: 0; color: var(--muted); }
+.nb-acts .v-add { margin: 0; color: var(--muted); white-space: nowrap; }
 .nb-verdict { display: flex; flex-direction: column; gap: 8px; }
 .nb-verdict .v-big { font-size: 20px; }
 .v-good { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 16px; font-weight: 600; line-height: 1.6; color: var(--done); }
