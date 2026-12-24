@@ -2303,6 +2303,56 @@ body { overflow-wrap: break-word; }
 :root[data-look="rihla"] .dir-seg > i:first-child:not([class]), :root[data-look="rihla"] .dir-seg > i.o + i:not([class]), :root[data-look="rihla"] .dir-seg > i.n + i:not([class]), :root[data-look="rihla"] .dir-seg > i.o + i.g, :root[data-look="rihla"] .dir-seg > i.n + i.g, :root[data-look="rihla"] .dir-seg > i:first-child.g, :root[data-look="rihla"] .m-segs > i:first-child:not(.on), :root[data-look="rihla"] .m-segs > i.on + i:not(.on) { background: var(--attn); }
 @media (prefers-reduced-motion: reduce) { :root[data-look="rihla"] .ps5:active .ps5-v, :root[data-look="rihla"] .ht:active { transform: none; } }
 
+/* ---------- خريطة الورقة (2026-12-24) ----------
+   الدايرة مكان، والطريق ترتيب استخدامهم، والمقطّع هو الرجوع من «اتجاهي» لـ«الخطة». نفسها في الشكلين. */
+.hdr-map { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -8px 0; margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.wm-sh .sh-body { gap: 8px; padding: 0 16px 8px; overflow-x: clip; }
+.wm-hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.wm { position: relative; width: 343px; margin: 0 auto; }
+.wm-topo { position: absolute; top: 0; left: -16px; width: 375px; height: 100%; pointer-events: none; -webkit-mask: linear-gradient(#0000, #000 8%, #000 92%, #0000); mask: linear-gradient(#0000, #000 8%, #000 92%, #0000); }
+.wm-bg { position: absolute; inset: 0; overflow: visible; }
+.wm-bg path { fill: none; stroke-linecap: round; }
+.wm-bg .road { stroke: var(--rd); stroke-width: 12; }
+.wm-bg .rback, .wm-bg .rarr { stroke: var(--muted); stroke-width: 1.5; opacity: .7; }
+.wm-bg .rback { stroke-dasharray: 4 6; }
+.wm-bg .stones { fill: var(--bg); }
+.wm-bg .stones.nx { fill: var(--attn-m); }
+.wm-n { position: absolute; top: calc(var(--y) - 28px); display: flex; align-items: center; gap: 12px; height: 56px; padding: 0; border: 0; background: none; color: var(--ink); text-align: start; }
+.wm-n.r { right: 47px; left: 0; }
+.wm-n.l { left: 47px; right: 0; flex-direction: row-reverse; text-align: end; }
+.wm-d { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 52px; border-radius: 50%; background: var(--surf); box-shadow: inset 0 0 0 1.5px var(--line2), 0 4px 0 var(--lip); }
+.wm-d > .ico, .wm-d > .ic { width: 24px; height: 24px; }
+.wm-d.sm { width: 40px; height: 40px; box-shadow: inset 0 0 0 1px var(--line2), 0 2px 0 var(--lip); }
+.wm-d.sm > .ico, .wm-d.sm > .ic { width: 20px; height: 20px; }
+.wm-n.here .wm-d { background: var(--ink); color: var(--bg); box-shadow: 0 4px 0 var(--pri-lip); }
+.wm-n.best .wm-d { color: var(--attn); box-shadow: inset 0 0 0 2.5px var(--attn-m), 0 4px 0 var(--lip); }
+.wm-n[aria-pressed="true"]:not(.best) .wm-d, .wm-s[aria-pressed="true"] .wm-d { outline: 2px solid var(--ink); outline-offset: 4px; }
+.wm-n:active .wm-d, .wm-s:active .wm-d { transform: translateY(2px); }
+.wm-l { display: flex; flex-direction: column; gap: 2px; }
+.wm-n.nt .wm-l { max-width: 132px; }
+.wm-l b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 600 16px/1.4 var(--disp); }
+.wm-n.l .wm-l b { justify-content: flex-end; }
+.wm-l small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.wm-l em { font: 600 12px/1 var(--sans); }
+.wm-best { padding: 4px 8px; border-radius: var(--r-pill); background: var(--attn); color: var(--on-amber); }
+.wm-ok { position: absolute; left: -2px; bottom: -2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--done); color: var(--on-done); box-shadow: 0 0 0 2px var(--bg); }
+.wm-ok .ic { width: 12px; height: 12px; stroke-width: 3; }
+.wm-hint .wm-ok { position: static; display: inline-grid; margin: 0 4px; vertical-align: -3px; box-shadow: none; }
+.wm-loop { position: absolute; left: 24px; top: calc(var(--y) - 16px); font-size: 12px; line-height: 1.4; color: var(--muted); text-align: start; }
+.wm-side { display: flex; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wm-s { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0; border: 0; background: none; color: var(--ink); }
+.wm-s b { font-size: 14px; }
+.wm-card { width: 100%; }
+.wm-card p { margin: 0; }
+.wm-q { font: 600 20px/1.4 var(--disp); }
+.wm-t { padding-top: 4px; font-size: 14px; line-height: 1.6; }
+.wm-in { padding: 4px 0 12px; font-size: 12px; color: var(--muted); }
+@media (max-width: 374px) {
+  .wm { left: 12px; margin: 0; }
+  .wm-bg .rback, .wm-bg .rarr, .wm-loop { display: none; }
+  .wm-s { flex-direction: column; gap: 4px; min-width: 64px; }
+}
+
 /* ---------- اختيار الشكل في الإعدادات (2026-12-24) ----------
    كل كارت بيترسم بألوان شكله هو، في الفاتح والغامق، مهما كان الشكل الشغّال. */
 .tk-hajari, .tk-rihla { --pri: var(--ink); --done: var(--mint); --attn: var(--amber-m); color: var(--ink); }

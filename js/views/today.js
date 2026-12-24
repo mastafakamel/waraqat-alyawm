@@ -86,6 +86,7 @@ export function renderHeader(s, ctx = {}) {
       <button class="wk-pill" type="button" data-act="month" data-mode="week" aria-label="الأسبوع ${fmtNum(wNum)}، ${weekRange(wKeys)}، افتح مقارنة الأسبوع">
         <b>الأسبوع ${fmtNum(wNum)}</b> مقارنة
       </button>
+      <button class="hdr-map" type="button" data-act="map">${ic(P.map)}خريطة الورقة</button>
       <span class="saved" data-out="saved"></span>
     </div>
     <div class="wk" role="group" aria-label="أسبوع من السبت للجمعة">${days}</div>${away}`;

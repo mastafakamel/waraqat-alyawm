@@ -15,7 +15,7 @@ import { rangePickSheet, rangeCountLine, rangeReviewSheet, rangeSizeLine, report
 import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig, saveReport, updateReport, deleteReport, restoreReport } from './journal-store.js';
 import { PROFILE_SECTIONS, TONE_SUGGESTION, computedProfileLines, profileFilled, profileText } from './profile.js';
 import { profileSheet, profileCount } from './views/profile.js';
-import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf } from './logic.js';
+import { decisionStatus, followUpLine, has, journalWeek, periodDay, dayKeyAt, avgOf, daySlots, prayerSummary } from './logic.js';
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
 } from './sync.js';
@@ -37,12 +37,13 @@ import { svNewSheet, svSheet, svInfo } from './views/savings.js';
 import { acNewSheet, acSheet, acInfo, acCtx, trSheet, trPick } from './views/accounts.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
-import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF } from './views/today.js';
+import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom } from './views/today.js';
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
-import { minsOn, safeUrl } from './line.js';
+import { isNight, minsOn, safeUrl } from './line.js';
 import { isRihla, setLook } from './look.js';
 import { pointsSheet } from './views/game.js';
+import { worldSheet, worldState, worldCard } from './views/world.js';
 import { renderTime, hourSheet, updateHourSheet } from './views/time.js';
 import {
   renderPlan, planHeader, filterSheet, updateFilterSheet, projectSwapSheet, taskLimitSheet, nextProjectSheet,
@@ -2801,6 +2802,40 @@ async function goTo(key) {
   return true;
 }
 
+// ---------- خريطة الورقة ----------
+const nightNow = () => isNight(dayDataNow(state.today), state.today, { today: state.today, now: minsOn(Date.now(), state.today) });
+function worldNow() {
+  const sys = sysNow();
+  const chains = chainsNow();
+  const day = dayDataNow(state.today);
+  const habits = activeHabits(state.settings);
+  const night = nightNow();
+  const period = periodOf(state.periods, state.today);
+  const here = state.tab === 'tasks' ? (ui.planView === 'areas' ? 'life' : 'plan')
+    : state.tab === 'day' ? (dayRoom(ui.room, night) === 'close' ? 'close' : 'day') : state.tab;
+  return worldState({
+    here, night, closed: has(day.closed), line: line.line(chains), projects: chains.length, tasks: sys.todayOpen?.list?.length || 0,
+    slots: daySlots(day).filter((x) => x.c).length, prayers: prayerSummary(day).count,
+    habits: habits.filter((h) => +day[h.k] > 0).length, habitsOf: habits.length,
+    moved: gameFor(chains).week.n, period: periodDay(period, state.today),
+    spent: (day.exp || []).length, ideas: state.ideas.filter((i) => i.at && dayKeyAt(new Date(i.at), state.settings.dayStart) === state.today).length,
+    review: new Date(`${state.today}T12:00:00`).getDay() === 5,
+  });
+}
+async function goPlace(id) {
+  if (id === 'set') return openSettings();
+  requestClose();
+  line.settle();
+  state.tab = { life: 'tasks', plan: 'tasks', close: 'day' }[id] || id;
+  if (state.tab === 'tasks') ui.planView = id === 'life' ? 'areas' : 'now';
+  if (state.tab === 'day' || state.tab === 'time') await goTo(state.today);
+  if (state.tab === 'day') {
+    ui.room = { v: id === 'close' ? 'close' : 'habits', def: nightNow() ? 'close' : 'habits' };
+  }
+  render();
+  return window.scrollTo(0, 0);
+}
+
 // ---------- sheet الشهر ----------
 function openMonth(weekly = false) {
   ui.month = state.cur;
@@ -4182,6 +4217,12 @@ document.addEventListener('click', async (e) => {
     }
     // خريطة اللعبة كاملة: المستوى والسلسلة والدروع، ونقط اليوم، والمحطات، والشارات
     case 'points': return openSheet(pointsSheet(gameFor(), { isToday: state.cur === state.today }));
+    // ---------- خريطة الورقة ----------
+    case 'map': openSheet(worldSheet(worldNow())); return sheetEl().classList.add('j-full', 'wm-sh');
+    case 'wmpick':
+      $$('[data-act="wmpick"]', sheetEl()).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      return setHtml(sheetEl().querySelector('.wm-card'), worldCard(b.dataset.v));
+    case 'wmgo': return goPlace(b.dataset.v);
     case 'room':
       ui.room = { v: b.dataset.v, def: b.closest('.day-rooms')?.dataset.def || 'habits' };
       render();
