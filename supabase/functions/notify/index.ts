@@ -4,7 +4,7 @@
 //   ١. اختبار من التطبيق: POST { action: 'test' } بجلسة المستخدم (Authorization + apikey).
 //      الدالة بتتأكد من الجلسة عند Supabase Auth وتبعت إشعار تجريبي لأجهزة المستخدم ده بس.
 //   ٢. جدولة تلقائية (pg_cron كل ٥ دقايق): POST بهيدر x-cron-secret = CRON_SECRET.
-//      بتشيك على المشتركين في push_subs وتبعت بس للعادات اللي جه وقتها ولسه ماتعملتش + ملخص الصبح + قفلة اليوم.
+//      بتشيك على المشتركين في push_subs وتبعت بس للعادات اللي جه وقتها ولسه ماتعملتش + تنبيهات السطر (٣ بالكتير في اليوم).
 //
 // الإعدادات (Edge Functions ← Secrets):
 //   VAPID_PUBLIC_KEY   المفتاح العام (نفس اللي في js/config.js)
@@ -16,7 +16,6 @@
 
 const ORIGINS = ['https://mastafakamel.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'];
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const AR_DIG = '٠١٢٣٤٥٦٧٨٩';
 const WINDOW_MIN = 15; // نافذة الإرسال بالدقايق (مع pg_cron كل ٥ دقايق)
 
 const DEFAULT_HABITS = [
@@ -31,10 +30,7 @@ const DEFAULT_HABITS = [
 ];
 
 const enc = new TextEncoder();
-const toAr = (n: number) => String(n).replace(/\d/g, (d) => AR_DIG[+d]);
 
-// قيم العادة في اليوم (زي logic.js): 2 تم، 1 جزئي، -1 «لأ» (قلت إنك معملتهاش)، والفاضي = ماتسجلتش
-const HABIT_NO = -1;
 /** نفس has في logic.js: الخانة فيها إجابة (تم أو جزئي أو «لأ»). */
 function has(v: unknown): boolean {
   if (v === undefined || v === null) return false;
@@ -159,6 +155,13 @@ export function localClock(now: Date, tz = 'Africa/Cairo', dayStart = 4): { toda
   return { today: ymd, hhmm };
 }
 
+/** اليوم اللي قبله: «سطر بكرة» مكتوب في صفحته. */
+function dayBefore(ymd: string): string {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 function timeWindowMatch(target: string, nowHHMM: string, windowMin = WINDOW_MIN): boolean {
   if (!HHMM_RE.test(target || '') || !HHMM_RE.test(nowHHMM || '')) return false;
   const toM = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
@@ -166,38 +169,144 @@ function timeWindowMatch(target: string, nowHHMM: string, windowMin = WINDOW_MIN
   return diff >= 0 && diff < windowMin;
 }
 
-interface TaskItem { id: string; t: string; pri?: boolean; due?: string; done?: boolean; at?: number }
 interface HabitItem { k: string; n: string; on?: boolean; rem?: string }
 
-function openTodayTasks(tasks: TaskItem[], today: string): TaskItem[] {
-  const byPri = (a: TaskItem, b: TaskItem) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (a.at || 0) - (b.at || 0);
-  return (tasks || []).filter((t) => !t.done && !!t.due && t.due <= today).sort(byPri);
+// <line-nudges> النص من هنا لـ </line-nudges> واحد بالحرف في js/logic.js وsupabase/functions/notify/index.ts (الاختبار بيقارنهم)
+/**
+ * تنبيهات «السطر»، ٣ بالكتير في اليوم، ومربوطة بصحيانك مش بساعة ثابتة:
+ *   line   سطر النهارده بعد الصحيان بـ ٤٠ دقيقة. ومن غير صحيان لحد ٢:٣٠ الضهر: «نسجّل النوم؟»
+ *   mid    بدأت وعدّى وقت السطر بنص ساعة، أو ٥ ساعات من غير أي تسجيل
+ *   close  القفلة: ١٤ ساعة بعد الصحيان، بين ٩ بالليل و٢
+ * touched آخر كتابة في صفحة النهارده: طول ما إنت بتستخدم الورقة مفيش تنبيه. والتكرار بيمنعه push_log.
+ */
+export function lineNudges({ notify = {}, day = {}, prev = {}, goals = [], today, hhmm, dayStart = 4, nowMs = 0, touched = 0, sent = new Set() }) {
+  const full = (v) => (v && typeof v === 'object' ? Object.values(v).some(Boolean) : String(v ?? '').trim() !== '' && v !== 0);
+  const txt = (v) => String(v ?? '').trim();
+  const mins = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(txt(v)); return m ? +m[1] * 60 + +m[2] : null; };
+  const ar = (n) => String(n).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]);
+  const clock = (m) => {
+    const t = ((m % 1440) + 1440) % 1440;
+    const h = Math.floor(t / 60);
+    return `${ar(h % 12 || 12)}${t % 60 ? `:${ar(String(t % 60).padStart(2, '0'))}` : ''} ${h < 12 ? 'ص' : 'م'}`;
+  };
+  const clockNow = mins(hhmm);
+  if (clockNow == null || full(day.closed)) return [];
+  const now = clockNow < dayStart * 60 ? clockNow + 1440 : clockNow; // بعد نص الليل لسه نفس اليوم
+  const quiet = touched > 0 ? (nowMs - touched) / 60000 : 1440;
+  const wake = mins(day.wake);
+  const night = wake == null ? 1260 : Math.min(Math.max(wake + 840, 1260), 1560);
+  const run = day.run && day.run.at > 0 && !day.run.end ? day.run : null;
+  const on = (k) => notify[k] !== false && !sent.has(k);
+  const base = { today, url: './?open=quick' };
+  const openBtn = { action: 'open-app', title: 'افتح الورقة' };
+
+  const stepOf = (g, s) => (goals.find((x) => String(x.id) === String(g || ''))?.steps || []).find((x) => String(x.id) === String(s || ''));
+  // سطر النهارده: اللي بدّلته، وإلا اللي اخترته امبارح ولسه مفتوح. ومن غير اختيار مابنخمّنش اسمه
+  const pick = [
+    day.ln && { t: day.ln.t, g: day.ln.g, s: day.ln.s },
+    { t: prev.nextp, g: prev.npGid, s: prev.npSid, when: prev.npWhen },
+  ].find((x) => x && txt(x.t) && !stepOf(x.g, x.s)?.done);
+  const line = txt(pick?.t);
+
+  const hrs = day.hrs && typeof day.hrs === 'object' ? day.hrs : {};
+  const slots = [];
+  for (const [h, e] of Object.entries(hrs)) {
+    const at = (+h < dayStart ? +h + 24 : +h) * 60;
+    if (e?.c) slots.push({ at, to: at + (e.b ? 30 : 60), c: e.c });
+    if (e?.b?.c) slots.push({ at: at + 30, to: at + 60, c: e.b.c });
+  }
+
+  if (now >= night) {
+    // يوم فاضي خالص مالوش قفلة، واللي شغّال دلوقتي مايتقاطعش
+    if (!on('close') || run || quiet < 10 || now >= Math.min(night + 120, 1590) || !Object.values(day).some(full)) return [];
+    const from = goals.find((x) => String(x.id) === String(day.ln?.g || pick?.g || ''));
+    const next = txt(day.nextp) || (full(day.npDone) ? '' : line) || txt((from?.steps || []).find((x) => !x.done)?.t);
+    return [{
+      key: 'close',
+      payload: {
+        ...base, kind: 'close', t: next, tag: 'line-close',
+        title: next ? `بكرة: ${next}` : 'نقفل اليوم؟',
+        body: next ? 'تمام كده؟ دوسة واحدة وتنام.' : 'دوسة واحدة، وسطر بكرة معاها.',
+        actions: [...(next ? [{ action: 'line-close', title: 'تمام، اقفل يومي' }] : []), openBtn],
+      },
+    }];
+  }
+
+  if (run) {
+    const mm = (nowMs - run.at) / 60000;
+    if (!on('mid') || mm < 75 || mm > 360 || quiet < 30) return [];
+    return [{
+      key: 'mid',
+      payload: {
+        ...base, kind: 'run', at: run.at, tag: 'line-mid',
+        title: `بدأت ${txt(run.t)} الساعة ${clock(Math.round(now - mm))}`,
+        body: 'عملت إيه فيه؟',
+        actions: [{ action: 'line-done', title: 'خلصته' }, { action: 'line-part', title: 'عملت حتة' }],
+      },
+    }];
+  }
+
+  if (wake == null) {
+    if (!on('line') || now < 870 || now >= 930) return [];
+    return [{
+      key: 'line',
+      payload: {
+        ...base, kind: 'line', tag: 'line-start', title: 'نسجّل النوم؟',
+        body: line ? `دوسة واحدة، وبعدها ${line}.` : 'دوسة واحدة، وبعدها سطر النهارده.',
+        actions: [openBtn],
+      },
+    }];
+  }
+
+  // مربوط بالشغل أو بأول مشوار: بيستنى تسجيله، ولو ماتسجلش مفيش تنبيه
+  const tie = { work: 'work', out: 'move' }[pick?.when];
+  const free = !full(day.npDone) && !day.ln?.part && !day.run;
+  const due = tie ? slots.some((x) => x.c === tie && x.at <= now) : now >= wake + 40 && now < wake + 300;
+  if (on('line') && free && due && quiet >= 40) {
+    return [{
+      key: 'line',
+      payload: {
+        ...base, kind: 'line', tag: 'line-start',
+        title: line || 'سطر النهارده',
+        body: line ? 'اخترته امبارح. ولو يومك زحمة، ١٠ دقايق كفاية.' : 'ابدأ بحاجة واحدة، و١٠ دقايق كفاية.',
+        actions: [openBtn],
+      },
+    }];
+  }
+
+  const last = Math.max(wake, ...slots.filter((x) => x.at < now).map((x) => x.to));
+  if (on('mid') && now - last >= 300 && quiet >= 300) {
+    return [{
+      key: 'mid',
+      payload: {
+        ...base, kind: 'gap', tag: 'line-mid',
+        title: `كنت بتعمل إيه من ${clock(last)}؟`,
+        body: 'سجّله بدوسة، وكمّل يومك.',
+        actions: [openBtn],
+      },
+    }];
+  }
+  return [];
 }
+// </line-nudges>
 
 /**
  * التنبيهات المستحقة دلوقتي لمستخدم واحد. نسخة من dueReminders في js/logic.js، لأن الدالة دي بتتلزق
  * في محرر Supabase لوحدها ومش هتلاقي logic.js جنبها. والاختبار في tests/notify.test.js بيقارن
  * النسختين على نفس البيانات، فلو واحدة اتغيّرت من غير التانية بيقع.
  */
-export function buildDueForUser(args: {
-  settings: Record<string, unknown>;
-  day: Record<string, unknown>;
-  tasks: TaskItem[];
-  today: string;
-  hhmm: string;
-  sent: Set<string>;
-}) {
-  const { settings, day, tasks, today, hhmm, sent } = args;
+// deno-lint-ignore no-explicit-any
+export function buildDueForUser(args: any): Array<{ key: string; payload: Record<string, unknown> }> {
+  const { settings, day = {}, prev = {}, goals = [], today, hhmm, nowMs = 0, touched = 0, sent } = args;
   const habits: HabitItem[] = Array.isArray(settings.habits) && settings.habits.length ? settings.habits as HabitItem[] : DEFAULT_HABITS;
-  const active = habits.filter((h) => h.on !== false);
-  const notify = (settings.notify && typeof settings.notify === 'object' ? settings.notify : {}) as Record<string, unknown>;
-  const morning = notify.morning === '' || notify.morning === null ? '' : (typeof notify.morning === 'string' && HHMM_RE.test(notify.morning) ? notify.morning : '08:30');
-  const evening = notify.evening === '' || notify.evening === null ? '' : (typeof notify.evening === 'string' && HHMM_RE.test(notify.evening) ? notify.evening : '22:00');
-  const open = openTodayTasks(tasks, today);
-  const badgeCount = open.length;
+  const rn = (settings.notify && typeof settings.notify === 'object' ? settings.notify : {}) as Record<string, unknown>;
+  const notify = {
+    line: rn.line !== undefined ? !!rn.line : rn.morning !== '',
+    mid: rn.mid !== undefined ? !!rn.mid : true,
+    close: rn.close !== undefined ? !!rn.close : rn.evening !== '',
+  };
   const out: Array<{ key: string; payload: Record<string, unknown> }> = [];
-
-  for (const h of active) {
+  for (const h of habits.filter((x) => x.on !== false)) {
     if (!h.rem || !timeWindowMatch(h.rem, hhmm)) continue;
     const key = `habit:${h.k}`;
     if (sent.has(key) || has(day[h.k])) continue; // تم أو جزئي أو «لأ»: خلاص اتجاوبت
@@ -208,9 +317,8 @@ export function buildDueForUser(args: {
         k: h.k,
         rem: h.rem,
         today,
-        badgeCount,
         title: `وقت ${h.n}`,
-        body: 'لسه ماتسجلتش النهارده — تقدر تعلّمها من هنا على طول.',
+        body: 'لسه ماتسجلتش النهارده، وتقدر تعلّمها من هنا على طول.',
         tag: `habit-${h.k}`,
         url: './?open=day',
         actions: [
@@ -220,83 +328,8 @@ export function buildDueForUser(args: {
       },
     });
   }
-
-  if (morning && timeWindowMatch(morning, hhmm) && !sent.has('morning')) {
-    if (open.length) {
-      const shown = open.slice(0, 5);
-      const lines = shown.map((t) => `${t.pri ? '⚑' : '•'} ${t.t}`);
-      if (open.length > shown.length) lines.push(`+${toAr(open.length - shown.length)} مهام تانية`);
-      out.push({
-        key: 'morning',
-        payload: {
-          kind: 'tasks',
-          today,
-          badgeCount,
-          firstId: open[0].id,
-          firstDue: open[0].due,
-          firstTitle: open[0].t,
-          title: `مهام النهارده (${toAr(open.length)})`,
-          body: lines.join('\n'),
-          tag: 'today-tasks',
-          url: './?open=tasks',
-          actions: [
-            { action: 'done-task', title: '✓ خلّصت أول مهمة' },
-            { action: 'open-tasks', title: 'افتح المهام' },
-          ],
-        },
-      });
-    } else {
-      out.push({
-        key: 'morning',
-        payload: {
-          kind: 'morning',
-          today,
-          badgeCount: 0,
-          title: 'صباح الخير · ورقة اليوم',
-          body: 'مفيش مهام متسجلة للنهارده لسه — ضيف أهم حاجة تبدأ بيها يومك.',
-          tag: 'morning-empty',
-          url: './?open=newtask',
-          actions: [{ action: 'open-newtask', title: '+ مهمة جديدة' }],
-        },
-      });
-    }
-  }
-
-  if (evening && timeWindowMatch(evening, hhmm) && !sent.has('evening')) {
-    const leftHabits = active.filter((h) => !(Number(day[h.k] || 0) > 0) && Number(day[h.k]) !== HABIT_NO);
-    let body = '';
-    if (!leftHabits.length && !open.length) {
-      body = active.some((h) => Number(day[h.k]) === HABIT_NO)
-        ? 'كل عاداتك اتسجلت ومفيش مهام مفتوحة — فاضل بس تقفل يومك في ورقة اليوم.'
-        : 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
-    } else {
-      const parts: string[] = [];
-      if (leftHabits.length) {
-        const names = leftHabits.slice(0, 3).map((h) => h.n).join('، ');
-        parts.push(`${toAr(leftHabits.length)} عادات (${names}${leftHabits.length > 3 ? '…' : ''})`);
-      }
-      if (open.length) parts.push(`${toAr(open.length)} مهام مفتوحة`);
-      body = `باقي ${parts.join(' و')} — خلّص اللي تقدر عليه وقفل ورقتك.`;
-    }
-    out.push({
-      key: 'evening',
-      payload: {
-        kind: 'evening',
-        today,
-        badgeCount,
-        title: 'قفلة اليوم · ورقة اليوم',
-        body,
-        tag: 'evening-wrap',
-        url: './?open=day',
-        actions: [
-          ...(open.length ? [{ action: 'open-tasks', title: 'افتح المهام' }] : []),
-          { action: 'open-app', title: 'افتح اليوم' },
-        ],
-      },
-    });
-  }
-
-  return out;
+  const dayStart = [3, 4, 5].includes(Number(settings.dayStart)) ? Number(settings.dayStart) : 4;
+  return [...out, ...lineNudges({ notify, day, prev, goals, today, hhmm, dayStart, nowMs, touched, sent })];
 }
 
 interface PushSub { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string }
@@ -409,24 +442,26 @@ Deno.serve(async (req) => {
   for (const [uid, subs] of byUser) {
     checkedUsers += 1;
     const baseDocs: Array<{ id: string; data: Record<string, unknown> }> = await srvGet(
-      `/rest/v1/docs?select=id,data&user_id=eq.${encodeURIComponent(uid)}&id=in.(list/settings,list/tasks)`,
+      `/rest/v1/docs?select=id,data&user_id=eq.${encodeURIComponent(uid)}&id=in.(list/settings,list/goals)`,
     );
     const settings = (baseDocs.find((d) => d.id === 'list/settings')?.data || {}) as Record<string, unknown>;
-    const tasksDoc = baseDocs.find((d) => d.id === 'list/tasks')?.data || {};
-    const tasks = Array.isArray(tasksDoc.items) ? tasksDoc.items as TaskItem[] : [];
+    const goalsDoc = baseDocs.find((d) => d.id === 'list/goals')?.data || {};
+    const goals = Array.isArray(goalsDoc.items) ? goalsDoc.items : [];
     const dayStart = [3, 4, 5].includes(Number(settings.dayStart)) ? Number(settings.dayStart) : 4;
     const tz = String(((settings.notify as Record<string, unknown>) || {}).tz || 'Africa/Cairo');
     const { today, hhmm } = localClock(now, tz, dayStart);
 
     const [dayRows, logRows] = await Promise.all([
-      srvGet(`/rest/v1/docs?select=data&user_id=eq.${encodeURIComponent(uid)}&id=eq.${encodeURIComponent(`day/${today}`)}`),
+      srvGet(`/rest/v1/docs?select=id,data,updated_at&user_id=eq.${encodeURIComponent(uid)}&id=in.(day/${today},day/${dayBefore(today)})`),
       srvGet(`/rest/v1/push_log?select=kind&user_id=eq.${encodeURIComponent(uid)}&day=eq.${encodeURIComponent(today)}`),
     ]);
-    const day = (dayRows?.[0]?.data || {}) as Record<string, unknown>;
+    const row = (key: string) => (dayRows || []).find((x: { id: string }) => x.id === `day/${key}`);
+    const day = (row(today)?.data || {}) as Record<string, unknown>;
+    const prev = (row(dayBefore(today))?.data || {}) as Record<string, unknown>;
     const sentSet = new Set<string>((logRows || []).map((r: { kind: string }) => r.kind));
 
     // سجلات الإصدار السابق (بدون بصمة) تظل سارية حتى نهاية اليوم.
-    const due = buildDueForUser({ settings, day, tasks, today, hhmm, sent: sentSet });
+    const due = buildDueForUser({ settings, day, prev, goals, today, hhmm, nowMs: now.getTime(), touched: Number(row(today)?.updated_at) || 0, sent: sentSet });
     for (const item of due) {
       for (const sub of subs) {
         try {

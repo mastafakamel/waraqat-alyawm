@@ -51,19 +51,8 @@ export function haptic(kind = 'tap') {
   } catch { /* مش مدعوم */ }
 }
 
-/** رقم المهام المفتوحة للنهارده على أيقونة التطبيق. */
-export async function updateAppBadge(tasks = state.tasks, today = state.today, settings = state.settings) {
-  try {
-    if (!('setAppBadge' in navigator)) return;
-    if (settings?.notify?.badge === false || (await getDoc(prefsId, { checked: true }))?.data?.paused) {
-      await navigator.clearAppBadge();
-      return;
-    }
-    const n = groupTasks(tasks, today).today.length;
-    if (n > 0) await navigator.setAppBadge(n);
-    else await navigator.clearAppBadge();
-  } catch { /* مش مدعوم */ }
-}
+/** رقم الأيقونة اتشال (2026-12-24): بيتمسح لو لسه باقي من نسخة قديمة. */
+export const clearOldBadge = () => navigator.clearAppBadge?.().catch(() => {});
 
 /** يثبّت أو يحدّث أو يقفل إشعار «مهام النهارده» في ستارة الإشعارات. */
 export async function syncPinnedTasks(tasks = state.tasks, today = state.today, settings = state.settings, { force = false } = {}) {

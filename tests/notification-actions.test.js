@@ -33,8 +33,9 @@ function worker(respond) {
   const click = data => fire('notificationclick', {
     action: data.kind === 'tasks' ? 'done-task' : 'done-habit', notification: { data, close() {} },
   });
+  const line = (action, data) => fire('notificationclick', { action, notification: { data, close() {} } });
   const push = () => fire('push', { data: { json: () => ({ title: 'private' }) } });
-  return { docs, put, click, push, shown, uploads, today: sw.dayKeyNow() };
+  return { docs, put, click, line, push, shown, uploads, today: sw.dayKeyNow() };
 }
 
 test('إشعار مهمة قديمة أو مكررة لا ينجز مهمة تانية ولا مهمة اتأجلت', async () => {
@@ -128,4 +129,16 @@ test('الخلفية تحترم الحصة المشتركة وتحتفظ بال�
     assert.equal(docs.get('local/quota').data.n, 400);
     assert.equal(docs.get('list/tasks').dirty, 1);
   }
+});
+
+test('زرار تنبيه السطر: بيسيب الطلب للتطبيق ويفتحه، ومابيلمسش اليوم بنفسه', async () => {
+  const { docs, put, today, line } = worker();
+  put(`day/${today}`, { run: { at: 5, t: 'فيديو ١٠' } });
+  await line('line-done', { kind: 'run', today, at: 5 });
+  assert.equal(docs.get(`day/${today}`).dirty, 0);
+  const { act, at, today: on } = docs.get('local/lineAct').data;
+  assert.deepEqual([act, at, on], ['done', 5, today]);
+  docs.delete('local/lineAct');
+  await line('line-close', { kind: 'habit', today });
+  assert.ok(!docs.has('local/lineAct'), 'زرار مش بتاع النوع ده');
 });

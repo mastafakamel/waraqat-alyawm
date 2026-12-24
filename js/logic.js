@@ -111,7 +111,6 @@ export const DEFAULT_NOTIFY = {
   tasksPin: false,
   morning: '08:30',
   evening: '22:00',
-  badge: true,
   haptic: true,
   tz: 'Africa/Cairo',
 };
@@ -199,7 +198,10 @@ export function normalizeSettings(raw) {
     tasksPin: rn.tasksPin !== undefined ? !!rn.tasksPin : DEFAULT_NOTIFY.tasksPin,
     morning: optTime(rn.morning, DEFAULT_NOTIFY.morning),
     evening: optTime(rn.evening, DEFAULT_NOTIFY.evening),
-    badge: rn.badge !== undefined ? !!rn.badge : DEFAULT_NOTIFY.badge,
+    // تنبيهات السطر. اللي كان قافل ملخص الصبح أو تذكير القفلة بيفضل قافلهم
+    line: rn.line !== undefined ? !!rn.line : rn.morning !== '',
+    mid: rn.mid !== undefined ? !!rn.mid : true,
+    close: rn.close !== undefined ? !!rn.close : rn.evening !== '',
     haptic: rn.haptic !== undefined ? !!rn.haptic : DEFAULT_NOTIFY.haptic,
     tz: typeof rn.tz === 'string' && rn.tz.trim() ? rn.tz.trim() : DEFAULT_NOTIFY.tz,
   };
@@ -3991,14 +3993,129 @@ export function timeWindowMatch(targetHHMM, nowHHMM, windowMin = 15) {
   return diff >= 0 && diff < windowMin;
 }
 
-/** التنبيهات المستحقة دلوقتي لمستخدم واحد (العادات الناقصة + ملخص الصبح + قفلة اليوم). */
-export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, sent = new Set(), windowMin = 15 }) {
+// <line-nudges> النص من هنا لـ </line-nudges> واحد بالحرف في js/logic.js وsupabase/functions/notify/index.ts (الاختبار بيقارنهم)
+/**
+ * تنبيهات «السطر»، ٣ بالكتير في اليوم، ومربوطة بصحيانك مش بساعة ثابتة:
+ *   line   سطر النهارده بعد الصحيان بـ ٤٠ دقيقة. ومن غير صحيان لحد ٢:٣٠ الضهر: «نسجّل النوم؟»
+ *   mid    بدأت وعدّى وقت السطر بنص ساعة، أو ٥ ساعات من غير أي تسجيل
+ *   close  القفلة: ١٤ ساعة بعد الصحيان، بين ٩ بالليل و٢
+ * touched آخر كتابة في صفحة النهارده: طول ما إنت بتستخدم الورقة مفيش تنبيه. والتكرار بيمنعه push_log.
+ */
+export function lineNudges({ notify = {}, day = {}, prev = {}, goals = [], today, hhmm, dayStart = 4, nowMs = 0, touched = 0, sent = new Set() }) {
+  const full = (v) => (v && typeof v === 'object' ? Object.values(v).some(Boolean) : String(v ?? '').trim() !== '' && v !== 0);
+  const txt = (v) => String(v ?? '').trim();
+  const mins = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(txt(v)); return m ? +m[1] * 60 + +m[2] : null; };
+  const ar = (n) => String(n).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]);
+  const clock = (m) => {
+    const t = ((m % 1440) + 1440) % 1440;
+    const h = Math.floor(t / 60);
+    return `${ar(h % 12 || 12)}${t % 60 ? `:${ar(String(t % 60).padStart(2, '0'))}` : ''} ${h < 12 ? 'ص' : 'م'}`;
+  };
+  const clockNow = mins(hhmm);
+  if (clockNow == null || full(day.closed)) return [];
+  const now = clockNow < dayStart * 60 ? clockNow + 1440 : clockNow; // بعد نص الليل لسه نفس اليوم
+  const quiet = touched > 0 ? (nowMs - touched) / 60000 : 1440;
+  const wake = mins(day.wake);
+  const night = wake == null ? 1260 : Math.min(Math.max(wake + 840, 1260), 1560);
+  const run = day.run && day.run.at > 0 && !day.run.end ? day.run : null;
+  const on = (k) => notify[k] !== false && !sent.has(k);
+  const base = { today, url: './?open=quick' };
+  const openBtn = { action: 'open-app', title: 'افتح الورقة' };
+
+  const stepOf = (g, s) => (goals.find((x) => String(x.id) === String(g || ''))?.steps || []).find((x) => String(x.id) === String(s || ''));
+  // سطر النهارده: اللي بدّلته، وإلا اللي اخترته امبارح ولسه مفتوح. ومن غير اختيار مابنخمّنش اسمه
+  const pick = [
+    day.ln && { t: day.ln.t, g: day.ln.g, s: day.ln.s },
+    { t: prev.nextp, g: prev.npGid, s: prev.npSid, when: prev.npWhen },
+  ].find((x) => x && txt(x.t) && !stepOf(x.g, x.s)?.done);
+  const line = txt(pick?.t);
+
+  const hrs = day.hrs && typeof day.hrs === 'object' ? day.hrs : {};
+  const slots = [];
+  for (const [h, e] of Object.entries(hrs)) {
+    const at = (+h < dayStart ? +h + 24 : +h) * 60;
+    if (e?.c) slots.push({ at, to: at + (e.b ? 30 : 60), c: e.c });
+    if (e?.b?.c) slots.push({ at: at + 30, to: at + 60, c: e.b.c });
+  }
+
+  if (now >= night) {
+    // يوم فاضي خالص مالوش قفلة، واللي شغّال دلوقتي مايتقاطعش
+    if (!on('close') || run || quiet < 10 || now >= Math.min(night + 120, 1590) || !Object.values(day).some(full)) return [];
+    const from = goals.find((x) => String(x.id) === String(day.ln?.g || pick?.g || ''));
+    const next = txt(day.nextp) || (full(day.npDone) ? '' : line) || txt((from?.steps || []).find((x) => !x.done)?.t);
+    return [{
+      key: 'close',
+      payload: {
+        ...base, kind: 'close', t: next, tag: 'line-close',
+        title: next ? `بكرة: ${next}` : 'نقفل اليوم؟',
+        body: next ? 'تمام كده؟ دوسة واحدة وتنام.' : 'دوسة واحدة، وسطر بكرة معاها.',
+        actions: [...(next ? [{ action: 'line-close', title: 'تمام، اقفل يومي' }] : []), openBtn],
+      },
+    }];
+  }
+
+  if (run) {
+    const mm = (nowMs - run.at) / 60000;
+    if (!on('mid') || mm < 75 || mm > 360 || quiet < 30) return [];
+    return [{
+      key: 'mid',
+      payload: {
+        ...base, kind: 'run', at: run.at, tag: 'line-mid',
+        title: `بدأت ${txt(run.t)} الساعة ${clock(Math.round(now - mm))}`,
+        body: 'عملت إيه فيه؟',
+        actions: [{ action: 'line-done', title: 'خلصته' }, { action: 'line-part', title: 'عملت حتة' }],
+      },
+    }];
+  }
+
+  if (wake == null) {
+    if (!on('line') || now < 870 || now >= 930) return [];
+    return [{
+      key: 'line',
+      payload: {
+        ...base, kind: 'line', tag: 'line-start', title: 'نسجّل النوم؟',
+        body: line ? `دوسة واحدة، وبعدها ${line}.` : 'دوسة واحدة، وبعدها سطر النهارده.',
+        actions: [openBtn],
+      },
+    }];
+  }
+
+  // مربوط بالشغل أو بأول مشوار: بيستنى تسجيله، ولو ماتسجلش مفيش تنبيه
+  const tie = { work: 'work', out: 'move' }[pick?.when];
+  const free = !full(day.npDone) && !day.ln?.part && !day.run;
+  const due = tie ? slots.some((x) => x.c === tie && x.at <= now) : now >= wake + 40 && now < wake + 300;
+  if (on('line') && free && due && quiet >= 40) {
+    return [{
+      key: 'line',
+      payload: {
+        ...base, kind: 'line', tag: 'line-start',
+        title: line || 'سطر النهارده',
+        body: line ? 'اخترته امبارح. ولو يومك زحمة، ١٠ دقايق كفاية.' : 'ابدأ بحاجة واحدة، و١٠ دقايق كفاية.',
+        actions: [openBtn],
+      },
+    }];
+  }
+
+  const last = Math.max(wake, ...slots.filter((x) => x.at < now).map((x) => x.to));
+  if (on('mid') && now - last >= 300 && quiet >= 300) {
+    return [{
+      key: 'mid',
+      payload: {
+        ...base, kind: 'gap', tag: 'line-mid',
+        title: `كنت بتعمل إيه من ${clock(last)}؟`,
+        body: 'سجّله بدوسة، وكمّل يومك.',
+        actions: [openBtn],
+      },
+    }];
+  }
+  return [];
+}
+// </line-nudges>
+
+/** التنبيهات المستحقة دلوقتي لمستخدم واحد: العادات اللي حطيت لها ميعاد، وتنبيهات السطر. */
+export function dueReminders({ settings, day = {}, prev = {}, goals = [], today, nowHHMM, nowMs = 0, touched = 0, sent = new Set(), windowMin = 15 }) {
   const cfg = normalizeSettings(settings);
   const out = [];
-  const openTasks = groupTasks(tasks, today).today;
-  const badgeCount = openTasks.length;
-
-  // ١. تنبيهات العادات اللي جه وقتها ولسه ماتسجلتش النهارده
   for (const h of activeHabits(cfg)) {
     if (!h.rem || !timeWindowMatch(h.rem, nowHHMM, windowMin)) continue;
     const key = `habit:${h.k}`;
@@ -4010,9 +4127,8 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
         k: h.k,
         rem: h.rem,
         today,
-        badgeCount,
         title: `وقت ${h.n}`,
-        body: 'لسه ماتسجلتش النهارده — تقدر تعلّمها من هنا على طول.',
+        body: 'لسه ماتسجلتش النهارده، وتقدر تعلّمها من هنا على طول.',
         tag: `habit-${h.k}`,
         url: './?open=day',
         actions: [
@@ -4022,75 +4138,7 @@ export function dueReminders({ settings, day = {}, tasks = [], today, nowHHMM, s
       },
     });
   }
-
-  // ٢. ملخص الصبح بالمهام
-  if (cfg.notify.morning && timeWindowMatch(cfg.notify.morning, nowHHMM, windowMin) && !sent.has('morning')) {
-    const tn = buildTasksNotification(tasks, today);
-    out.push({
-      key: 'morning',
-      payload: tn
-        ? {
-            kind: 'tasks',
-            today,
-            badgeCount,
-            firstId: tn.firstId,
-            firstDue: tn.firstDue,
-            firstTitle: tn.firstTitle,
-            title: tn.title,
-            body: tn.body,
-            tag: 'today-tasks',
-            url: './?open=tasks',
-            actions: tn.actions,
-          }
-        : {
-            kind: 'morning',
-            today,
-            badgeCount: 0,
-            title: 'صباح الخير · ورقة اليوم',
-            body: 'مفيش مهام متسجلة للنهارده لسه — ضيف أهم حاجة تبدأ بيها يومك.',
-            tag: 'morning-empty',
-            url: './?open=newtask',
-            actions: [{ action: 'open-newtask', title: '+ مهمة جديدة' }],
-          },
-    });
-  }
-
-  // ٣. تذكير قفلة اليوم (العادات والمهام المتبقية)
-  if (cfg.notify.evening && timeWindowMatch(cfg.notify.evening, nowHHMM, windowMin) && !sent.has('evening')) {
-    const leftHabits = activeHabits(cfg).filter((h) => !(+day[h.k] > 0) && +day[h.k] !== HABIT_NO);
-    let body = '';
-    if (!leftHabits.length && !openTasks.length) {
-      body = habitsNo(day, cfg)
-        ? 'كل عاداتك اتسجلت ومفيش مهام مفتوحة — فاضل بس تقفل يومك في ورقة اليوم.'
-        : 'عاش! خلّصت كل عاداتك ومهامك النهارده — فاضل بس تقفل يومك في ورقة اليوم.';
-    } else {
-      const parts = [];
-      if (leftHabits.length) {
-        const names = leftHabits.slice(0, 3).map((h) => h.n).join('، ');
-        parts.push(`${fmtNum(leftHabits.length)} عادات (${names}${leftHabits.length > 3 ? '…' : ''})`);
-      }
-      if (openTasks.length) parts.push(`${fmtNum(openTasks.length)} مهام مفتوحة`);
-      body = `باقي ${parts.join(' و')} — خلّص اللي تقدر عليه وقفل ورقتك.`;
-    }
-    out.push({
-      key: 'evening',
-      payload: {
-        kind: 'evening',
-        today,
-        badgeCount,
-        title: 'قفلة اليوم · ورقة اليوم',
-        body,
-        tag: 'evening-wrap',
-        url: './?open=day',
-        actions: [
-          ...(openTasks.length ? [{ action: 'open-tasks', title: 'افتح المهام' }] : []),
-          { action: 'open-app', title: 'افتح اليوم' },
-        ],
-      },
-    });
-  }
-
-  return out;
+  return [...out, ...lineNudges({ notify: cfg.notify, day, prev, goals, today, hhmm: nowHHMM, dayStart: cfg.dayStart, nowMs, touched, sent })];
 }
 
 // ---------- المسودة: اللي اتكتب في فورم ماتحفظش مايضيعش لما تقفل (2026-12-04) ----------

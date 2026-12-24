@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '492d213598';
+const VERSION = '092c45ad85';
 const FILES = [
   './',
   'index.html',
@@ -165,13 +165,8 @@ function openTodayTasks(items, today) {
   return (items || []).filter((t) => !t.done && t.due && t.due <= today).sort(byPri);
 }
 
-async function setBadgeSafe(count, badgeOn = true) {
-  try {
-    if (!self.navigator?.setAppBadge) return;
-    if (!badgeOn || !count) await self.navigator.clearAppBadge();
-    else await self.navigator.setAppBadge(count);
-  } catch { /* مش مدعوم */ }
-}
+/** رقم الأيقونة اتشال (2026-12-24): بيتمسح لو لسه باقي من نسخة قديمة. */
+const noBadge = () => self.navigator?.clearAppBadge?.().catch(() => {});
 
 async function notifyClients(msg) {
   const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -246,9 +241,8 @@ async function bgPushDocs(docs) {
   } catch { /* محفوظة في IndexedDB وهتترفع أول ما التطبيق يفتح */ }
 }
 
-async function showTodayTasksNotif(items, today, { badgeOn = true, silent = true } = {}) {
+async function showTodayTasksNotif(items, today, { silent = true } = {}) {
   const open = openTodayTasks(items, today);
-  await setBadgeSafe(open.length, badgeOn);
   if (!open.length) return false;
   const shown = open.slice(0, 5);
   const lines = shown.map((t) => `${t.pri ? '⚑' : '•'} ${t.t}`);
@@ -275,14 +269,12 @@ async function showTodayTasksNotif(items, today, { badgeOn = true, silent = true
 async function completeTaskFromNotif({ firstId, today: shownDay, firstTitle, firstDue, body }) {
   const setDoc = await idbGet('list/settings');
   const dayStart = [3, 4, 5].includes(+setDoc?.data?.dayStart) ? +setDoc.data.dayStart : 4;
-  const badgeOn = setDoc?.data?.notify?.badge !== false;
   const today = dayKeyNow(dayStart);
   if (!firstId || shownDay !== today) return openApp('./?open=tasks');
-  let target, remaining;
+  let target;
   const nextDoc = await idbUpdate('list/tasks', doc => {
     const items = doc?.data?.items || [];
-    remaining = openTodayTasks(items, today);
-    target = remaining.find(t => t.id === firstId);
+    target = openTodayTasks(items, today).find(t => t.id === firstId);
     if (!target) return null;
     // الإصدارات القديمة من دالة الإرسال كانت بتبعت العنوان في أول سطر فقط.
     if (firstDue == null ? body?.split('\n')[0] !== `${target.pri ? '⚑' : '•'} ${target.t}`
@@ -292,9 +284,9 @@ async function completeTaskFromNotif({ firstId, today: shownDay, firstTitle, fir
     target.dAt = Date.now();
     return { ...doc, updatedAt: Math.max(Date.now(), (doc.updatedAt || 0) + 1), dirty: 1 };
   });
-  if (!nextDoc) return setBadgeSafe(remaining.length, badgeOn);
+  if (!nextDoc) return;
   const { items } = nextDoc.data;
-  const hasMore = await showTodayTasksNotif(items, today, { badgeOn, silent: true });
+  const hasMore = await showTodayTasksNotif(items, today);
   if (!hasMore) {
     await self.registration.showNotification('عاش! خلّصت كل مهام النهارده ✓', {
       body: `اتشطبت «${target.t}» — يومك فاضي من المهام دلوقتي.`,
@@ -330,6 +322,17 @@ async function completeHabitFromNotif({ k, today, title, rem }) {
   await bgPushDocs([nextDoc]);
 }
 
+/**
+ * زرار في تنبيه السطر («خلصته»، و«عملت حتة»، و«تمام، اقفل يومي»): التطبيق نفسه هو اللي بينفّذ، عشان الخطوة والوقت
+ * والحد الأدنى يمشوا مع بعض و«رجّع» تفضل قدامك. الطلب بيتكتب في مخزن الجهاز ومرة واحدة بس، فمفيش لينك بيعمل حاجة لوحده.
+ */
+async function lineFromNotif(act, d) {
+  await idbUpdate('local/lineAct', () => ({
+    id: 'local/lineAct', data: { act, today: d.today, at: d.at || 0, t: d.t || '', ts: Date.now() }, updatedAt: Date.now(), dirty: 0,
+  }));
+  return openApp('./?open=quick');
+}
+
 async function openApp(relUrl = './') {
   const full = new URL(relUrl, self.registration.scope).href;
   const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -353,10 +356,7 @@ self.addEventListener('push', (e) => {
     if (!await allowPush()) return;
     let p = {};
     try { p = e.data ? e.data.json() : {}; } catch { p = { body: e.data?.text?.() || '' }; }
-    if (typeof p.badgeCount === 'number') {
-      const setDoc = await idbGet('list/settings');
-      await setBadgeSafe(p.badgeCount, setDoc?.data?.notify?.badge !== false);
-    }
+    noBadge();
     await self.registration.showNotification(p.title || 'ورقة اليوم', {
       body: p.body || '',
       icon: 'icons/icon-192.png',
@@ -380,6 +380,8 @@ self.addEventListener('notificationclick', (e) => {
     if ((await idbGet('local/notificationPrefs'))?.data?.paused || (d.remote && !await allowPush())) return;
     if (e.action === 'done-task' && d.kind === 'tasks') return completeTaskFromNotif(d);
     if (e.action === 'done-habit' && d.kind === 'habit') return completeHabitFromNotif(d);
+    const act = { 'line-done': 'done', 'line-part': 'part', 'line-close': 'close' }[e.action];
+    if (act && (d.kind === 'run' || d.kind === 'close')) return lineFromNotif(act, d);
     if (e.action === 'open-tasks') return openApp('./?open=tasks');
     if (e.action === 'open-newtask') return openApp('./?open=newtask');
     return openApp(d.url || './');

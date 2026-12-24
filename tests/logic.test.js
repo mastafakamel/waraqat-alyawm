@@ -1384,12 +1384,10 @@ test('العادات: «لأ» مش «فاضل» في حكم النهارده، 
   assert.match(t, /- ماتسجلتش \(مش معروف عملها ولا لأ\): قراءة، تعلم تقني/);
 });
 
-test('العادات: التذكير مايتبعتش لعادة اتقال عليها «لأ»، وتذكير القفلة مابيعدّهاش', () => {
+test('العادات: التذكير مايتبعتش لعادة اتقال عليها «لأ»', () => {
   const r = (day, now) => dueReminders({ settings: HCFG, day, tasks: [], today: '2026-12-03', nowHHMM: now });
   assert.equal(r({}, '06:05').some((x) => x.key === 'habit:wird'), true);
   assert.equal(r({ wird: HABIT_NO }, '06:05').some((x) => x.key === 'habit:wird'), false);
-  const ev = r({ ex: 2, wird: HABIT_NO, read: HABIT_NO, tech: 2 }, '22:05').find((x) => x.key === 'evening');
-  assert.match(ev.payload.body, /^كل عاداتك اتسجلت/);
 });
 
 test('دمج مجال وقت في مجال تاني: الأنصاص بتتنقل، والملاحظات بتفضل، والنصين لو بقوا زي بعض ترجع ساعة كاملة', () => {

@@ -3,8 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f1f3f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e131a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141715" media="(prefers-color-scheme: dark)">
+<script>
+// الشكل («حجري» أو «رحلة») لازم يتحط قبل أول رسمة، وإلا الألوان هتتقلب قدامك. والاختيار نفسه في js/look.js
+window.waraqaLook = function (v) {
+  var bar = v === 'rihla' ? ['#f1f3f6', '#0e131a'] : ['#f4f1ea', '#141715'];
+  document.documentElement.dataset.look = v === 'rihla' ? v : 'hajari';
+  document.querySelectorAll('meta[name="theme-color"]').forEach(function (m, i) { m.content = bar[i]; });
+};
+try { waraqaLook(localStorage.getItem('waraqa.look')); } catch (e) { waraqaLook(); }
+</script>
 <title>ورقة اليوم</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">

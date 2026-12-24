@@ -19,7 +19,7 @@ import { decisionStatus, followUpLine, journalWeek, periodDay, dayKeyAt, avgOf }
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
 } from './sync.js';
-import { askPersist, getDoc } from './db.js';
+import { askPersist, getDoc, changeDocs } from './db.js';
 import {
   addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, undoHours, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, validSvMoves, readMoney, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
@@ -41,7 +41,7 @@ import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF } from './
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
 import { minsOn, safeUrl } from './line.js';
-import { isRihla } from './look.js';
+import { isRihla, setLook } from './look.js';
 import { pointsSheet } from './views/game.js';
 import { renderTime, hourSheet, updateHourSheet } from './views/time.js';
 import {
@@ -71,7 +71,7 @@ import { lifeIntroSheet, dreamSheet } from './views/life.js';
 import { wordsSheet } from './views/journey.js';
 import { cardsOf, journeyProject, parseCards, startRound } from './journey.js';
 import {
-  haptic, updateAppBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
+  haptic, clearOldBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest, signOutWithNotifications, resumeLocalNotifications,
 } from './notify.js';
 
@@ -437,15 +437,21 @@ function render() {
 let notifTimer = null;
 function scheduleNotifSync() {
   clearTimeout(notifTimer);
-  notifTimer = setTimeout(() => {
-    updateAppBadge(state.tasks, state.today, state.settings);
-    syncPinnedTasks(state.tasks, state.today, state.settings);
-  }, 250);
+  notifTimer = setTimeout(() => syncPinnedTasks(state.tasks, state.today, state.settings), 250);
 }
 async function refreshPushUi() {
   ui.push = await getPushState();
   const sh = sheetEl();
   if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
+}
+/** زرار اتداس في تنبيه السطر (sw.js كتبه): بيتاخد مرة واحدة، وبعد دقيقتين بيبقى قديم. */
+async function takeLineAct() {
+  let got = null;
+  await changeDocs(['local/lineAct'], (docs) => {
+    got = docs.get('local/lineAct')?.data || null;
+    return got ? [{ id: 'local/lineAct', data: null, updatedAt: Date.now(), dirty: 0 }] : [];
+  }).catch(() => {});
+  return got && Date.now() - got.ts < 120000 ? got : null;
 }
 async function handleOpenTarget(rawUrl) {
   let open = '';
@@ -468,6 +474,8 @@ async function handleOpenTarget(rawUrl) {
     state.tab = 'time';
     render();
     window.scrollTo(0, 0);
+    const act = await takeLineAct();
+    if (act) await line.fromNotif(act);
   } else if (open === 'day') {
     // الإشعار (زي تذكير القفلة) بيفتح الغرفة الطبيعية: «آخر اليوم» بالليل
     state.tab = 'day';
@@ -4149,12 +4157,6 @@ document.addEventListener('click', async (e) => {
       setK('income', '');
       return toast('اتمسح الدخل', 'رجّع', undoDay({ income: old }));
     }
-    // أولوية امبارح ← لمهامي (مع احترام حد الـ ٣ مهام)
-    case 'nextptask':
-      if (tryAddTodayTask(b.dataset.v, { pri: true, goalId: sysNow().activeProject?.id || '' })) {
-        return toast('اتضافت لأولويات مهام النهارده ✓');
-      }
-      return undefined;
     // التنقل بين الأيام
     case 'day':
       if (isSheetOpen()) requestClose();
@@ -4720,11 +4722,18 @@ document.addEventListener('click', async (e) => {
     case 'ntoggle': {
       const nk = b.dataset.k;
       const next = !(state.settings.notify?.[nk] !== false);
-      patchSettings({ notify: { ...state.settings.notify, [nk]: next } });
+      // لحد ما دالة السيرفر تتنشر من جديد، القديمة بتبص على ميعاد الصبح والقفلة: فبيتقفلوا معاهم
+      const old = { line: { morning: next ? '08:30' : '' }, close: { evening: next ? '22:00' : '' } }[nk];
+      patchSettings({ notify: { ...state.settings.notify, [nk]: next, ...old } });
       if (nk === 'haptic' && next) haptic('tap');
-      if (nk === 'badge') updateAppBadge(state.tasks, state.today, state.settings);
       return undefined;
     }
+    case 'look':
+      setLook(b.dataset.v);
+      haptic('tap');
+      render();
+      updateSettings(sheetEl(), state, ui, sx());
+      return sheetEl()?.querySelector(`[data-act="look"][data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true });
     case 'npushon':
       try {
         await enablePush();
@@ -4895,12 +4904,6 @@ document.addEventListener('focusout', (e) => {
   if (e.target.dataset?.rvn || e.target.dataset?.rvr != null) flushReview();
   const c = typingClass(e.target);
   if (c) document.documentElement.classList.remove(c);
-  if (e.target.dataset?.ncfg) {
-    setTimeout(() => {
-      const sh = sheetEl();
-      if (sh?.querySelector('[data-out="sroot"]')) updateSettings(sh, state, ui, sx());
-    }, 0);
-  }
   // أقصى نوم بيتصلّح لوحده لو اتكتب تحت المطلوب، فخانته تعرض اللي اتحفظ فعلاً بعد ما تسيبها
   if (e.target.dataset?.setcfg === 'sleepMax' || e.target.dataset?.setcfg === 'sleepTarget') {
     const box = document.querySelector('[data-setcfg="sleepMax"]');
@@ -5031,11 +5034,6 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-role="rrfrom"], [data-role="rrto"]')) return updateRangePick();
   const el = e.target;
   const role = el.dataset?.role;
-  if (el.dataset?.ncfg) {
-    const ck = el.dataset.ncfg;
-    patchSettings({ notify: { ...state.settings.notify, [ck]: el.value || '' } });
-    return;
-  }
   if (role === 'importfile') doImport(el);
   if (role === 'tdate') ui.tdate = el.value;
   if (ui.flt && role === 'fltrem') ui.flt.rem = el.value;
@@ -5125,6 +5123,7 @@ if ('serviceWorker' in navigator && !devHost) {
 // اتجاه الكلام (عربي وإنجليزي ومخلوط) بيتظبط في مكان واحد لأي حاجة بتظهر في الصفحة: js/bidi.js
 initBidi(document.body);
 (async () => {
+  clearOldBadge();
   await askPersist();
   try {
     await loadLists();

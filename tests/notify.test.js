@@ -1,8 +1,9 @@
 // اختبار نظام التنبيهات والتفاعل: منطق الإشعارات + تشفير RFC 8291 (aes128gcm) + توقيع VAPID (ES256) + دالة notify.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  normalizeSettings, buildTasksNotification, timeWindowMatch, dueReminders,
+  normalizeSettings, buildTasksNotification, timeWindowMatch, dueReminders, lineNudges,
 } from '../js/logic.js';
 
 // إعداد Deno مزيّف لاختبار supabase/functions/notify/index.ts جوه Node 24
@@ -25,7 +26,8 @@ test('إعدادات التنبيهات: تطبيع القيم الافتراض�
   assert.equal(def.notify.tasksPin, false);
   assert.equal(def.notify.morning, '08:30');
   assert.equal(def.notify.evening, '22:00');
-  assert.equal(def.notify.badge, true);
+  assert.deepEqual([def.notify.line, def.notify.mid, def.notify.close], [true, true, true]);
+  assert.ok(!('badge' in def.notify), 'رقم الأيقونة اتشال');
   assert.equal(def.notify.haptic, true);
   assert.equal(def.notify.tz, 'Africa/Cairo');
 
@@ -33,7 +35,7 @@ test('إعدادات التنبيهات: تطبيع القيم الافتراض�
   assert.equal(custom.notify.tasksPin, true);
   assert.equal(custom.notify.morning, '');
   assert.equal(custom.notify.evening, '23:15');
-  assert.equal(custom.notify.badge, false);
+  assert.deepEqual([custom.notify.line, custom.notify.mid, custom.notify.close], [false, true, true], 'اللي قافل ملخص الصبح مايتفاجئش بتنبيه جديد');
   assert.equal(custom.notify.haptic, false);
   assert.equal(custom.notify.tz, 'Asia/Riyadh');
 });
@@ -68,92 +70,145 @@ test('نافذة الوقت timeWindowMatch بتحسب الدقايق صح حت�
   assert.equal(timeWindowMatch('23:55', '00:15', 15), false);
 });
 
-test('dueReminders: يبعت بس للعادات اللي لسه ماتعملتش وماتتكررش، ويبعت الصبح وقفلة اليوم', () => {
+test('dueReminders: يبعت بس للعادات اللي لسه ماتسجلتش، وماتتكررش، و«لأ» إجابة', () => {
   const settings = normalizeSettings({
     habits: [
       { k: 'azkm', n: 'أذكار الصبح', g: 'deen', on: true, rem: '07:30' },
       { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '07:35' },
       { k: 'ex', n: 'تمارين', g: 'health', on: true, rem: '18:00' },
     ],
-    notify: { morning: '08:30', evening: '22:00' },
   });
-  const tasks = [{ id: 't1', t: 'أخلّص التقرير', pri: true, due: '2026-11-25', done: false, at: 1 }];
-
-  // أذكار الصبح اتعملت بالفعل (2)، والورد لسه ماتعملش
-  const r1 = dueReminders({ settings, day: { azkm: 2 }, tasks, today: '2026-11-25', nowHHMM: '07:40', sent: new Set() });
+  const at = (day, sent = new Set()) => dueReminders({ settings, day, today: '2026-11-25', nowHHMM: '07:40', sent });
+  const r1 = at({ azkm: 2 });
   assert.deepEqual(r1.map((x) => x.key), ['habit:wird']);
   assert.equal(r1[0].payload.actions[0].action, 'done-habit');
-
-  // لو اتبعت قبل كده في push_log مابيتبعتش تاني
-  const r1Dup = dueReminders({ settings, day: { azkm: 2 }, tasks, today: '2026-11-25', nowHHMM: '07:40', sent: new Set(['habit:wird']) });
-  assert.equal(r1Dup.length, 0);
-
-  // ملخص الصبح بالمهام
-  const r2 = dueReminders({ settings, day: {}, tasks, today: '2026-11-25', nowHHMM: '08:35', sent: new Set() });
-  assert.deepEqual(r2.map((x) => x.key), ['morning']);
-  assert.equal(r2[0].payload.firstId, 't1');
-
-  // قفلة اليوم لما كل العادات والمهام خلصت
-  const r3 = dueReminders({
-    settings,
-    day: { azkm: 2, wird: 2, ex: 1 },
-    tasks: [{ ...tasks[0], done: true }],
-    today: '2026-11-25',
-    nowHHMM: '22:05',
-    sent: new Set(),
-  });
-  assert.deepEqual(r3.map((x) => x.key), ['evening']);
-  assert.match(r3[0].payload.body, /عاش!/);
+  assert.equal(at({ azkm: 2 }, new Set(['habit:wird'])).length, 0);
+  assert.equal(at({ azkm: 2, wird: -1 }).length, 0);
 });
 
-test('dueReminders: العادة اللي اتقال عليها «لأ» مايتبعتلهاش تذكير، وقفلة اليوم ماتعدّهاش «باقي»', () => {
-  const settings = normalizeSettings({
-    habits: [
-      { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '07:30' },
-      { k: 'ex', n: 'تمارين', g: 'health', on: true },
-    ],
-    notify: { morning: '', evening: '22:00' },
-  });
-  const r1 = dueReminders({ settings, day: { wird: -1 }, tasks: [], today: '2026-12-11', nowHHMM: '07:35', sent: new Set() });
-  assert.equal(r1.length, 0);
-  const r2 = dueReminders({ settings, day: { wird: -1, ex: 2 }, tasks: [], today: '2026-12-11', nowHHMM: '22:05', sent: new Set() });
-  assert.doesNotMatch(r2[0].payload.body, /باقي/);
-  assert.match(r2[0].payload.body, /اتسجلت/);
+// ---------- تنبيهات السطر ----------
+const D = '2026-12-25';
+const goals = [{ id: 'p1', t: 'الكورس', steps: [{ id: 'a9', t: 'فيديو ٩', done: true }, { id: 'a10', t: 'فيديو ١٠' }, { id: 'a11', t: 'فيديو ١١' }] }];
+const prev = { nextp: 'فيديو ١٠', npGid: 'p1', npSid: 'a10', npWhen: 'wake' };
+const HOUR = 36e5;
+const T0 = Date.parse('2026-12-25T00:00:00Z');
+/** لحظة في اليوم: hhmm، وآخر كتابة من quiet دقيقة. */
+const nudge = (hhmm, day, more = {}) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  const nowMs = T0 + (h < 4 ? 24 + h : h) * HOUR + m * 6e4;
+  const { quiet = 600, ...rest } = more;
+  return lineNudges({ day, prev, goals, today: D, hhmm, nowMs, touched: nowMs - quiet * 6e4, ...rest })[0] || null;
+};
+/** بيمشي على اليوم كله كل ٥ دقايق زي pg_cron، وبيرجّع اللي اتبعت. */
+const wholeDay = (day, more = {}) => {
+  const sent = new Set();
+  const out = [];
+  for (let m = 4 * 60; m < 28 * 60; m += 5) {
+    const hhmm = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const n = nudge(hhmm, day, { ...more, sent });
+    if (n) { sent.add(n.key); out.push(`${n.key} ${hhmm}`); }
+  }
+  return out;
+};
+
+test('السطر: بعد الصحيان بـ ٤٠ دقيقة، ومش وإنت بتستخدم الورقة، ولا بعد ما بدأت أو خلصت', () => {
+  const day = { wake: '08:00' };
+  assert.equal(nudge('08:35', day), null);
+  const n = nudge('08:40', day);
+  assert.equal(n.key, 'line');
+  assert.equal(n.payload.title, 'فيديو ١٠');
+  assert.match(n.payload.body, /اخترته امبارح/);
+  assert.equal(nudge('08:40', day, { quiet: 5 }), null, 'لسه كاتب في الورقة من ٥ دقايق');
+  assert.equal(nudge('09:20', day, { quiet: 41 }).key, 'line', 'سجّل النوم متأخر: ٤٠ دقيقة من آخر كتابة');
+  assert.equal(nudge('08:45', { ...day, npDone: '1' }), null);
+  assert.equal(nudge('08:45', { ...day, run: { at: 1, end: 2, t: 'x' } }), null, 'بدأ وقال مالحقتش: مفيش زن');
+  assert.equal(nudge('08:45', { ...day, ln: { t: 'فيديو ١٠', part: 1 } }), null);
+  assert.equal(nudge('08:45', day, { sent: new Set(['line']) }), null);
+  assert.equal(nudge('08:45', day, { notify: { line: false } }), null);
 });
 
-// السيرفر عنده نسخة من dueReminders (بتتلزق في Supabase لوحدها)، فلازم الاتنين يطلّعوا نفس الحاجة بالظبط
-test('دالة notify على السيرفر بتطلّع نفس تنبيهات dueReminders في التطبيق', () => {
-  const today = '2026-12-11';
+test('السطر: من غير اختيار امبارح، أو خطوته خلصت خلاص، مابيخمّنش اسم', () => {
+  assert.equal(nudge('08:45', { wake: '08:00' }, { prev: {} }).payload.title, 'سطر النهارده');
+  assert.equal(nudge('08:45', { wake: '08:00' }, { prev: { ...prev, nextp: 'فيديو ٩', npSid: 'a9' } }).payload.title, 'سطر النهارده');
+  assert.equal(nudge('08:45', { wake: '08:00', ln: { t: 'فيديو ١١', g: 'p1', s: 'a11', sw: 1 } }).payload.title, 'فيديو ١١', 'بدّلته النهارده');
+});
+
+test('السطر: مفيش صحيان لحد ٢:٣٠ الضهر = سؤال واحد عن النوم', () => {
+  assert.equal(nudge('14:25', {}), null);
+  assert.equal(nudge('14:30', {}).payload.title, 'نسجّل النوم؟');
+  assert.equal(nudge('15:35', {}), null);
+  assert.deepEqual(wholeDay({}), ['line 14:30'], 'يوم فاضي خالص: تنبيه واحد، ومن غير قفلة');
+});
+
+test('السطر: مربوط بالشغل أو بأول مشوار بيستنى تسجيله، ولو ماتسجلش مفيش تنبيه', () => {
+  const work = { ...prev, npWhen: 'work' };
+  const out = { ...prev, npWhen: 'out' };
+  assert.equal(nudge('08:45', { wake: '08:00' }, { prev: work }), null);
+  assert.equal(nudge('10:45', { wake: '08:00', hrs: { 10: { c: 'work' } } }, { prev: work, quiet: 40 }).payload.title, 'فيديو ١٠');
+  assert.equal(nudge('10:45', { wake: '08:00', hrs: { 10: { c: 'work' } } }, { prev: out, quiet: 40 }), null);
+  assert.equal(nudge('10:45', { wake: '08:00', hrs: { 9: { c: 'rest', b: { c: 'move' } } } }, { prev: out, quiet: 40 }).key, 'line');
+});
+
+test('النص: بدأت وعدّى الوقت بنص ساعة ← «خلصته» و«عملت حتة»', () => {
+  const at = T0 + 13 * HOUR + 40 * 6e4;
+  const day = { wake: '08:00', run: { at, t: 'فيديو ١٠', g: 'p1', s: 'a10' } };
+  assert.equal(nudge('14:50', day, { quiet: 70 }), null);
+  const n = nudge('14:55', day, { quiet: 75 });
+  assert.equal(n.payload.title, 'بدأت فيديو ١٠ الساعة ١:٤٠ م');
+  assert.deepEqual(n.payload.actions.map((a) => a.title), ['خلصته', 'عملت حتة']);
+  assert.equal(n.payload.at, at);
+  assert.equal(nudge('20:00', day), null, 'بعد ٦ ساعات خلاص');
+});
+
+test('النص: ٥ ساعات من غير تسجيل، بين الصحيان والقفلة بس', () => {
+  const day = { wake: '08:00', npDone: '1', hrs: { 4: { c: 'sleep' }, 9: { c: 'work' }, 10: { c: 'work' } } };
+  assert.equal(nudge('15:55', day, { quiet: 299 }), null);
+  assert.equal(nudge('16:00', day, { quiet: 300 }).payload.title, 'كنت بتعمل إيه من ١١ ص؟');
+  assert.equal(nudge('15:00', day), null, 'لسه ٤ ساعات');
+  assert.equal(nudge('22:00', day, { quiet: 300 }).key, 'close');
+});
+
+test('القفلة: ١٤ ساعة بعد الصحيان بين ٩ و٢، وبالسطر الصح لبكرة', () => {
+  const day = { wake: '08:00', npDone: '1', ln: { t: 'فيديو ١٠', g: 'p1', s: 'a10' } };
+  const after = [{ ...goals[0], steps: goals[0].steps.map((s) => (s.id === 'a10' ? { ...s, done: true } : s)) }];
+  assert.equal(nudge('21:55', day, { goals: after, sent: new Set(['mid']) }), null);
+  const n = nudge('22:00', day, { goals: after });
+  assert.equal(n.payload.title, 'بكرة: فيديو ١١');
+  assert.equal(n.payload.actions[0].title, 'تمام، اقفل يومي');
+  assert.equal(nudge('22:00', { wake: '08:00' }).payload.title, 'بكرة: فيديو ١٠', 'ماخلصش: هو نفسه لبكرة');
+  assert.equal(nudge('22:00', { ...day, nextp: 'أكلم الدكتور' }).payload.title, 'بكرة: أكلم الدكتور');
+  assert.equal(nudge('22:00', { ...day, closed: '1' }), null);
+  assert.equal(nudge('22:05', day, { quiet: 3 }), null, 'بيستخدم الورقة دلوقتي');
+  assert.equal(nudge('01:30', { wake: '11:30', mood: 3 }).key, 'close', 'صحي ١١:٣٠: القفلة ١:٣٠ بعد نص الليل');
+  assert.equal(nudge('20:59', { wake: '06:00', mood: 3 }, { sent: new Set(['mid']) }), null);
+  assert.equal(nudge('21:00', { wake: '06:00', mood: 3 }).key, 'close');
+});
+
+test('السطر: ٣ تنبيهات بالكتير في اليوم كله', () => {
+  assert.deepEqual(wholeDay({ wake: '08:00' }), ['line 08:40', 'mid 13:00', 'close 22:00']);
+  assert.deepEqual(wholeDay({ wake: '08:00', closed: '1' }), []);
+  assert.deepEqual(wholeDay({ wake: '08:00' }, { notify: { line: false, mid: false, close: false } }), []);
+});
+
+// السيرفر عنده نسخة من الحساب (بتتلزق في Supabase لوحدها)، فلازم الاتنين يفضلوا حاجة واحدة
+test('دالة notify على السيرفر: نفس نص تنبيهات السطر، ونفس نتيجة dueReminders', () => {
+  const block = (p) => /\/\/ <line-nudges>[\s\S]*?\/\/ <\/line-nudges>/.exec(readFileSync(new URL(p, import.meta.url), 'utf8').replaceAll('\r', ''))[0];
+  assert.equal(block('../supabase/functions/notify/index.ts'), block('../js/logic.js'));
   const habits = [
-    { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '07:30' },
-    { k: 'azkm', n: 'أذكار الصبح', g: 'deen', on: true, rem: '07:30' },
-    { k: 'ex', n: 'تمارين', g: 'health', on: true, rem: '07:30' },
-    { k: 'read', n: 'قراءة', g: 'growth', on: true, rem: '07:30' },
-    { k: 'eng', n: 'إنجليزي', g: 'growth', on: false, rem: '07:30' },
+    { k: 'wird', n: 'الورد', g: 'deen', on: true, rem: '08:45' },
+    { k: 'eng', n: 'إنجليزي', g: 'growth', on: false, rem: '08:45' },
+    { k: 'ex', n: 'تمارين', g: 'health', on: true, rem: '22:00' },
   ];
-  const open = [
-    { id: 't1', t: 'أخلّص التقرير', pri: true, due: today, done: false, at: 2 },
-    { id: 't2', t: 'متأخرة', due: '2026-12-09', done: false, at: 1 },
-    { id: 't3', t: 'لبكرة', due: '2026-12-12', done: false, at: 3 },
-  ];
-  const cases = [
-    { day: {}, tasks: open, now: '07:35' },
-    { day: { wird: 2, azkm: 1, ex: -1 }, tasks: open, now: '07:40' },
-    { day: { wird: '', azkm: 0 }, tasks: [], now: '07:30' },
-    { day: {}, tasks: open, now: '08:35' },
-    { day: {}, tasks: [], now: '08:40' },
-    { day: { wird: 2 }, tasks: open, now: '22:05' },
-    { day: { wird: 2, azkm: 2, ex: -1, read: 1 }, tasks: [], now: '22:10' },
-    { day: { wird: 2, azkm: 2, ex: 2, read: 2 }, tasks: [], now: '22:14' },
-    { day: { wird: -1, azkm: -1 }, tasks: open, now: '22:00' },
-  ];
-  for (const notify of [{ morning: '08:30', evening: '22:00' }, { morning: '', evening: '' }]) {
+  for (const notify of [{}, { morning: '', evening: '' }, { mid: false }]) {
     const settings = normalizeSettings({ habits, notify });
-    for (const c of cases) {
-      for (const sent of [new Set(), new Set(['habit:wird', 'morning'])]) {
-        const app = dueReminders({ settings, day: c.day, tasks: c.tasks, today, nowHHMM: c.now, sent });
-        const srv = buildDueForUser({ settings, day: c.day, tasks: c.tasks, today, hhmm: c.now, sent });
-        assert.deepEqual(srv, app, `${c.now} ${JSON.stringify(c.day)} ${JSON.stringify(notify)} sent=${[...sent]}`);
+    for (const raw of [settings, { habits, notify }]) {
+      for (const day of [{}, { wake: '08:00' }, { wake: '08:00', wird: -1, ex: 2 }]) {
+        for (const hhmm of ['08:45', '14:35', '16:00', '22:05', '01:00']) {
+          for (const sent of [new Set(), new Set(['habit:wird', 'line'])]) {
+            const x = { day, prev, goals, today: D, nowMs: T0 + 9e7, touched: 0, sent };
+            assert.deepEqual(buildDueForUser({ ...x, settings: raw, hhmm }), dueReminders({ ...x, settings, nowHHMM: hhmm }), `${hhmm} ${JSON.stringify([day, notify])}`);
+          }
+        }
       }
     }
   }
@@ -271,8 +326,8 @@ test('دالة notify: تتحقق من الجلسة في الاختبار ومن
     }
     if (u.pathname === '/rest/v1/docs' && u.search.includes('list/settings')) {
       return new Response(JSON.stringify([
-        { id: 'list/settings', data: { dayStart: 4, habits: [{ k: 'wird', n: 'الورد', on: true, rem: nowClk.hhmm }], notify: { morning: '', evening: '', tz: 'Africa/Cairo' } } },
-        { id: 'list/tasks', data: { items: [] } },
+        { id: 'list/settings', data: { dayStart: 4, habits: [{ k: 'wird', n: 'الورد', on: true, rem: nowClk.hhmm }], notify: { line: false, mid: false, close: false, tz: 'Africa/Cairo' } } },
+        { id: 'list/goals', data: { items: [] } },
       ]), { status: 200 });
     }
     if (u.pathname === '/rest/v1/docs') return new Response(JSON.stringify([]), { status: 200 });

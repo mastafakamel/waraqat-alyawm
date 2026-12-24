@@ -7,6 +7,7 @@ import {
   fmtNum, fmt12, fmtDays, fmtRemTime, settingsConflicts,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
+import { LOOKS, look } from '../look.js';
 
 // العدّادات: الصفر مابيظهرش (شكله نقطة)، و«من» بدل «/» (DESIGN.md: الأرقام)
 const cnt = (n) => (n ? fmtNum(n) : '');
@@ -449,6 +450,9 @@ function pushCard(s, ps) {
     <div class="btns"><button class="pri" type="button" data-act="npushon">فعّل إشعارات الموبايل</button><button type="button" data-act="nlocaltest">جرّب محلي</button></div></div>`;
 }
 
+/** الصفحة مصغّرة بألوان الشكل نفسه (.tk-*). */
+const lookPreview = (k) => `<span class="lkp tk-${k}" aria-hidden="true"><b></b>${k === 'rihla' ? '<svg class="lkp-road" viewBox="0 0 120 28"><path class="topo" d="M-4 6q18 -8 30 2t26 4M70 30q8 -16 26 -14t30 -10M84 30q8 -8 18 -6t24 -8"/><path class="road" d="M106 8C84 8 82 20 60 20S36 8 14 8"/><circle class="d" cx="106" cy="8" r="6"/><circle class="n" cx="60" cy="20" r="6"/><circle cx="14" cy="8" r="6"/></svg>' : ''}<span class="lkp-b"><i></i><i></i><u></u></span><span class="lkp-l"><i></i><i></i></span></span>`;
+
 function accSection(id, title, sub, body, openSet) {
   const open = openSet.has(id);
   return `<section class="sacc${open ? ' open' : ''}">
@@ -574,14 +578,17 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
     pushOn ? 'إشعارات الخلفية شغالة' : '',
     pushOn && remCount ? `${fmtNum(remCount)} عادات ليهم ميعاد` : '',
   ].filter(Boolean).join('، ') || 'قائمة المهام في الستارة + أوقات العادات';
-  // ملخص الصبح وقفلة اليوم وتذكير العادات بيبعتهم السيرفر، فمالهمش لازمة غير لما إشعارات الخلفية تشتغل.
+  // تنبيهات السطر وتذكير العادات بيبعتهم السيرفر، فمالهمش لازمة غير لما إشعارات الخلفية تشتغل.
   // وميعاد العادة مكانه العادة نفسها (فورمها في «الخطة»)، فهنا زرار ليها بس، مش نسخة تانية من الخانة
   const serverHtml = pushOn ? `
-      <div class="grp"><span>التلخيص اليومي التلقائي</span><span>سيبه فاضي عشان تقفله</span></div>
-      <div class="g2">
-        <label class="f"><span class="lbl">ملخص مهام الصبح</span><input class="fld" type="time" data-ncfg="morning" value="${esc(nc.morning || '')}"></label>
-        <label class="f"><span class="lbl">تذكير قفلة اليوم</span><input class="fld" type="time" data-ncfg="evening" value="${esc(nc.evening || '')}"></label>
-      </div>
+      <div class="card">${[
+        ['line', 'سطر النهارده', 'بعد ما تصحى بـ ٤٠ دقيقة، لو لسه مابدأتش'],
+        ['mid', 'نص اليوم', 'بدأت ومارجعتش، أو ٥ ساعات من غير تسجيل'],
+        ['close', 'القفلة', '١٤ ساعة بعد ما تصحى، وتقفل من التنبيه نفسه'],
+      ].map(([k, t, sub]) => `<div class="srow">
+          <span class="m"><b>${t}</b><span>${sub}</span></span>
+          <button class="sw" type="button" role="switch" data-act="ntoggle" data-k="${k}" aria-checked="${nc[k] !== false}" aria-label="${t}"><i></i></button>
+        </div>`).join('')}</div>
 
       <div class="grp"><span>مواعيد تذكير العادات</span><span>${ofCnt(remCount, actHabits.length)}</span></div>
       <p class="hint" style="margin:0">التذكير بييجي بس لو العادة لسه ماتسجلتش النهارده. والميعاد بيتغيّر من العادة نفسها: دوس عليها.</p>
@@ -597,10 +604,6 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
           <button type="button" data-act="nlocaltest">جرّب إشعار</button>
         </div></div>` : ''}
         <div class="srow">
-          <span class="m"><b>رقم المهام على الأيقونة (Badge)</b><span>يعرض عدد مهام النهارده المفتوحة برّه على أيقونة التطبيق</span></span>
-          <button class="sw" type="button" role="switch" data-act="ntoggle" data-k="badge" aria-checked="${nc.badge !== false}" aria-label="رقم المهام على الأيقونة"><i></i></button>
-        </div>
-        <div class="srow">
           <span class="m"><b>اهتزاز خفيف عند التعليم</b><span>إحساس لمسي بسيط لما تشطب مهمة أو عادة</span></span>
           <button class="sw" type="button" role="switch" data-act="ntoggle" data-k="haptic" aria-checked="${nc.haptic !== false}" aria-label="اهتزاز خفيف"><i></i></button>
         </div>
@@ -610,7 +613,10 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
     </div>`;
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
+  const mine = look();
   const html = [
+    accSection('look', 'الشكل', LOOKS.find(([k]) => k === mine)[1], `<div class="lks" role="radiogroup" aria-label="الشكل">${LOOKS.map(([k, t, sub]) => `<button class="lk" type="button" role="radio" data-act="look" data-v="${k}" aria-checked="${k === mine}">${lookPreview(k)}<span class="lk-t"><b>${t}</b><i class="lk-r">${ic(P.check)}</i></span><small>${sub}</small></button>`).join('')}</div>
+      <p class="hint">بياناتك واحدة في الاتنين. الاختيار للجهاز ده بس، والفاتح والغامق ماشيين مع الموبايل.</p>`, openSet),
     accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)}–${fmtNum(cfg.sleepMax)} س، شغل ${fmtNum(cfg.workTarget)} س${settingsConflicts(cfg).length ? '، وفيه أهداف بتناقض بعض' : ''}`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('cats', 'التصنيفات', 'شغل، ووقت، وفلوس، وأفكار', catsHtml, openSet),

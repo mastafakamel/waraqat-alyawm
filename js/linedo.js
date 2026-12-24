@@ -330,6 +330,14 @@ export function createLine(d) {
       busy = true;
       try { await DO[el.dataset.do]?.(el); } finally { busy = false; }
     },
+    /** زرار من التنبيه: بيشتغل لو لسه بيتكلم عن نفس الحاجة، وإلا الصندوق بيفتح وإنت بتختار. */
+    async fromNotif({ act, today, at, t }) {
+      if (busy || today !== state.today) return;
+      const b = box();
+      if (act === 'close' ? has(d.dataOf(today).closed) || closing().tm?.t !== t : b.run?.at !== at) return;
+      busy = true;
+      try { await DO[act]?.(null); } finally { busy = false; }
+    },
     /** الخطوة اتعلّمت أو رجعت من «الخطة»: السطر بيمشي معاها، عشان الاتنين يفضلوا حاجة واحدة. */
     stepChanged(gid, sid, done) {
       const key = state.today;
