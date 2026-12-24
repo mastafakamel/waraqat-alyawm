@@ -700,8 +700,8 @@ function minFieldHtml(f) {
       </div>
       ${mode === 'custom' ? `<input class="fld" data-role="fltmin" autocomplete="off" style="margin-top:8px" placeholder="مثلاً: ١٥ دقيقة، أو نص صفحة" aria-label="الحد الأدنى كل يوم" value="${esc(f.min || '')}">` : ''}
       <p class="hint" style="margin:6px 0 0">${mode === 'custom'
-        ? '«خلصت» في «اليوم» بيسجّل اليوم بس، والخطوة تعلّمها في الخطة لما تخلص.'
-        : '«خلصت» في «اليوم» بيعلّم الخطوة الجاية هنا في الخطة على طول.'}</p>
+        ? '«عملت الحد الأدنى» في «اليوم» بيسجّل اليوم بس، والخطوة تعلّمها في الخطة لما تخلص.'
+        : '«خلّصت الخطوة» في «اليوم» بيعلّم الخطوة الجاية هنا في الخطة على طول.'}</p>
     </div>`;
 }
 
@@ -823,6 +823,9 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
           <input class="fld" data-role="fltout" autocomplete="off" placeholder="مثلاً: أول ١٠ مبيعات، أو الموقع شغال أونلاين…" value="${esc(f.outcome || '')}">
         </label>
         ${minFieldHtml(f)}
+        <label class="f"><span class="lbl">لينك المشروع<small class="lbl-h">«ابدأ» بتفتحه على طول، اختياري</small></span>
+          <input class="fld" data-role="flturl" type="text" inputmode="url" dir="ltr" autocomplete="off" autocapitalize="off" placeholder="youtube.com/…" value="${esc(f.url || '')}">
+        </label>
         ${!f.id ? `<label class="f"><span class="lbl">أول خطوات المشروع<small class="lbl-h">كل خطوة في سطر — اختياري</small></span>
           <textarea class="fld" rows="2" data-role="fltsteps" placeholder="الخطوة الأولى&#10;الخطوة التانية">${esc(f.stepsText || '')}</textarea>
         </label>` : ''}

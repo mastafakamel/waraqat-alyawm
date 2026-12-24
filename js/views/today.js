@@ -1,22 +1,24 @@
-// views/today.js — الهيدر وتبويبة «اليوم»: حكم اليوم فوق (أنا فين؟ وصح ولا لأ؟)، والتسجيل تحته.
+// views/today.js — الهيدر وتبويبة «اليوم»: غرفتين. «صلاتي وعاداتي» للتسجيل، و«آخر اليوم» للقفلة وحكم اليوم.
 
 import {
   PRAYERS, KHUSHU_LABELS, MOOD_TAGS, activeHabitGroups, habitAreaGroups,
   prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has, habitDetailTag, habitIcon,
   habitHasDetail,
   shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
-  timeByCat, dayVerdict, loggedNum, coreItemsFor, coreMissing,
-  minState, minTarget, decisionText, decisionPhase, bedtimeLeft, durAr,
-  minWon, closeFirst, closeSteps, nextDoneLabel, inWhere,
+  timeByCat, dayVerdict, loggedNum, coreItemsFor,
+  minState, minTarget, decisionText, bedtimeLeft, durAr,
+  minWon, wakeLine,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { dayMoments, kindLabel, nMoments } from '../state.js';
-import { timeStackBar, nextKindLabel } from './time.js';
+import { timeStackBar } from './time.js';
 import { segHtml } from './direction.js';
 import { stepsNow, experimentOf, experimentLine } from '../direction.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
 import { dayRoad } from './game.js';
+import { closeBox } from './line.js';
+import { WHEN, isNight } from '../line.js';
 
 export const HINTS = {
   sleep: 'من الساعات اللي لوّنتها نوم في «الوقت»، والمدة بتتحسب لوحدها',
@@ -27,7 +29,6 @@ export const HINTS = {
   money: 'المبلغ، وعلى إيه لو حابب، والتصنيف بيتخمّن من الوصف',
   post: 'اكتب اللي اتأجل وليه، في ١٠ ثواني',
   top: 'جملة واحدة كفاية',
-  nextp: 'حاجة واحدة صغيرة تتعمل حتى في يوم وحش: إيه، وأد إيه، وإمتى، وفين',
 };
 
 // ---------- الهيدر ----------
@@ -162,7 +163,7 @@ const V_ACT = {
   sleep: 'data-act="sheet" data-sheet="sleep"',
   work: 'data-act="timecat" data-c="work"',
   habits: 'data-act="scroll" data-to="habits-sec"',
-  mood: 'data-act="scroll" data-to="eod-sec"',
+  mood: 'data-act="scroll" data-to="mood-sec"',
   top: 'data-act="sheet" data-sheet="top"',
   first: 'data-act="timecat" data-c="work"',
   distract: 'data-act="timecat" data-c="distract"',
@@ -194,81 +195,42 @@ function vRow(r, ready) {
     </button>`;
 }
 
-// ---------- ١. «دلوقتي»: الصندوق الوحيد فوق (حاجة واحدة تتعمل، والحكم، والأساسي في سطر) ----------
+// ---------- «يومك»: الحكم والأساسي في سطر (في «آخر اليوم» بس، من 2026-12-24) ----------
 const CORE_SHORT = { sleep: 'النوم', work: 'الشغل', habits: 'العادات', mood: 'المزاج', top: 'أهم حاجة' };
 
 /**
  * الأساسي في سطر: علامة صغيرة لكل بند بحالته (ماشي، محتاج انتباه، لسه)، وكل علامة بتفتح مكان تسجيلها.
- * وتحتها شريط ألوان الساعات بدل قسم «وقتك»، لأن تاب الوقت هو اللي بيجاوب عليه.
+ * وتحتها شريط ألوان الساعات، لأن تاب الوقت هو اللي بيجاوب عليه.
  */
-function coreLine(v, ready, tb, settings, missing = 0) {
+function coreLine(v, ready, tb, settings) {
   const on = new Set(coreItemsFor(settings));
   const cells = v.core.filter((r) => on.has(r.id)).map((r) => {
     const empty = r.show === '—';
-    const val = empty ? (ready ? r.tag : '') : r.text ? 'اتكتبت' : `${r.show}${r.unit ? ` ${r.unit}` : ''}`;
+    // العادات من غير «فاضل ٨»: اللي ماتسجلش مش ديون
+    const val = empty ? (!ready ? '' : r.id === 'habits' ? 'لسه' : r.tag) : r.text ? 'اتكتبت' : `${r.show}${r.unit ? ` ${r.unit}` : ''}`;
     return `<button class="cm ${ready ? r.state : 'pend'}" type="button" ${V_ACT[r.id] || ''} aria-label="${esc(r.name)}: ${esc(empty ? 'لسه مااتسجلش' : val)}${ready && !empty ? `، ${esc(r.tag)}` : ''}">
         <i aria-hidden="true"></i><span class="cm-n">${CORE_SHORT[r.id] || esc(r.name)}</span><span class="cm-v">${esc(val) || '&nbsp;'}</span>
       </button>`;
   }).join('');
   const hrs = tb.total ? `${loggedNum(tb.total)} من ٢٤ ساعة متسجلة` : 'لسه مفيش ساعات متسجلة';
-  // «سجّل الناقص»: الأسئلة الناقصة سؤال بسؤال (كان زرار «+ سجّل» العايم)
-  const guide = missing ? `<button class="cm-guide" type="button" data-act="coreguide" aria-label="سجّل الأساسي: فاضل ${fmtNum(missing)}">${ic(P.plus)}سجّل الناقص<b class="cm-guide-n">${fmtNum(missing)}</b></button>` : '';
   return `<div class="cm-row" role="group" aria-label="الأساسي">${cells}</div>
-    ${guide}
     <button class="cm-time" type="button" data-act="tab" data-tab="time" aria-label="${hrs}، افتح الوقت">
       ${timeStackBar(tb)}<span>${tb.total ? `${loggedNum(tb.total)} من ٢٤ س` : 'الساعات لسه فاضية'}</span>${ic(P.chev)}
     </button>`;
 }
 
-/**
- * الحاجة الجاية فوق «اليوم» (2026-12-15): نفس اللي في كارت «دلوقتي» في الوقت و«حياتي» (nextAction).
- * بتفضل ظاهرة لحد ما تخلص، حتى لو ميعادها فات. و«خلصت» بتقول بتسجّل إيه بالظبط.
- */
-function focusBlock(s, ctx, na) {
-  if (!na) return '';
-  const ph = na.kind === 'np' ? decisionPhase(na.at, ctx.hour ?? new Date().getHours(), ctx.minute ?? 0, s.settings.dayStart) : 'none';
-  const at = fmtRemTime(na.at);
-  const [cls, word] = ph === 'now' ? ['warn', 'ميعادها دلوقتي'] : ph === 'before' ? ['wait', `الساعة ${at}`] : ph === 'after' ? ['wait', `كانت ${at}`] : ['', ''];
-  const note = na.kind === 'step' || na.kind === 'min' ? na.pname || na.what : na.what;
-  const ids = `data-k="${na.kind}" data-id="${esc(na.id || '')}" data-gid="${esc(na.gid || '')}"`;
-  return `<div class="nb-focus">
-      <div class="nb-k"><span>${esc(nextKindLabel(na))}</span>${word ? `<span class="v-tag ${cls}">${word}</span>` : ''}</div>
-      <p class="nb-what"><bdi>${esc(na.what)}</bdi>${na.amt ? ` <small>(<bdi>${esc(na.amt)}</bdi>)</small>` : ''}</p>
-      ${na.where ? `<span class="nb-sub">${esc(inWhere(na.where))}</span>` : ''}
-      <div class="nb-acts">
-        <button class="nb-done" type="button" data-act="nadone" ${ids}>${ic(P.check)}${esc(nextDoneLabel(na))}</button>
-        <button class="v-add" type="button" data-act="nastart" data-v="${esc(note)}">ابدأ</button>
-        <button class="v-add" type="button" data-act="na10" data-v="${esc(note)}"${na.gid ? ` data-gid="${esc(na.gid)}"` : ''}>١٠ دقايق بس</button>
-        ${na.kind === 'np' ? `<button class="v-add" type="button" data-act="nextptask" data-v="${esc(`${na.what}${na.amt ? ` (${na.amt})` : ''}`)}">${ic(P.plus)}لمهامي</button>` : ''}
-      </div>
-    </div>`;
-}
-
-/**
- * جملة الحكم: اللي ماشي الأول (علشان اليوم مايتقريش فشل)، وبعده أكبر فرق واحد بس.
- * ولو النهارده لسه فاضي خالص، زرار يوديك تسجّل الساعة اللي إنت فيها.
- */
-function verdictBlock(v, ready, isToday, npDone, small = false) {
-  if (!ready) return '<p class="v-big"><small class="v-lbl">&nbsp;</small>&nbsp;</p>';
-  const good = npDone ? 'عملت أولوية النهارده.' : v.good;
-  if (v.empty && !good) {
-    return `<p class="v-big">${esc(v.big)}</p>${isToday
-      ? `<button class="v-cta" type="button" data-act="tab" data-tab="time">سجّل الساعة اللي إنت فيها${ic(P.chev)}</button>` : ''}`;
-  }
-  return `${good ? `<p class="v-good">${ic(P.check)}<span>${esc(good)}</span></p>` : ''}
-    <p class="v-big${small ? ' v-small' : ''}">${v.bigLabel ? `<small class="v-lbl${v.warnBig ? ' warn' : ''}">${v.bigLabel}</small>` : ''}${esc(v.big)}</p>`;
-}
-
-function nowBox(v, s, ctx, { ready, isToday, tb }) {
-  const npDone = isToday && has(s.day.npDone) && !!ctx.prevDec;
-  const na = isToday ? ctx.na || null : null;
-  // «أكبر فرق عن عادتك» بقت جملة صغيرة تحت الحاجة الجاية: عادتك سياق بس، مش هدف
-  return `<section class="panel v-hero nb" id="now-sec" aria-label="دلوقتي">
-      ${focusBlock(s, ctx, na)}
-      <div class="nb-verdict">${verdictBlock(v, ready, isToday, npDone, !!na)}</div>
-      ${isToday ? `<div class="nb-rescue"><span>وقتك ضيق؟</span>
-        <button class="v-go" type="button" data-act="rescue" data-v="1">اعمل على الحد الأدنى${ic(P.chev)}</button></div>` : ''}
-      ${coreLine(v, ready, tb, s.settings, coreMissing(s.day, s.settings).length)}
+/** جملة الحكم: اللي ماشي الأول (علشان اليوم مايتقريش فشل)، وبعده أكبر فرق واحد بس، وميعاد صحيانك. */
+function dayFacts(s, ctx, { ready, isToday }) {
+  const v = ctx.verdict;
+  const good = has(s.day.npDone) ? 'خلّصت سطر اليوم.' : v.good;
+  const wake = s.settings.sleepWake ? wakeLine(s.day.wake, s.settings.sleepWake)?.text : '';
+  const big = !ready ? '<p class="v-big v-small"><small class="v-lbl">&nbsp;</small>&nbsp;</p>'
+    : `${good ? `<p class="v-good">${ic(P.check)}<span>${esc(good)}</span></p>` : ''}
+    <p class="v-big v-small">${v.bigLabel ? `<small class="v-lbl${v.warnBig ? ' warn' : ''}">${v.bigLabel}</small>` : ''}${esc(v.big)}</p>`;
+  return `<div class="sec" id="facts-sec"><b>${!isToday ? 'اليوم ده' : has(s.day.closed) ? 'يومك' : 'يومك لحد دلوقتي'}</b></div>
+    <section class="v-list day-facts" aria-label="يومك">
+      <div class="nb-verdict">${big}${wake ? `<p class="v-wake">${esc(wake)}</p>` : ''}</div>
+      ${coreLine(v, ready, timeByCat(s.day, s.settings), s.settings)}
     </section>`;
 }
 
@@ -287,7 +249,6 @@ function reviewMini(rev) {
 }
 
 // ---------- ضد «كله أو مفيش»: الحد الأدنى لكل مشروع شغّال، و«اليوم باظ؟» ----------
-const missedWord = (n) => (n === 1 ? 'امبارح فات' : n === 2 ? 'فات يومين' : `فات ${fmtNum(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
 
 /** المشاريع الشغّالة (لحد ٣) ومعاها حالة الحد الأدنى في اليوم المفتوح، وخطواتها لحد اليوم ده (للشريط). */
 function minList(s, ctx) {
@@ -312,7 +273,7 @@ function minSeg(sn) {
   return bar ? `<span class="v-segw">${bar}<span class="v-segn">${sn.cur ? fmtNum(sn.cur) : 'صفر'} من ${fmtNum(sn.total)}</span></span>` : '';
 }
 
-function minRow({ ch, st, tg, sn }) {
+function minRow({ ch, st, tg, sn }, isToday) {
   const step = !tg.custom && (tg.step || tg.task);
   const label = step ? 'خلّصت الخطوة' : 'عملت الحد الأدنى';
   const p = ch.project;
@@ -326,18 +287,18 @@ function minRow({ ch, st, tg, sn }) {
   const act = st.done
     ? '<span class="v-tag ok">اتعمل</span>'
     : `<button class="g-act sm" type="button" data-act="mindo" data-gid="${esc(p.id)}" aria-label="${label} في ${esc(p.t)}">${label}</button>`;
-  const tag = st.done ? '' : st.missed ? `<span class="v-tag warn">${missedWord(st.missed)}</span>` : `<span class="v-tag wait">${weekTag}</span>`;
+  const tag = st.done ? '' : st.missed === 1 ? '<span class="v-tag warn">امبارح فات</span>' : `<span class="v-tag wait">${weekTag}</span>`;
   return `<div class="v-row v-min">
       <button class="v-n v-mn" type="button" data-act="gopen" data-id="${esc(p.id)}"><bdi class="cl2">${esc(p.t)}</bdi></button>
       ${st.done ? act : tag}
       <span class="v-ref">${st.done ? week : what}</span>
       ${minSeg(sn)}
-      ${st.done ? '' : `<div class="min-actions">${act}${step ? `<button type="button" class="lnk" data-act="minten" data-gid="${esc(p.id)}">١٠ دقايق بس</button>` : ''}</div>`}
+      ${st.done ? '' : `<div class="min-actions">${act}${step && isToday ? `<button type="button" class="lnk" data-act="line" data-do="start" data-gid="${esc(p.id)}" aria-label="ابدأ في ${esc(p.t)}">ابدأ</button>` : ''}</div>`}
     </div>`;
 }
 
-/** «الحد الأدنى»: أقل حاجة لكل مشروع شغّال. ولو واحد منهم فات امبارح، النهارده أهم يوم. */
-function minSection(s, items, na = null) {
+/** «الحد الأدنى»: أقل حاجة لكل مشروع شغّال. ولو واحد منهم فات امبارح، النهارده أهم يوم. وغير كده مفيش عدّاد غياب. */
+function minSection(s, items) {
   if (!items.length || s.cur > s.today) return '';
   const isToday = s.cur === s.today;
   const doneN = items.filter((x) => x.st.done).length;
@@ -345,14 +306,11 @@ function minSection(s, items, na = null) {
   const sub = urgent
     ? '<span class="ask">النهارده أهم يوم: متفوّتش مرتين</span>'
     : `<span class="${doneN ? '' : 'mut'}">${doneN ? `${fmtNum(doneN)} من ${fmtNum(items.length)} اتعمل` : 'أقل حاجة لكل مشروع، حتى في يوم وحش'}</span>`;
-  // 2026-12-15: بنحسب المكسب قبل ما نشيل المشروع اللي ظاهر فوق عشان ميتحسبش اليوم كسبان بدري
   const won = minWon(items) ? `<div class="v-won" role="status"><b>يومك كسبان</b>
       <span>الحد الأدنى اتعمل في كل مشروع. أي حاجة زيادة النهارده مكسب.</span></div>` : '';
-  const rows = items.filter(x => !(['step', 'min'].includes(na?.kind) && String(x.ch.project.id) === String(na.gid)))
-    .sort((a, b) => Number(a.st.done) - Number(b.st.done));
-  if (!rows.length) return won;
+  const rows = [...items].sort((a, b) => Number(a.st.done) - Number(b.st.done));
   return `<div class="sec" id="min-sec"><b>الحد الأدنى</b>${sub}</div>
-    <section class="v-list" aria-label="الحد الأدنى">${won}${rows.map(minRow).join('')}</section>`;
+    <section class="v-list" aria-label="الحد الأدنى">${won}${rows.map((x) => minRow(x, isToday)).join('')}</section>`;
 }
 
 function rescueView(s, ctx, items, commitments) {
@@ -487,77 +445,73 @@ function habitsSection(s, linkedHabits, hOpen = {}) {
     </section>`;
 }
 
-// ---------- المزاج وقفلة اليوم (مضغوطة واختيارية بدون ضغط) ----------
-/** رقم الخطوة جنب اسمها في القفلة (١، ٢، ٣) */
-const stepN = (n) => (n ? `<span class="eod-n" aria-hidden="true">${fmtNum(n)}</span>` : '');
-
-function row({ sheet, t, sub, subCls = '', st, n = 0 }) {
+// ---------- «آخر اليوم»: دوسة واحدة بتقفل، والباقي لو حابب (2026-12-24) ----------
+function row({ sheet, t, sub, subCls = '', st }) {
   return `<button class="lr c" type="button" data-act="sheet" data-sheet="${sheet}" aria-label="${t}">
-    <i class="dot ${st}" aria-hidden="true"></i><span class="m"><span class="t">${t}${stepN(n)}</span><span class="s ${subCls}">${sub}</span></span>
+    <i class="dot ${st}" aria-hidden="true"></i><span class="m"><span class="t">${t}</span><span class="s ${subCls}">${sub}</span></span>
     <span class="chev">${ic(P.chev)}</span></button>`;
 }
 
-const QN = (n) => (n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالين' : `${fmtNum(n)} أسئلة`);
-
-/**
- * «بكرة هتبدأ بإيه؟» (2026-12-15): أول سؤال في القفلة. لو فيه أولوية معتمدة بتبان في سطر، ولو مفيش
- * بييجي اقتراح جاهز (الخطوة الجاية، ومدة البلوك، ونص ساعة بعد صحيانك، وآخر مكان) بزرارين [اعتمد لبكرة] و[عدّل].
- * الاقتراح مابيتحفظش غير لما تدوس.
- */
-function tomorrowStep(d, tmr, n) {
-  const npTxt = decisionText(d);
-  if (npTxt || !tmr) {
-    return row({ sheet: 'nextp', t: 'بكرة هتبدأ بإيه؟', sub: npTxt ? esc(npTxt) : 'إيه، وأد إيه، وإمتى، وفين', subCls: npTxt ? 'txt' : '', st: npTxt ? 'done' : 'later', n });
-  }
-  const txt = decisionText({ nextp: tmr.what, npAmt: tmr.amt, npAt: tmr.at, npWhere: tmr.where });
-  return `<div class="eod-tmr" role="group" aria-label="بكرة هتبدأ بإيه؟">
-      <div class="eod-mh"><i class="dot later" aria-hidden="true"></i>
-        <span class="m"><span class="t">بكرة هتبدأ بإيه؟${stepN(n)}</span><span class="s txt"><small>اقتراح:</small> <bdi>${esc(txt)}</bdi></span></span></div>
-      <div class="eod-tacts">
-        <button class="b-pri" type="button" data-act="tmrok">اعتمد لبكرة</button>
-        <button class="b-sec" type="button" data-act="tmredit">عدّل</button>
-      </div>
-    </div>`;
+/** اللي حصل فعلاً في اليوم، من اللي اتسجّل بس. مفيش سطر لحاجة ماحصلتش. */
+export function dayDid(s) {
+  const d = s.day;
+  const steps = (s.goals || []).reduce((n, g) => n + (g.steps || []).filter((x) => x.done && x.doneOn === s.cur
+    && !(d.ln?.s && String(x.id) === String(d.ln.s))).length, 0);
+  const tasks = (s.tasks || []).filter((t) => t.done && t.dDay === s.cur && String(t.id) !== String(d.ln?.k || '')).length;
+  const habits = habitsDone(d, s.settings);
+  const hours = timeByCat(d, s.settings).total;
+  const many = (n, one, two, few, lots) => (n === 1 ? one : n === 2 ? two : `${fmtNum(n)} ${n <= 10 ? few : lots}`);
+  return [
+    d.ln?.t && has(d.npDone) ? `${d.ln.t}، وكان سطر اليوم` : d.ln?.part ? `حتة من ${d.ln.t}` : '',
+    steps ? many(steps, 'خطوة في مشاريعك', 'خطوتين في مشاريعك', 'خطوات في مشاريعك', 'خطوة في مشاريعك') : '',
+    tasks ? many(tasks, 'مهمة واحدة', 'مهمتين', 'مهام', 'مهمة') : '',
+    habits ? many(habits, 'عادة واحدة', 'عادتين', 'عادات', 'عادة') : '',
+    hours ? `${durAr(hours * 60)} متسجلة` : '',
+  ].filter(Boolean);
 }
 
-/**
- * ٣ب. قفلة اليوم: الأسئلة الأساسية الأول، بالترتيب اللي الطاقة آخر اليوم تستحمله (2026-12-15):
- * بكرة الأول، وبعده المزاج، وبعده العادات اللي لسه فاضية (وتقدر تسيبها). والتلاتة بنفس الشكل (دايرة الحالة، والاسم ورقمه، وسطر تحته).
- * بعدهم «زيادة لو حابب» (أهم حاجة حصلت، وأجّلت إيه، وتقرير اليوم)، و«خلاص» آخر حاجة، علشان القفلة ليها آخر.
- * evening: من المغرب، فبيظهر زرار «ابدأ القفلة» اللي بيسأل الأسئلة الفاضية بس سؤال بسؤال.
- */
-function closeCard(s, closeOpen, evening, tmr = null) {
+/** اليوم اتقفل: الختم، واللي حصل فعلاً، وبكرة هتبدأ بإيه. */
+function doneCard(s) {
   const d = s.day;
-  if (has(d.closed)) {
-    return `<div class="sec" id="eod-sec"><b>قفلة اليوم</b><span>اتقفلت</span></div>
-      <section class="panel eod-card eod-shut">
-        <p class="eod-closed">${ic(P.check)}<span>${s.cur === s.today ? 'اليوم اتقفل. تصبح على خير.' : 'اليوم ده اتقفل.'}</span></p>
-        <button class="lnk" type="button" data-act="eodclose" data-v="0">افتح القفلة تاني</button>
-      </section>`;
+  const did = dayDid(s);
+  const isToday = s.cur === s.today;
+  const how = [d.npAmt, d.npAt && `الساعة ${fmtRemTime(d.npAt)}`, d.npWhere].filter(Boolean).join('، ') || WHEN[d.npWhen] || '';
+  return `<section class="panel eod-card done-card" id="eod-sec" aria-label="القفلة">
+      <div class="dn-top"><span class="dn-moon" aria-hidden="true">${ico('moon')}</span><p><b>${isToday ? 'تصبح على خير' : 'اليوم ده اتقفل'}</b>${isToday ? '<span>اليوم اتقفل</span>' : ''}</p></div>
+      ${did.length ? `<div class="dn-row dn-did"><small>اللي عملته ${isToday ? 'النهارده' : 'اليوم ده'}</small><ul>${did.map((t) => `<li>${ic(P.check)}<span><bdi>${esc(t)}</bdi></span></li>`).join('')}</ul></div>` : ''}
+      ${has(d.nextp) ? `<div class="dn-row"><small>${isToday ? 'بكرة هتبدأ بـ' : 'سطر اليوم اللي بعده'}</small><b><bdi>${esc(d.nextp)}</bdi></b>${how ? `<span>${esc(how)}</span>` : ''}</div>` : ''}
+      <button class="lnk" type="button" data-act="eodclose" data-v="0">افتح القفلة تاني</button>
+    </section>`;
+}
+
+/** القفلة: سطر بكرة وزرار واحد بيقفل. واليوم اللي فات بيتقفل من غير ما يسأل عن بكرة. */
+function closeCard(s, ctx) {
+  if (has(s.day.closed)) return doneCard(s);
+  if (s.cur > s.today) return '';
+  if (s.cur === s.today && ctx.close) {
+    return `<section class="panel eod-card yd-box qk" id="eod-sec" data-b="night" aria-label="القفلة">${closeBox(ctx.close)}</section>`;
   }
+  const npTxt = decisionText(s.day);
+  return `<section class="panel eod-card" id="eod-sec" aria-label="القفلة">
+      ${row({ sheet: 'nextp', t: 'سطر اليوم اللي بعده', sub: npTxt ? esc(npTxt) : 'حاجة واحدة تبدأ بيها', subCls: npTxt ? 'txt' : '', st: npTxt ? 'done' : 'later' })}
+      <button class="eod-done pri" type="button" data-act="eodclose" data-v="1">اقفل اليوم ده</button>
+    </section>`;
+}
+
+/** «لو حابب»: المزاج، والعادات اللي من غير إجابة، والكتابة. ولا واحدة منهم شرط للقفلة. */
+function extras(s, closeOpen) {
+  const d = s.day;
   const hasHabits = activeHabitGroups(s.settings).some((g) => g.items.length);
   const hLeft = habitsUnlogged(d, s.settings).length;
-  const steps = closeSteps(d, s.settings);
-  const total = hasHabits ? 3 : 2;
-  const doneN = total - steps.length;
-  const head = !evening ? '<span class="mut">بالليل</span>'
-    : `<span class="${doneN ? '' : 'mut'}">${doneN ? `${fmtNum(doneN)} من ${fmtNum(total)}` : `${QN(total)}`}</span>`;
-  const start = evening && steps.length
-    ? `<button class="eod-start" type="button" data-act="closeguide">ابدأ القفلة: ${QN(steps.length)}${ic(P.chev)}</button>` : '';
-  // المزاج: الرقم والكلمة في السطر اللي تحت الاسم، والكلمات صفين بيملوا العرض تحت الأرقام
   const mood = +d.mood || 0;
   const tag = String(d.moodTag ?? '').trim();
   const mSub = mood ? `${fmtNum(mood)} من ٥${tag ? `، ${esc(tag)}` : ''}` : tag ? esc(tag) : 'دوسة واحدة، والكلمة لو حابب';
-  const nM = 2;
-
-  return `<div class="sec" id="eod-sec"><b>قفلة اليوم</b>${head}</div>
+  return `<div class="sec" id="mood-sec"><b>لو حابب</b><span class="mut">القفلة مش مستنياهم</span></div>
     <section class="panel eod-card">
-      ${start}
       <div class="eod-steps">
-        ${tomorrowStep(d, tmr, 1)}
         <div class="eod-mood" role="group" aria-label="المزاج">
           <div class="eod-mh"><i class="dot ${mood ? 'done' : 'later'}" aria-hidden="true"></i>
-            <span class="m"><span class="t">المزاج${stepN(nM)}</span><span class="s${mood || tag ? ' txt' : ''}">${mSub}</span></span></div>
+            <span class="m"><span class="t">المزاج</span><span class="s${mood || tag ? ' txt' : ''}">${mSub}</span></span></div>
           <div class="pseg amb eod-pseg" data-rate="mood" role="group" aria-label="المزاج من ٥">
             ${[1, 2, 3, 4, 5].map((i) => `<button class="ps" type="button" data-v="${i}" aria-label="${i} من ٥">${fmtNum(i)}</button>`).join('')}
           </div>
@@ -565,10 +519,9 @@ function closeCard(s, closeOpen, evening, tmr = null) {
             ${MOOD_TAGS.map((t) => `<button class="ch" type="button" data-set="moodTag" data-v="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
           </div>
         </div>
-        ${hasHabits ? row({ sheet: 'hleft', t: 'باقي العادات', sub: hLeft ? `${fmtNum(hLeft)} من غير إجابة، وتقدر تسيبها` : 'كلها متسجلة', st: hLeft ? 'later' : 'done', n: 3 }) : ''}
+        ${hasHabits ? row({ sheet: 'hleft', t: 'العادات', sub: hLeft ? 'اللي من غير إجابة، وتقدر تسيبها' : 'كلها متسجلة', st: hLeft ? 'later' : 'done' }) : ''}
       </div>
       ${optionalClose(s, closeOpen)}
-      <button class="eod-done${steps.length ? '' : ' pri'}" type="button" data-act="eodclose" data-v="1">خلاص، كده اليوم اتقفل</button>
     </section>`;
 }
 
@@ -590,29 +543,28 @@ function optionalClose(s, closeOpen) {
     ${drawer}`;
 }
 
-// ---------- غرف «اليوم» (2026-12-22): ٣ غرف بدل ١٠ أقسام ورا بعض (كان ٣٫١ شاشة و٥١ زرار) ----------
-export const ROOMS = [['now', 'دلوقتي'], ['habits', 'صلاتي وعاداتي'], ['close', 'آخر اليوم']];
+// ---------- غرف «اليوم»: غرفتين (2026-12-24). «دلوقتي» اتشالت: كانت بتعرض نفس الأولوية اللي في صندوق «الوقت» ----------
+export const ROOMS = [['habits', 'صلاتي وعاداتي'], ['close', 'آخر اليوم']];
 // القسم ده في أنهي غرفة: عشان أي زرار بيودّي لقسم (زي «العادات» في الأساسي) يفتح غرفته الأول
 export const ROOM_OF = {
-  'now-sec': 'now', 'min-sec': 'now', 'inner-sec': 'now',
-  'habits-sec': 'habits', 'prayers-sec': 'habits', 'rules-sec': 'habits', 'eod-sec': 'close',
+  'habits-sec': 'habits', 'prayers-sec': 'habits', 'rules-sec': 'habits', 'min-sec': 'habits', 'inner-sec': 'habits',
+  'eod-sec': 'close', 'mood-sec': 'close', 'facts-sec': 'close',
 };
 
 /**
- * الغرفة الطبيعية: «آخر اليوم» من وقت القفلة لحد ما تقفل (نفس closeFirst اللي كان بيطلّع القفلة فوق)، وغير كده «دلوقتي».
- * واختيارك (pick = { v, def }) بيفضل لحد ما الغرفة الطبيعية تتغيّر: لو اخترت «دلوقتي» الضهر، بالليل بترجع
+ * الغرفة الطبيعية: «آخر اليوم» من وقت القفلة (١٤ ساعة بعد صحيانك) وفي الأيام اللي فاتت، وغير كده «صلاتي وعاداتي».
+ * واختيارك (pick = { v, def }) بيفضل لحد ما الغرفة الطبيعية تتغيّر: لو اخترت العادات الضهر، بالليل بترجع
  * «آخر اليوم» لوحدها، فالقفلة مابتستخباش ورا تبديل اتعمل من ساعات.
  */
-export function dayRoom(pick, evening, closed) {
-  const def = evening && !closed ? 'close' : 'now';
+export function dayRoom(pick, night) {
+  const def = night ? 'close' : 'habits';
   if (pick && pick.def === def && ROOMS.some(([k]) => k === pick.v)) return pick.v;
   return def;
 }
 
-function roomsBar(room, closeDue) {
-  const def = closeDue ? 'close' : 'now';
-  return `<div class="seg-top seg-top3 day-rooms" role="tablist" aria-label="غرف اليوم" data-def="${def}">${ROOMS.map(([k, l]) => {
-    const pip = k === 'close' && closeDue;
+function roomsBar(room, night, closed) {
+  return `<div class="seg-top day-rooms" role="tablist" aria-label="غرف اليوم" data-def="${night ? 'close' : 'habits'}">${ROOMS.map(([k, l]) => {
+    const pip = k === 'close' && night && !closed;
     return `<button type="button" role="tab" class="${room === k ? 'on' : ''}" data-act="room" data-v="${k}" aria-selected="${room === k}">${l}${pip
       ? '<i class="rm-pip" aria-hidden="true"></i><span class="sr">، وقت القفلة</span>' : ''}</button>`;
   }).join('')}</div>`;
@@ -622,37 +574,34 @@ export function renderToday(s, ctx = {}) {
   const isToday = s.cur === s.today;
   const minItems = minList(s, ctx);
   const ready = ctx.vReady !== false;
-  const v = dayVerdict(s.day, {
+  const verdict = dayVerdict(s.day, {
     settings: s.settings, isToday, hour: ctx.hour, base: ctx.base, tbase: ctx.tbase, hb: ctx.hb,
     tasks: isToday ? ctx.tasksNow : null,
   });
-  const tasks = v.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(v.tasks, ready)}</section>` : '';
-  // خريطة اليوم أول حاجة في «اليوم» (2026-12-22): فوق الغرف، وفي «وقتك ضيق؟» كمان
-  const map = dayRoad(ctx.game, { isToday });
+  const tasks = verdict.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(verdict.tasks, ready)}</section>` : '';
+  // خريطة اليوم أول حاجة في «اليوم»: فوق الغرف، وفي «وقتك ضيق؟» كمان. وبعد غياب بتبقى محطتين بس
+  const map = dayRoad(ctx.game, { isToday, back: isToday && ctx.line?.src === 'back' });
   if (isToday && s.day.rescue) return `${map}${rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`)}`;
-  const evening = closeFirst(s.cur, s.today, ctx.hour ?? new Date().getHours(), s.settings.dayStart);
-  const closed = has(s.day.closed);
-  const room = dayRoom(ctx.room, evening, closed);
-  const bar = `${map}${roomsBar(room, evening && !closed)}`;
-  if (room === 'habits') {
-    return `${bar}
-    ${prayersSection(s, ctx.prayPick)}
-    ${habitsSection(s, ctx.gsum?.linkedHabits, ctx.hOpen)}
-    ${experimentSection(s, ctx.rules)}`;
-  }
+  const night = isNight(s.day, s.cur, { today: s.today, now: ctx.now ?? 720 });
+  const room = dayRoom(ctx.room, night);
+  const bar = `${map}${roomsBar(room, night, has(s.day.closed))}`;
   if (room === 'close') {
     return `${bar}
-    ${closeCard(s, ctx.closeOpen, evening, ctx.tmr)}${ctx.closeOpen ? aiSection(s) : ''}
+    ${closeCard(s, ctx)}
+    ${extras(s, ctx.closeOpen)}${ctx.closeOpen ? aiSection(s) : ''}
+    ${dayFacts(s, { verdict }, { ready, isToday })}
     ${metricsSection(s, { open: ctx.mOpen })}`;
   }
-  const tb = timeByCat(s.day, s.settings);
-  const na = isToday ? ctx.na || null : null;
   return `${bar}
-    ${nowBox(v, s, ctx, { ready, isToday, tb })}
     ${isToday ? reviewMini(ctx.review) : ''}
+    ${prayersSection(s, ctx.prayPick)}
+    ${habitsSection(s, ctx.gsum?.linkedHabits, ctx.hOpen)}
+    ${experimentSection(s, ctx.rules)}
+    ${minSection(s, minItems)}
     ${tasks}
-    ${minSection(s, minItems, na)}
     ${innerSection(s.day, ctx.journalCount, isToday)}
+    ${isToday ? `<div class="nb-rescue"><span>وقتك ضيق؟</span>
+      <button class="v-go" type="button" data-act="rescue" data-v="1">اعمل على الحد الأدنى${ic(P.chev)}</button></div>` : ''}
     <button type="button" class="life-link" data-act="life">بص على حياتك${ic(P.chev)}</button>`;
 }
 
@@ -663,8 +612,8 @@ export function renderTabs(s) {
   const tabs = [
     ['time', 'الوقت', 'clock', 0],
     ['day', 'اليوم', 'sun', 0],
-    ['dir', 'اتجاهي', 'compass', 0],
     ['tasks', 'الخطة', 'target', open],
+    ['dir', 'اتجاهي', 'compass', 0],
     ['money', 'فلوس', 'wallet', 0],
   ];
   const cur = s.tab === 'ideas' ? 'tasks' : s.tab;

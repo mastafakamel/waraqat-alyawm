@@ -1,4 +1,5 @@
-import { fmtNum, fmtDays, fmtShort, shortDate, fmtRemTime, periodDay, durAr, inWhere } from '../logic.js';
+import { fmtNum, fmtDays, fmtShort, shortDate, periodDay, durAr } from '../logic.js';
+import { linkWord } from '../line.js';
 import { dueDate, experimentLine } from '../direction.js';
 import { esc, ic, ico, P } from '../ui.js';
 import { segHtml, progressBar } from './direction.js';
@@ -90,20 +91,13 @@ function mainProject(ch, { life, curPeriod }, today, flagship) {
   </button>`;
 }
 
-function nextLine({ na, hour, minute }) {
-  if (!na) return '';
-  const project = na.kind === 'step' || na.kind === 'min';
-  const note = project ? na.pname || na.what : na.what;
-  const hours = hour == null || minute == null ? '' : `data-h="${hour}" data-half="${minute >= 30 ? 1 : 0}" `;
-  const attrs = `${hours}data-v="${esc(note)}"`;
-  const meta = [na.amt, na.at && fmtRemTime(na.at), na.where && inWhere(na.where)].filter(Boolean);
+/** نفس سطر «الوقت»: حاجة واحدة، وزرار واحد. */
+function nextLine({ line }) {
+  if (!line) return '';
+  if (line.done) return `<div class="life-col life-next"><small>سطر النهارده خلص</small><b class="life-name cl2">${text(line.t)}</b></div>`;
   return `<div class="life-col life-next">
-    <small>الجاية في «اليوم»${na.pname ? ' · ' + text(na.pname) : ''}</small><b class="life-name cl2">${text(na.what)}</b>
-    ${meta.length ? `<small>${meta.map(text).join('، ')}</small>` : ''}
-    <div class="life-actions">
-      <button type="button" data-act="nastart" ${attrs}>ابدأ</button>
-      <button type="button" data-act="na10" ${attrs}${project ? ` data-gid="${esc(na.gid || '')}"` : ''}>١٠ دقايق بس</button>
-    </div></div>`;
+    <small>سطر النهارده${line.pname ? ' · ' + text(line.pname) : ''}</small><b class="life-name cl2">${text(line.t)}</b>
+    <div class="life-actions"><button type="button" data-act="line" data-do="start">${line.url ? `افتح ${linkWord(line)} وابدأ` : 'ابدأ'}</button></div></div>`;
 }
 
 function extraProject({ area, project, nextStep }, life, today) {

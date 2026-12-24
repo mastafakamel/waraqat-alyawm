@@ -105,8 +105,12 @@ test('خريطة حياتي والبدء من غير مشروع', () => {
   assert.equal(html.match(/data-act="lifearea" data-v="area:/g).length, 5);
   assert.equal(html.match(/data-act="planview" data-v="area:/g).length, 1);
   assert.doesNotMatch(html, /life-wide/);
-  ctx.na = { kind: 'task', what: 'مهمة', gid: 'غير مرتبط' };
-  assert.match(render(), /data-act="na10" data-v="مهمة">/);
+  ctx.line = { t: 'مهمة <1>', pname: '', done: false };
+  assert.match(render(), /سطر النهارده[\s\S]*مهمة &lt;1&gt;[\s\S]*data-act="line" data-do="start">ابدأ</);
+  // خلص: مفيش «ابدأ» تانية
+  ctx.line.done = true;
+  assert.match(render(), /سطر النهارده خلص/);
+  assert.doesNotMatch(render(), /data-do="start"/);
 });
 
 test('الصلاة بتجمع آخر سبع أيام بس بما فيهم النهارده', () => {
@@ -157,7 +161,7 @@ test('الخطة بتفتح الصورة كاملة والتحدّي بيبان 
     days: [{ key: today, data: { mood: 4, sleep: '22:00', wake: '06:00', exp: [{ a: 14000 }] } }], ideas: [{}] });
   Object.assign(life, { experiment: { t: 'جرب', done: 2, no: 1, none: 1 }, journalWeek: 2, memoryCount: 3 });
   life.areas[0].area.roles = ['كاتب'];
-  Object.assign(ctx, { hour: 9, minute: 30, na: { kind: 'step', gid: 'p', what: 'تاني', pname: project.t, amt: '٤٥ دقيقة', where: 'البيت' },
+  Object.assign(ctx, { line: { t: 'تاني', g: 'p', pname: project.t, url: 'https://youtu.be/x', done: false },
     curPeriod: { id: 'c', name: 'ديسمبر', from: '2026-12-01', to: today, goal: { source: 'goal:p' } },
     periodEv: { title: 'عنوان التحدّي' } });
   const html = render();
@@ -170,9 +174,7 @@ test('الخطة بتفتح الصورة كاملة والتحدّي بيبان 
   assert.match(html, /فاضل ١،/);
   assert.match(html, /معادك ٢٠/);
   assert.match(html, /--cols:35/);
-  assert.match(html, /data-act="nastart" data-h="9" data-half="1" data-v="مشروع eCIR"/);
-  assert.match(html, /data-act="na10" data-h="9" data-half="1" data-v="مشروع eCIR" data-gid="p"/);
-  assert.match(html, /٤٥ دقيقة<\/bdi>، <bdi>في البيت/);
+  assert.match(html, /سطر النهارده · <bdi>مشروع eCIR[\s\S]*data-act="line" data-do="start">افتح الفيديو وابدأ</);
   assert.match(html, /من سقف ١٢/);
   assert.match(html, /life-track life-over/);
   assert.match(html, /٣ حاجات/);

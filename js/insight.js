@@ -16,7 +16,7 @@
 // دوال من غير شاشة ومن غير تخزين، عشان تتختبر لوحدها (tests/insight.test.js).
 
 import {
-  normalizeSettings, activeHabits, HABIT_NO, HABIT_NUMS, habitHasDetail, habitNumKey, missingStars, wakeVerdict, wakeStats,
+  normalizeSettings, activeHabits, HABIT_NO, HABIT_NUMS, habitHasDetail, habitNumKey, missingStars, wakeVerdict, wakeStats, NP_WHEN,
   sleepTotal, sleepMinutes, sleepDoubt, SLEEP_QUAL, workTotal, expTotal, expByCat, incomeTotal, timeByCat, prayerSummary,
   periodsFor, decisionText, periodGoalDigestLines, minState, itemKind, itemStatus, dayKeyAt, decisionStatus, moneySummary,
   STRESS_OPTS, addDays, keyOf, has, toEn, clip, hmEn, numOf, weekday, logged,
@@ -136,7 +136,8 @@ const SQUEEZE_SHORT = { days: 10.5 };
 const prayCount = (d) => (has(d.prayers) ? prayerSummary(d).count : +d.salah || 0);
 const wakeWord = (v) => (v.state === 'on' ? 'في معاده' : `${v.state === 'late' ? 'بعد معاده' : 'قبل معاده'} بـ ${Math.abs(v.diff)} دقيقة`);
 const doneMark = (c, k) => (has(c.get(k).npDone) ? 'اتعلّم إنها اتعملت' : k === c.today ? 'لسه (النهارده)' : 'ماتعلّمش إنها اتعملت');
-const specific = (d) => has(d.npAmt) && has(d.npAt) && has(d.npWhere);
+/** محدد: مربوط بخطوة في مشروع، أو معروف هيبدأ إمتى، أو الخانات القديمة (قد إيه وإمتى وفين) كلها مكتوبة. */
+const specific = (d) => has(d.npSid) || !!NP_WHEN[d.npWhen] || (has(d.npAmt) && has(d.npAt) && has(d.npWhere));
 const topN = (list, n) => {
   const m = new Map();
   for (const x of list) m.set(x, (m.get(x) || 0) + 1);
@@ -327,7 +328,7 @@ function tomorrowSec(c) {
     list.push(`${md(k)}: «${txt(toEn(decisionText(src)), 120)}» ← ${doneMark(c, k)}`);
   }
   L.push(set
-    ? `أولوية اليوم (بتتكتب في اليوم اللي قبله): اتكتبت لـ ${set} من ${nDays(c.n)}، منهم ${spec} محددين بالأربع خانات (إيه، أد إيه، إمتى، فين)، واتعلّم إنها اتعملت في ${done} من ${set}.`
+    ? `أولوية اليوم (بتتكتب في اليوم اللي قبله): اتكتبت لـ ${set} من ${nDays(c.n)}، منهم ${spec} محددين (خطوة في مشروع، أو معروف هتبدأ إمتى)، واتعلّم إنها اتعملت في ${done} من ${set}.`
     : 'أولوية اليوم: ماتكتبتش لأي يوم في الفترة.');
   if (!c.short && c.n <= 14) L.push(...list);
   const rescue = c.keys.filter((k) => c.get(k).rescue);
@@ -430,7 +431,7 @@ function baselineSec(c) {
   return { id: 'baseline', title, lines: L };
 }
 
-const WHERE = { tomorrow: 'أولوية بكرة', task: 'مهمة', step: 'خطوة في مشروع', experiment: 'تجربة أسبوع' };
+const WHERE = { tomorrow: 'سطر بكرة', task: 'مهمة', step: 'خطوة في مشروع', experiment: 'تجربة أسبوع' };
 const STATUS = { done: 'اتسجّل إنها اتعملت', open: 'لسه مفتوحة', failed: 'اتسجّل إنها ما نفعتش 3 مرات أو أكتر', unknown: 'مش معروف حصل فيها إيه' };
 /**
  * آخر تقرير: lastReport = { from, to, at, headline, said: [نص]، actions: [{ text, action }] }
@@ -625,7 +626,7 @@ function dayDetail(c, k, i) {
 
   const src = c.get(addDays(k, -1));
   if (has(src.nextp)) L.push(`أولوية اليوم ده (اتكتبت اليوم اللي قبله): «${txt(toEn(decisionText(src)), 160)}» ← ${doneMark(c, k)}.`);
-  if (has(d.nextp)) L.push(`كتب أولوية لليوم اللي بعده: «${txt(toEn(decisionText(d)), 160)}»${specific(d) ? '' : ' (مش كل الخانات الأربعة متحددة)'}.`);
+  if (has(d.nextp)) L.push(`كتب أولوية لليوم اللي بعده: «${txt(toEn(decisionText(d)), 160)}»${specific(d) ? '' : ' (من غير ما يحدد هيبدأ إمتى)'}.`);
   if (d.rescue) L.push('داس «اليوم باظ؟»: اليوم اتقفل على الحد الأدنى والصلاة وميعاد النوم بس.');
   if (c.inc.moments) for (const m of momentDigestLines(d, g.dayStart)) L.push(`لحظة: ${txt(toEn(m), 240)}.`);
   if (has(d.post)) L.push(`أجّل: «${txt(d.post, 120)}»${has(d.postw) ? `، وليه: «${txt(d.postw, 120)}»` : ''}.`);

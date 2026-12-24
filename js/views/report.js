@@ -128,8 +128,8 @@ function partB(b, map, s, data) {
     const x = b.tomorrow;
     const meta = [x.amt, x.at, x.where].filter(Boolean).join('، ');
     const set = (data.actions || []).some((a) => a.action?.kind === 'tomorrow');
-    const btn = set ? '<p class="ai-next-ok">دي أولوية بكرة ✓</p>'
-      : s.canTomorrow ? '<button class="b-sec full" type="button" data-act="rract" data-v="tomorrow">خليها أولوية بكرة</button>' : '';
+    const btn = set ? '<p class="ai-next-ok">دي سطر بكرة ✓</p>'
+      : s.canTomorrow ? '<button class="b-sec full" type="button" data-act="rract" data-v="tomorrow">خليها سطر بكرة</button>' : '';
     tm = `<div class="ai-next"><span class="lbl">خطوة لبكرة</span><b>${esc(x.what)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${btn}</div>`;
   }
   const notes = b.profile_notes.map((n, i) => {

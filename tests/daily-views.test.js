@@ -10,17 +10,17 @@ const { renderDirection } = await import('../js/views/direction.js');
 const today = '2026-12-11';
 const s = { today, cur: today, day: {}, settings: normalizeSettings({}), tasks: [], goals: [], periods: [], metrics: [] };
 
-test('الخطوة فوق مرة واحدة، والإنقاذ بيرجّع سطر المشروع مع الالتزامات', () => {
+test('كل مشروع شغّال ليه صف، و«ابدأ» جنبه مابتسجّلش حاجة، والإنقاذ بيرجّعه مع الالتزامات', () => {
   const project = { id: 'p', t: 'درس eCIR', steps: [{ id: 'a', t: 'درس أول' }] };
-  const ctx = { hour: 10, sys: { activeChain: { project } }, tasksNow: { open: 1, done: 0 },
-    na: { kind: 'step', gid: 'p', what: 'درس أول', pname: project.t } };
+  const ctx = { now: 600, sys: { activeChain: { project } }, tasksNow: { open: 1, done: 0 } };
   const html = renderToday(s, ctx);
-  assert.match(html, /data-act="na10"[^>]*data-gid="p"/);
-  assert.doesNotMatch(html, /id="min-sec"/);
+  assert.match(html, /id="min-sec"/);
+  assert.match(html, /data-act="line" data-do="start" data-gid="p"/);
+  assert.doesNotMatch(html, /١٠ دقايق بس|سجّل الناقص|data-act="nadone"/);
   assert.match(html, /وقتك ضيق؟/);
   const rescue = renderToday({ ...s, day: { rescue: true } }, ctx);
   assert.match(rescue, /مهام النهارده/);
-  assert.match(rescue, /data-act="minten" data-gid="p"/);
+  assert.match(rescue, /data-act="mindo" data-gid="p"/);
   assert.match(rescue, /خلّصت الخطوة/);
   assert.doesNotMatch(rescue, /inner-sec|habits-sec/);
   assert.equal(renderToday(s, ctx), html);
@@ -28,45 +28,70 @@ test('الخطوة فوق مرة واحدة، والإنقاذ بيرجّع سط
   assert.match(renderToday(s, ctx), /يومك كسبان/);
 });
 
-const habitsRoom = { v: 'habits', def: 'now' };
+test('غياب أكتر من يوم من غير عدّاد: «امبارح فات» بس، ومفيش «فات ٣ أيام»', () => {
+  const project = { id: 'p', t: 'درس', steps: [{ id: 'a', t: 'درس أول' }], minDays: ['2026-12-07'] };
+  const html = renderToday(s, { now: 600, sys: { activeChain: { project } } });
+  assert.doesNotMatch(html, /فات يومين|فات ٣/);
+  project.minDays = ['2026-12-09'];
+  assert.match(renderToday(s, { now: 600, sys: { activeChain: { project } } }), /امبارح فات/);
+});
+
+const habitsRoom = { v: 'habits', def: 'habits' };
 
 test('الحالة في مكان واحد والعادات مابتظهرش غير لما تفتح المجال', () => {
   const [area] = habitAreaGroups(s.settings);
-  const html = renderToday(s, { closeOpen: true, hour: 10 });
+  const html = renderToday(s, { now: 600 });
   assert.equal(html.match(/data-sheet="energy"/g)?.length, 1);
   assert.match(html, /بص على حياتك/);
-  const habits = renderToday(s, { hour: 10, room: habitsRoom });
-  assert.doesNotMatch(habits, /data-tri=/);
-  assert.match(habits, /class="harea-c">صفر من/);
-  assert.match(renderToday(s, { hour: 10, room: habitsRoom, hOpen: { [area.id]: true } }), /data-tri=/);
+  assert.doesNotMatch(html, /data-tri=/);
+  assert.match(html, /class="harea-c">صفر من/);
+  assert.match(renderToday(s, { now: 600, hOpen: { [area.id]: true } }), /data-tri=/);
 });
 
-test('غرف «اليوم»: كل قسم في غرفة واحدة، وبالليل «آخر اليوم» لحد ما تقفل', () => {
-  const now = renderToday(s, { hour: 10 });
-  assert.match(now, /data-v="now" aria-selected="true"/);
-  assert.match(now, /id="inner-sec"/);
-  assert.doesNotMatch(now, /id="habits-sec"|id="prayers-sec"|id="eod-sec"/);
-  assert.doesNotMatch(now, /rm-pip/);
-  const habits = renderToday(s, { hour: 10, room: habitsRoom });
-  assert.match(habits, /id="prayers-sec"[\s\S]*id="habits-sec"/);
-  assert.doesNotMatch(habits, /id="inner-sec"|id="eod-sec"|v-hero/);
-  // بالليل: القفلة هي الغرفة الطبيعية، وعليها النقطة الصفرا
-  const night = renderToday(s, { hour: 22 });
+test('غرفتين: «صلاتي وعاداتي» طول اليوم، و«آخر اليوم» ١٤ ساعة بعد الصحيان', () => {
+  const day = renderToday(s, { now: 600 });
+  assert.match(day, /data-v="habits" aria-selected="true"/);
+  assert.match(day, /id="prayers-sec"[\s\S]*id="habits-sec"[\s\S]*id="inner-sec"/);
+  assert.doesNotMatch(day, /id="eod-sec"|id="mood-sec"|rm-pip|أكبر فرق|data-v="now"/);
+  // من غير صحيان متسجل: ٩ بالليل، وعليها النقطة
+  assert.match(renderToday(s, { now: 1255 }), /data-v="habits" aria-selected="true"/);
+  const close = { tm: { t: 'فيديو ١١', g: 'p', pname: 'الكورس' }, when: 'work' };
+  const night = renderToday(s, { now: 1265, close });
   assert.match(night, /data-v="close" aria-selected="true"/);
-  assert.match(night, /id="eod-sec"/);
   assert.match(night, /rm-pip/);
-  // اختيار «دلوقتي» الضهر مايخبّيش القفلة بالليل، واختيارها بالليل بيفضل
-  assert.match(renderToday(s, { hour: 22, room: { v: 'now', def: 'now' } }), /id="eod-sec"/);
-  assert.match(renderToday(s, { hour: 22, room: { v: 'now', def: 'close' } }), /id="inner-sec"/);
-  // بعد القفل: «دلوقتي» تاني، ومن غير نقطة
-  const closed = renderToday({ ...s, day: { closed: '1' } }, { hour: 22 });
-  assert.match(closed, /data-v="now" aria-selected="true"/);
-  assert.doesNotMatch(closed, /rm-pip/);
-  assert.equal(dayRoom(null, false, false), 'now');
-  assert.equal(dayRoom({ v: 'zzz', def: 'now' }, false, false), 'now');
+  assert.match(night, /فيديو ١١[\s\S]*data-v="work" aria-pressed="true"[\s\S]*تمام، اقفل يومي/);
+  assert.match(night, /id="mood-sec"[\s\S]*id="facts-sec"/);
+  // صحي ١١ الصبح: القفلة ١ بالليل مش ٩
+  assert.match(renderToday({ ...s, day: { wake: '11:00' } }, { now: 1300 }), /data-v="habits" aria-selected="true"/);
+  // اختيار العادات الضهر مايخبّيش القفلة بالليل، واختيارها بالليل بيفضل
+  assert.match(renderToday(s, { now: 1300, close, room: habitsRoom }), /id="eod-sec"/);
+  assert.match(renderToday(s, { now: 1300, close, room: { v: 'habits', def: 'close' } }), /id="inner-sec"/);
+  assert.equal(dayRoom(null, false), 'habits');
+  assert.equal(dayRoom({ v: 'zzz', def: 'habits' }, false), 'habits');
   // كل زرار بيودّي لقسم بيعرف غرفته
-  assert.equal(ROOM_OF['habits-sec'], 'habits');
-  assert.equal(ROOM_OF['eod-sec'], 'close');
+  for (const id of ['habits-sec', 'min-sec', 'inner-sec']) assert.equal(ROOM_OF[id], 'habits');
+  for (const id of ['eod-sec', 'mood-sec']) assert.equal(ROOM_OF[id], 'close');
+});
+
+test('بعد القفل: اللي حصل فعلاً بس، وسطر بكرة، ومن غير نقطة', () => {
+  const goals = [{ id: 'p', t: 'الكورس', steps: [{ id: 'a', t: 'فيديو ١٠', done: true, doneOn: today }, { id: 'b', t: 'فيديو ١١', done: true, doneOn: today }] }];
+  const day = { closed: '1', npDone: '1', ln: { t: 'فيديو ١٠', g: 'p', s: 'a' }, nextp: 'فيديو ١٢', npWhen: 'work', hrs: { 9: { c: 'work' }, 10: { c: 'work' } } };
+  const html = renderToday({ ...s, goals, day }, { now: 1300 });
+  assert.match(html, /done-card/);
+  assert.match(html, /تصبح على خير/);
+  assert.match(html, /فيديو ١٠، وكان سطر اليوم[\s\S]*خطوة في مشاريعك[\s\S]*ساعة متسجلة/);
+  assert.match(html, /فيديو ١٢[\s\S]*لما أوصل الشغل/);
+  assert.match(html, /افتح القفلة تاني/);
+  assert.doesNotMatch(html, /rm-pip|صفر عادة/);
+  // يوم فاضي اتقفل: مفيش قايمة فاضية
+  assert.doesNotMatch(renderToday({ ...s, day: { closed: '1' } }, { now: 1300 }), /dn-did/);
+});
+
+test('يوم فات: بيفتح على «آخر اليوم»، وبيتقفل من غير ما يسأل عن بكرة', () => {
+  const html = renderToday({ ...s, cur: '2026-12-08' }, { now: 600 });
+  assert.match(html, /data-v="close" aria-selected="true"/);
+  assert.match(html, /data-act="eodclose" data-v="1"/);
+  assert.doesNotMatch(html, /هتبدأ إمتى/);
 });
 
 test('التجربة اللي ما نفعتش بتطلب تصغيرها وخانة القاعدة القديمة بتفضل في مكانها', () => {
@@ -74,7 +99,7 @@ test('التجربة اللي ما نفعتش بتطلب تصغيرها وخان
     { key: '2026-11-28', data: { rvw: { next: ['موبايل', '', 'قديم'] } } },
     ...['05', '06', '07'].map(d => ({ key: '2026-12-' + d, data: { rvt: { 0: -1 } } })),
   ];
-  const html = renderToday(s, { hour: 10, room: habitsRoom, rules: rulesNow(days, today) });
+  const html = renderToday(s, { now: 600, room: habitsRoom, rules: rulesNow(days, today) });
   assert.match(html, /data-act="expchange"/);
   assert.match(html, /data-i="2"/);
   const dc = { today, days, range: '7', loaded: true, editing: true };

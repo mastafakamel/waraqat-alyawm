@@ -1,114 +1,27 @@
-// views/time.js — تاب «الوقت»: الساعة دي فوق، وبعدها الفترات ساعة بساعة
+// views/time.js — تاب «الوقت»: صندوق السطر فوق (views/line.js)، وبعده الفترات ساعة بساعة
 // (اللي خلص بيتقفل، واللي محتاج منك حاجة بيفضل باين)، والطاقة في الآخر.
 // النوم بيتسجّل هنا زي أي مجال، و«النوم» في «اليوم» بيتحسب من ساعاته (2026-12-08: اتشال «املا النوم»).
 
 import {
   periodsFor, periodHoursFor, activeTimeCats, allTimeCatMap, dayHoursFor,
   fmtHour, fmtNum, fmt12, fmtHours, timeByCat, periodPhase, periodIndex,
-  lastCatBefore, periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
-  hourSlots, halfSpan, daySlots, slotBlocks, partKey, decisionPhase, laterCut,
-  fmtRemTime, nextDoneLabel, wakeLine, inWhere,
+  periodFold, sortTimeCats, hourHalves, hourParts, hourDone, fmtHalfHour, loggedNum,
+  halfSpan, daySlots, slotBlocks, partKey, laterCut,
 } from '../logic.js';
+import { minsOn, slotOn } from '../line.js';
+import { lineBox } from './line.js';
 import { delLink, esc, ic, ico, P } from '../ui.js';
 import { RES_OPTS, kindLabel, pendingFollowUp, momentAgo } from '../state.js';
 
 const catCls = (cat) => `tc-${cat.color || cat.id}`;
 
-/** صندوق المجال في كارت «الساعة دي» (بيتعرض بس لو فيه مجال). */
-function tnWhat(cat, note) {
-  return `<div class="tn-what filled ${catCls(cat)}"><span class="hr-ic">${ico(cat.icon)}</span><b>${esc(cat.name)}</b>${note ? `<span class="hr-txt">${esc(note)}</span>` : ''}</div>`;
-}
-
-/**
- * كارت «دلوقتي»: النص ساعة اللي إنت فيه، وتسجّله بلمسة. partName: اسم الجزء اللي النص ساعة دي فيه.
- * الطاقة مش هنا (2026-12-08): مكانها الوحيد «طاقتك على مدار اليوم» في آخر التاب.
- * na: الحاجة الجاية (nextAction، 2026-12-15): بتفضل ظاهرة لحد ما تخلص، حتى لو ميعادها فات، وتحتها [ابدأ] و[١٠ دقايق بس].
- * ده التاب اللي التطبيق بيفتح عليه، فده أقوى مكان للتذكير. وتسجيل النص ساعة اللي إنت فيها بيفضل زي ما هو تحتها.
- * fu: لحظة من «حالتي» عدّى عليها ساعة ولسه ماقلتش بعدها بقيت إزاي (pendingFollowUp)؛ السؤال بيبان تحت الكارت.
- */
+/** fu: لحظة من «حالتي» عدّى عليها ساعة ولسه ماقلتش بعدها بقيت إزاي (pendingFollowUp)؛ السؤال بيبان تحت صندوق السطر. */
 function followUp(fu, now) {
   if (!fu) return '';
   return `<div class="tn-fu" role="group" aria-label="بقيت عامل إزاي بعد «${kindLabel(fu.k)}»؟">
       <p><b>بقيت عامل إزاي؟</b><span>بعد «${kindLabel(fu.k)}» ${momentAgo(fu, now)}${fu.do ? `، وقلت هتعمل «${esc(fu.do)}»` : ''}</span></p>
       <div class="chs">${RES_OPTS.map(([r, l]) => `<button class="ch" type="button" data-act="mores" data-id="${esc(fu.id)}" data-v="${r}" aria-pressed="false">${l}</button>`).join('')}</div>
     </div>`;
-}
-
-/** كلمة نوع الحاجة الجاية فوق اسمها. */
-export function nextKindLabel(na) {
-  if (!na) return '';
-  if (na.kind === 'np') return 'أولوية النهارده';
-  if (na.kind === 'task') return 'مهمة مستعجلة';
-  return `${na.flag ? '⚑ ' : ''}الجاية في ${na.pname || 'مشروعك'}`;
-}
-
-/**
- * صندوق الحاجة الجاية فوق كارت «دلوقتي»: اسمها، وأد إيه، وميعادها لو ليها، و[ابدأ] و[١٠ دقايق بس] و«خلصت».
- * «ابدأ» بتفتح النص ساعة اللي إنت فيها باسمها (اسم المشروع للخطوات، عشان الجزء يتجمع صح في الوقت).
- */
-function nextBox(na, hAttr, hour, minute, ds) {
-  if (!na) return '';
-  const note = na.kind === 'step' || na.kind === 'min' ? na.pname || na.what : na.what;
-  const ph = na.kind === 'np' ? decisionPhase(na.at, hour, minute, ds) : 'none';
-  const at = fmtRemTime(na.at);
-  const when = ph === 'now' ? 'ميعادها دلوقتي' : ph === 'before' ? `الساعة ${at}` : ph === 'after' ? `كانت ${at}، ولسه ماخلصتش` : '';
-  const meta = [na.amt, when, inWhere(na.where)].filter(Boolean).join('، ');
-  const ids = `data-k="${na.kind}" data-id="${esc(na.id || '')}" data-gid="${esc(na.gid || '')}"`;
-  return `<div class="tn-next" role="group" aria-label="الحاجة الجاية">
-      <small class="tn-nk">${esc(nextKindLabel(na))}</small>
-      <p class="tn-nw"><bdi>${esc(na.what)}</bdi></p>
-      ${meta ? `<span class="tn-nm">${esc(meta)}</span>` : ''}
-      <div class="tn-nacts">
-        <button class="tn-b pri" type="button" data-act="nastart" ${hAttr} data-v="${esc(note)}">ابدأ</button>
-        <button class="tn-b sec" type="button" data-act="na10" ${hAttr} data-v="${esc(note)}" data-gid="${esc(na.kind === 'step' || na.kind === 'min' ? na.gid || '' : '')}">١٠ دقايق بس</button>
-        <button class="tn-b txt" type="button" data-act="nadone" ${ids}>${ic(P.check)}${esc(nextDoneLabel(na))}</button>
-      </div>
-    </div>`;
-}
-
-function nowCard(s, hour, brush, catMap, ds, minute = 0, partName = '', na = null, fu = null, now = Date.now(), wake = null) {
-  const entry = (s.day.hrs || {})[String(hour)];
-  const half = minute >= 30 ? 1 : 0;
-  const slots = hourSlots(entry);
-  const part = slots[half];
-  const cat = part.c ? catMap.get(part.c) : null;
-  // الساعة الكاملة ملاحظتها في النص الأول، بس هي ملاحظة الساعة كلها فبتبان في النصين هنا.
-  // ولو النص ساعة دي من غير ملاحظة بس بتكمّل جزء (زي «eCIR» من ساعة فاتت)، بيبان اسمه
-  const note = (hourHalves(entry) ? part.t : entry?.t || '').trim() || (cat ? partName : '');
-  const [, plabel] = periodsFor(ds)[periodIndex(hour, ds)];
-  // «كمّل»: آخر حاجة اتسجلت قبل النص ده (في النص التاني بيبص على النص الأول قبل اللي قبله)
-  let prevCat = null;
-  if (!cat) {
-    const first = half === 1 && slots[0].c && slots[0].c !== 'sleep' ? catMap.get(slots[0].c) : null;
-    const prev = first ? null : lastCatBefore(s.day, hour, ds);
-    prevCat = first || (prev ? catMap.get(prev.c) : null);
-  }
-  const brushCat = brush !== 'clear' ? catMap.get(brush) : null;
-  const goCat = prevCat || brushCat;
-  const hAttr = `data-h="${hour}" data-half="${half}"`;
-
-  // متسجلة: بنعرض المجال. فاضية: مفيش صندوق فاضي، الجملة اللي تحت العنوان بتقول "لسه".
-  const what = cat ? tnWhat(cat, note) : '';
-  // زرار أساسي واحد: «كمّل/سجّل [المجال]»، ولو مفيش مجال نقترحه يبقى «اختار المجال» هو الأساسي.
-  // ولو ميعاد أولوية النهارده جه: «ابدأ [الأولوية]» هو الأساسي، والباقي نص صغير تحته.
-  let acts;
-  if (cat) {
-    acts = `<button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>${ic(P.edit)}غيّر</button>`;
-  } else if (goCat) {
-    acts = `<button class="tn-b pri" type="button" data-act="hnow" ${hAttr} data-c="${esc(goCat.id)}"><i class="tn-dot ${catCls(goCat)}"></i>${prevCat ? 'كمّل' : 'سجّل'} ${esc(goCat.name)}</button>
-         <button class="tn-b txt" type="button" data-act="hedit" ${hAttr}>اختار مجال تاني</button>`;
-  } else acts = `<button class="tn-b pri" type="button" data-act="hedit" ${hAttr}>اختار المجال</button>`;
-  const sub = cat ? plabel : `${plabel}، ولسه ماسجّلتهاش`;
-
-  return `<section class="panel tnow${na ? ' np' : ''}" aria-label="دلوقتي">
-      ${wake ? `<p class="tn-wake ${wake.state}">${esc(wake.text)}</p>` : ''}
-      ${nextBox(na, hAttr, hour, minute, ds)}
-      <div class="tn-h"><b>الساعة ${fmtHalfHour(hour, half)}</b><span class="live">دلوقتي</span></div>
-      <p class="tn-sub">${sub}</p>
-      ${what}
-      <div class="tn-acts">${acts}</div>
-      ${followUp(fu, now)}
-    </section>`;
 }
 
 /**
@@ -202,8 +115,13 @@ export function renderTime(s, ui, ctx = {}) {
   const allSlots = daySlots(s.day, ds);
   const blocks = slotBlocks(allSlots);
   const curHalf = minute >= 30 ? 1 : 0;
-  const nowIdx = allSlots.findIndex((x) => x.h === hour && x.half === curHalf);
-  const nowPart = nowIdx >= 0 ? blocks[nowIdx].name : '';
+  // السطر نفسه جوه أنصاص الساعات: رصاص في النص اللي إنت فيه لو لسه، وكهرماني من ساعة ما بدأت
+  const box = isToday ? ctx.box || null : null;
+  const runFrom = box?.run ? slotOn(Math.floor(minsOn(box.run.at, s.cur) / 30) * 30, s.cur, ds) : null;
+  const slotIdx = (x) => allSlots.findIndex((y) => y.h === x.h && y.half === x.half);
+  const nowIdx = slotIdx({ h: hour, half: curHalf });
+  const runIdx = runFrom ? (runFrom.key === s.cur ? slotIdx(runFrom) : 0) : -1;
+  const pencil = ['line', 'heavy', 'maybe'].includes(box?.state) ? box.line.t : '';
 
   const opened = ui.topen?.[s.cur] || {};
   const periodsHtml = pers.map(([k, label, range], i) => {
@@ -268,9 +186,14 @@ export function renderTime(s, ui, ctx = {}) {
       } else if (note) {
         slotInner = `<span class="hr-txt only">${esc(note)}</span><span class="hr-tag">اختار مجال</span>`;
       }
+      const at0 = off + j;
+      const runs = !cat && !note && runIdx >= 0 && at0 >= runIdx && at0 <= nowIdx;
+      const pen = !cat && !note && !runs && isNow && pencil;
+      if (runs && at0 === runIdx) slotInner = `<b>${esc(box.run.t)}، بدأت ${esc(box.runAt.replace(/\s*[صم]$/, ''))}</b>`;
+      if (pen) slotInner = `<span>${ic(P.edit)}<bdi>${esc(pencil)}</bdi></span>`;
       const cls = cat
         ? `hr-slot filled tc-${cat.color || cat.id}${first ? ' first' : ''}${last ? ' last' : ''}`
-        : note ? 'hr-slot untagged' : 'hr-slot';
+        : note ? 'hr-slot untagged' : `hr-slot${runs ? ' yr' : pen ? ' yp' : ''}`;
       const labelWord = cat ? `${cat.name}${name ? `، ${name}` : ''}` : note || 'فاضية';
       const tapHint = activeCat ? `، دوس تسجّلها ${activeCat.name}` : '';
       // السطر التاني: رقمه "٧:٣٠" من غير ص/م عشان يبان علامة جوه الساعة، والكلام المقري كامل
@@ -309,13 +232,9 @@ export function renderTime(s, ui, ctx = {}) {
       </section>`;
   }).join('');
 
-  // الحاجة الجاية (nextAction في main.js): نفس اللي في «اليوم» و«حياتي»، وبتفضل لحد ما تخلص
-  const na = isToday ? ctx.na || null : null;
-  // الصحيان: في أول نص اليوم بس (الفترتين الأولانيين)، ولو مش متسجل مفيش حكم
-  const wake = isToday && periodIndex(hour, ds) <= 1 ? wakeLine(s.day.wake, cfg.sleepWake) : null;
   const now = ctx.now ?? Date.now();
   const fu = isToday ? pendingFollowUp(s.day, now) : null;
-  return `${isToday ? nowCard(s, hour, brush, catMap, ds, minute, nowPart, na, fu, now, wake) : ''}
+  return `${isToday && box ? lineBox(s, box, catMap, followUp(fu, now)) : ''}
     ${brushBar}${periodsHtml}
     ${energyCard(s, ui, pers, isToday ? periodIndex(hour, ds) : -1)}`;
 }

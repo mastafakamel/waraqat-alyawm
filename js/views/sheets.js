@@ -5,7 +5,7 @@ import {
   STAR_ITEMS, periodsFor, activeHabitGroups, timeByCat, incomeTotal,
   fmtNum, fmtMoney, sleepMinutes, sleepTotal, fmtHM, fmt12, expTotal, fmtHours, addDays, durAr,
   suggestTimes, lastWith, readDuration, recentValues, mins, has, habitsUnlogged, allOrNothingWord, catParts,
-  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN, fmtRemTime,
+  habitHasDetail, habitNumKey, shortDate, SPLIT_MIN, fmtRemTime, NP_WHEN,
 } from '../logic.js';
 import { delLink, esc, ic, P } from '../ui.js';
 import { HINTS, salahRow, habitTile, habitTiles } from './today.js';
@@ -232,7 +232,7 @@ function postBody(s, ui) {
     </div>`;
 }
 
-/** أهم حاجة حصلت، واتعلمت إيه. (أولوية بكرة بقت شاشة لوحدها جوه القفلة، قبلها.) */
+/** أهم حاجة حصلت، واتعلمت إيه. */
 function topBody() {
   return `<label class="f"><span class="lbl">أهم حاجة حصلت النهارده</span>
     <textarea class="fld" data-k="top" data-focus rows="4" enterkeyhint="next" placeholder="جملة أو اتنين…" aria-label="أهم حاجة حصلت"></textarea>
@@ -241,24 +241,26 @@ function topBody() {
 }
 
 /**
- * أولوية بكرة بأربع خانات: إيه بالظبط (nextp، نفس المفتاح القديم)، وأد إيه، وإمتى، وفين.
- * بتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في كارت «الساعة دي».
- * القرار اللي فيه «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
+ * سطر بكرة بإيدك: إيه (nextp، نفس المفتاح القديم)، وقد إيه، وهتبدأه إمتى. والساعة والمكان مقفولين لحد ما تحتاجهم.
+ * «كامل» أو «كله» بيطلع تحته تنبيه (مش منع)، لأنه بيخلّي بكرة يا كله يا مفيش.
  */
 function nextpBody(s, ui) {
   const where = s && ui ? recentValues(ui.hist, 'npWhere', s.cur, 3) : [];
+  const more = has(s?.day.npAt) || has(s?.day.npWhere);
   return `<div class="per np-dec">
-    <span class="lbl">أولوية بكرة<small class="lbl-h">هتظهرلك الصبح فوق في «اليوم»، وفي ميعادها في «الوقت»</small></span>
-    ${input('nextp', { label: 'هتعمل إيه بالظبط؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
-    <div class="g2">
-      ${input('npAmt', { label: 'أد إيه؟', ph: 'صفحة واحدة، ٢٥ دقيقة' })}
-      <label class="f"><span class="lbl">إمتى؟</span><input class="fld" data-k="npAt" data-type="time" type="time" aria-label="أولوية بكرة: الساعة كام"></label>
-    </div>
-    <div><span class="lbl">فين؟</span>
-      ${where.length ? `<div class="chs">${where.map((w) => chip('npWhere', w, esc(w))).join('')}</div>` : ''}
-      ${input('npWhere', { ph: 'المكتب، البيت، المسجد…', label: '', ekh: 'done' })}
-    </div>
+    ${input('nextp', { label: 'هتبدأ بإيه؟', ph: 'مثلاً: أحفظ صفحة ٤٨٠' })}
     <p class="note warn" data-out="npwarn" aria-live="polite" hidden></p>
+    ${input('npAmt', { label: 'قد إيه؟', ph: 'صفحة واحدة، أو ١٠ دقايق', ekh: 'done' })}
+    <div><span class="lbl">هتبدأ إمتى؟</span>
+      <div class="chs">${Object.entries(NP_WHEN).map(([k, t]) => chip('npWhen', k, t)).join('')}</div></div>
+    <details class="np-more"${more ? ' open' : ''}><summary>ساعة ومكان، لو محتاجهم</summary>
+      <label class="f"><span class="lbl">الساعة كام؟</span><input class="fld" data-k="npAt" data-type="time" type="time" aria-label="سطر بكرة: الساعة كام"></label>
+      <div><span class="lbl">فين؟</span>
+        ${where.length ? `<div class="chs">${where.map((w) => chip('npWhere', w, esc(w))).join('')}</div>` : ''}
+        ${input('npWhere', { ph: 'المكتب، البيت، المسجد…', label: '', ekh: 'done' })}
+      </div>
+    </details>
+    <p class="note" style="margin:0">هتلاقيه أول ما تفتح الورقة الصبح.</p>
   </div>`;
 }
 
@@ -419,7 +421,7 @@ const SHEETS = {
   work: { title: 'الشغل', body: (s, ui) => workBody(s, ui) },
   post: { title: 'قرار وتأجيل', body: postBody },
   top: { title: 'أهم حاجة حصلت', body: topBody },
-  nextp: { title: 'أولوية بكرة', body: nextpBody },
+  nextp: { title: 'سطر بكرة', body: nextpBody },
 };
 
 /** null لو الشاشة مالهاش وجود (زي عادة اتمسحت أو مالهاش تفاصيل)، فاللي بيفتحها مايعملش حاجة. */
@@ -446,14 +448,10 @@ const GUIDE_BODY = {
   money: (s, ui) => moneyBody(ui, s),
   post: postBody,
   top: topBody,
-  nextp: nextpBody,
 };
 
-/** أسئلة القفلة اللي مش من البنود (STAR_ITEMS). */
-const GUIDE_EXTRA = { nextp: { t: 'أولوية بكرة', q: 'أهم حاجة واحدة هتعملها بكرة؟' } };
-
 export function guideStep(key, i, n, s, ui) {
-  const item = STAR_ITEMS.find((x) => x.k === key) || GUIDE_EXTRA[key];
+  const item = STAR_ITEMS.find((x) => x.k === key);
   const last = i === n - 1;
   return {
     label: `سؤال ${i + 1} من ${n}`,

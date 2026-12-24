@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = 'fced20938f';
+const VERSION = '492d213598';
 const FILES = [
   './',
   'index.html',
@@ -28,7 +28,10 @@ const FILES = [
   'js/journal-store.js',
   'js/journal.js',
   'js/journey.js',
+  'js/line.js',
+  'js/linedo.js',
   'js/logic.js',
+  'js/look.js',
   'js/main.js',
   'js/notify.js',
   'js/profile.js',
@@ -49,6 +52,7 @@ const FILES = [
   'js/views/journal.js',
   'js/views/journey.js',
   'js/views/life.js',
+  'js/views/line.js',
   'js/views/mapart.js',
   'js/views/metrics.js',
   'js/views/money.js',

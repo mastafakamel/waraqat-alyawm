@@ -47,7 +47,7 @@ export function analysisCard(doc, revision, ui = {}) {
   const list = items => `<ul>${items.map(t => `<li>${bdi(t)}</li>`).join('')}</ul>`;
   const step = r.step;
   const actions = [
-    ['tomorrow', 'خلّيها أولوية بكرة'], ['task', 'حوّلها لمهمة'], ['experiment', 'جرّبها الأسبوع الجاي'],
+    ['tomorrow', 'خلّيها سطر بكرة'], ['task', 'حوّلها لمهمة'], ['experiment', 'جرّبها الأسبوع الجاي'],
     ['step', 'ضيفها لمشروع'], ['idea', 'احفظها فكرة'],
   ];
   const chosen = a.acceptedAction?.kind;

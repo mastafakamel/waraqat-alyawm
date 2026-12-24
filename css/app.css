@@ -442,8 +442,6 @@ button.v-row:active { background: var(--surf); }
 .v-tag.wait { color: var(--muted); background: var(--surf2); font-weight: 600; }
 .v-tag.none { color: var(--muted); border: 1px dashed var(--line2); font-weight: 600; }
 .v-row.x { min-height: 54px; }
-.v-add { justify-self: end; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -8px 0; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
-.v-add .ic { width: 16px; height: 16px; }
 .v-foot { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .v-foot .tstack { flex: 1; }
 .v-go { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
@@ -837,15 +835,8 @@ h3.blk-h { display: block; }
 
 /* ---------- تاب «الوقت»: ورقة مسطّرة ---------- */
 /* كارت «الساعة دي»: الصندوق الوحيد في التاب */
-.tnow { padding: var(--edge-box); display: flex; flex-direction: column; gap: 0; border-color: var(--line2); border-radius: var(--r-grp); }
-.tn-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.tn-h b { font: 600 20px/1.4 var(--disp); color: var(--ink); }
 .live { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--attn); }
 .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.tn-sub { margin: 0; font-size: 14px; color: var(--muted); }
-.tn-what { margin-top: 12px; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--tc-w); background: color-mix(in srgb, var(--tc) 17%, transparent); overflow: hidden; }
-.tn-what b { flex: none; font-size: 14px; font-weight: 600; color: var(--tc); }
-.tn-acts { display: flex; flex-direction: column; margin-top: 16px; }
 .tn-b { min-height: 44px; padding: 0 12px; border-radius: var(--r-ctl); border: 0; background: none; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .tn-b.pri { min-height: 48px; background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; }
 .tn-b .ic { width: 16px; height: 16px; }
@@ -1244,8 +1235,6 @@ h3.blk-h { display: block; }
 .eod-card { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .eod-mood { display: flex; flex-direction: column; gap: 8px; }
 .eod-pseg { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 8px; }
-.eod-btn { min-height: 44px; padding: 0 8px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surf2); color: var(--ink); font-size: 14px; font-weight: 600; }
-.eod-btn.ai { color: var(--attn); }
 .eod-drawer { margin: 0 -11px -11px; border-top: 1px solid var(--line); }
 
 /* شريط أولوية امبارح + شريط تفاصيل التمرين */
@@ -1569,9 +1558,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 /* أطول كلمة («متضايق» وهي متختارة) محتاجة حوالي ٥٢px: تحت ٣٥٦ مفيش مكان لـ ٥، فبيبقوا ٤ في الصف (٤ + ٤ + ٢ ممطوطين) */
 @media (max-width: 355px) { .eod-tags > .ch { flex-basis: calc((100% - 24px) / 4); } }
 /* رقم الخطوة جنب اسمها (١ العادات، ٢ المزاج، ٣ أولوية بكرة) */
-.eod-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-inline-start: 6px; padding: 0 4px; border-radius: var(--r-pill); background: var(--surf2); color: var(--muted); font: 600 12px/1 var(--disp); vertical-align: 1px; }
-.eod-btn { min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font-size: 14px; font-weight: 400; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
-.eod-btn.ai { color: var(--ink); }
 .eod-drawer { margin: 0; }
 
 /* مقاييسي: سطور، والـ + دايرة مفرّغة بدل زرار أبيض في كل خانة */
@@ -1644,7 +1630,7 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 #view > .sec:not(:first-child) { margin-top: 16px; }
 .v-hr { display: none; }
 /* الصندوق الأساسي: نفس الإطار في كل التابات */
-#view > .panel.v-hero, #view > .panel.tnow, #view > .panel.mbox { border-color: var(--line2); border-radius: var(--r-grp); }
+#view > .panel.v-hero, #view > .panel.mbox { border-color: var(--line2); border-radius: var(--r-grp); }
 /* المجموعة نفسها */
 #view[data-tab="day"] > .v-list,
 #view[data-tab="day"] > .panel.pblock,
@@ -1889,9 +1875,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .v-row.empty { min-height: 48px; padding-block: 8px; }
 .v-row.empty .v-n { font-weight: 400; color: var(--muted); }
 /* اليوم الفاضي: زرار واحد مكان العدّادات */
-.v-cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-pill); background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
-.v-cta .ic { width: 16px; height: 16px; }
-.v-cta:active { opacity: .85; }
 /* مراجعة نهاية الفترة: سطر واحد */
 .rev-mini { display: flex; align-items: center; gap: 8px; padding: 8px; padding-inline: 16px 4px; border-radius: var(--r-grp); background: var(--attn-w); }
 .rev-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -1964,17 +1947,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 /* ---------- «اليوم» بـ ٤ مجموعات (المرحلة ج: الترتيب السلوكي) ---------- */
 /* ١. «دلوقتي»: حاجة واحدة تتعمل فوق، وبعدها الحكم (اللي ماشي الأول)، وبعدها الأساسي في سطر */
 .nb { gap: 16px; }
-.nb-focus { display: flex; flex-direction: column; gap: 4px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.nb-k { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.nb-proj { min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
-.nb-what { margin: 0; font: 600 20px/1.4 var(--disp); color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
-.nb-what small { font: 400 14px var(--sans); color: var(--muted); }
-.nb-sub { font-size: 14px; color: var(--muted); }
-.nb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
-.nb-done { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: var(--r-pill); background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
-.nb-done .ic { width: 16px; height: 16px; }
-.nb-done:active { background: var(--surf2); }
-.nb-acts .v-add { margin: 0; color: var(--muted); white-space: nowrap; }
 .nb-verdict { display: flex; flex-direction: column; gap: 8px; }
 .nb-verdict .v-big { font-size: 20px; }
 .v-good { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 16px; font-weight: 600; line-height: 1.6; color: var(--done); }
@@ -1995,10 +1967,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .cm.warn .cm-v { color: var(--attn); font-weight: 600; }
 .cm-time { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -6px 0 -8px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
 /* «سجّل الناقص» (2026-12-08): مكان زرار «+ سجّل» العايم اللي كان بيغطّي الأزرار وإنت بتنزل. بيسأل على الأساسي الناقص سؤال بسؤال */
-.cm-guide { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; border: 1px solid var(--line2); border-radius: var(--r-pill); background: none; color: var(--ink); font: 600 14px var(--sans); }
-.cm-guide .ic { width: 16px; height: 16px; }
-.cm-guide:active { background: var(--surf2); }
-.cm-guide-n { min-width: 22px; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--attn); color: var(--on-amber); font: 600 12px/22px var(--disp); text-align: center; }
 .cm-time .tstack { flex: 1; }
 .cm-time .ic { flex: none; width: 16px; height: 16px; color: var(--ink); }
 
@@ -2008,8 +1976,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .v-won span { font-size: 14px; color: var(--muted); }
 
 /* ٣. القفلة: ٣ أسئلة أساسية، و«خلاص» ظاهر دايماً، والباقي اختياري مقفول */
-.eod-start { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border: 0; border-radius: var(--r-ctl); background: var(--pri); color: var(--on-pri); font-size: 16px; font-weight: 600; }
-.eod-start .ic { width: 16px; height: 16px; }
 .eod-steps { display: flex; flex-direction: column; }
 .eod-steps .lr { padding-inline: 0; }
 .eod-steps .eod-mood { min-height: 60px; border-bottom: 1px solid var(--line); }
@@ -2021,11 +1987,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .eod-more .ic { flex: none; width: 16px; height: 16px; color: var(--muted); transition: transform .18s ease; }
 .eod-more[aria-expanded="true"] .ic { transform: rotate(-90deg); }
 .eod-drawer .lr { padding-inline: 0; }
-.eod-drawer .eod-btn.ai { width: 100%; }
-.eod-shut { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
-.eod-shut .lnk { width: auto; border-top: 0; color: var(--muted); font-weight: 400; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; }
-.eod-closed { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--done); }
-.eod-closed .ic { flex: none; width: 16px; height: 16px; }
 
 /* ٤. مقاييسي وهي فاضية: سطر واحد بيفتحها */
 .sec-tog { width: calc(100% - 4px); min-height: 44px; padding: 0; border: 0; background: none; font: inherit; text-align: right; align-items: center; }
@@ -2052,23 +2013,10 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .sl-sum .b-sec .ic { width: 16px; height: 16px; }
 
 /* الوقت: أولوية النهارده في ميعادها جوه كارت «الساعة دي» */
-.tn-np { margin: 4px 0 0; display: flex; flex-direction: column; gap: 2px; font: 600 16px/1.4 var(--disp); color: var(--ink); overflow-wrap: anywhere; }
-.tn-np small { font: 600 12px/1.4 var(--sans); color: var(--attn); }
-.tn-bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* الحاجة الجاية (2026-12-15) فوق كارت «دلوقتي»: حاجة واحدة بس، و«ابدأ» هو الزرار الأساسي الوحيد في الكارت */
-.tn-next { display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-.tn-nk { font: 600 12px/1.4 var(--sans); color: var(--attn); }
-.tn-nw { margin: 0; font: 600 18px/1.5 var(--disp); color: var(--ink); overflow-wrap: anywhere; }
-.tn-nm { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.tn-nacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.tn-nacts .tn-b.pri { grid-column: 1 / -1; }
 .tn-b.sec { box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); }
 /* وهي موجودة، تسجيل النص ساعة بيبقى زرار عادي مش أساسي، عشان مايبقاش فيه زرارين أساسيين */
-.tnow.np .tn-acts .tn-b.pri { min-height: 44px; background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 14px; }
-.tn-wake { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
-.tn-wake.on { color: var(--done); }
-.tn-wake.late { color: var(--attn); }
 
 @media (prefers-reduced-motion: reduce) {
   .en-bar i, .en-col { transition: none; }
@@ -2126,7 +2074,7 @@ body { overflow-wrap: break-word; }
 }
 /* السطور اللي ليها مكان محدود: سطرين (العناوين والوصف) وتلاتة (الخطوة الجاية الكبيرة) */
 .rv-pt b, .srow .m b, .srow .m .srow-next, .chain-title, .ex .w { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.now-next-t, .nb-what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.now-next-t{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 /* «بعدها»: كل خطوة في سطرها، وكل سطر بيتقص لوحده (الإنجليزي من آخره) */
 
 /* ---------- تبديل واحد (2026-12-07) ----------
@@ -2148,10 +2096,6 @@ body { overflow-wrap: break-word; }
 .eod-card > .eod-done { margin-top: 4px; }
 
 /* القفلة (2026-12-15): «بكرة هتبدأ بإيه؟» أول سؤال، ومعاه اقتراح جاهز بزرارين */
-.eod-tmr { display: flex; flex-direction: column; gap: 8px; }
-.eod-tmr .s small { font-size: 12px; color: var(--attn); }
-.eod-tacts { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
-.eod-tacts .b-pri, .eod-tacts .b-sec { height: 44px; font-size: 14px; }
 /* «أكبر فرق عن عادتك» تحت الحاجة الجاية: جملة صغيرة، عادتك سياق مش هدف */
 .v-big.v-small { font-size: 14px; font-weight: 400; color: var(--muted); }
 
@@ -2167,18 +2111,15 @@ body { overflow-wrap: break-word; }
 /* ---------- الشكل الملموس (2026-12-22) ----------
    روح اللعبة من الإحساس، مش من النقط: الحاجة اللي بتتداس ليها حافة تحت (--lip)، ولما تدوسها بتنزل.
    الكروت والمجموعات زي ما هي: مفيش ظل ولا توهّج (القاعدة ٢). والزرار الأساسي لسه واحد في الشاشة (القاعدة ٣). */
-.b-pri, .addbtn, .plus, .addb, .btns button.pri, .tn-b.pri, .journey .jr-primary, .eod-done.pri, .v-cta { box-shadow: 0 3px 0 var(--pri-lip); }
-.b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active, .v-cta:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--pri-lip); opacity: 1; }
-.b-sec, .nb-done, .eod-done:not(.pri) { box-shadow: inset 0 0 0 1px var(--line2), 0 2px 0 var(--lip); }
-.nb-done { box-shadow: 0 2px 0 var(--lip); }
-.b-sec:active, .nb-done:active, .eod-done:not(.pri):active { transform: translateY(2px); box-shadow: inset 0 0 0 1px var(--line2); }
+.b-pri, .addbtn, .plus, .addb, .btns button.pri, .tn-b.pri, .journey .jr-primary, .eod-done.pri{ box-shadow: 0 3px 0 var(--pri-lip); }
+.b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active{ transform: translateY(2px); box-shadow: 0 1px 0 var(--pri-lip); opacity: 1; }
+.b-sec, .eod-done:not(.pri) { box-shadow: inset 0 0 0 1px var(--line2), 0 2px 0 var(--lip); }
+.b-sec:active, .eod-done:not(.pri):active { transform: translateY(2px); box-shadow: inset 0 0 0 1px var(--line2); }
 .seg-top button.on, .mseg button[aria-pressed="true"], .seg2 .so.on, .seg2 .so[aria-pressed="true"] { box-shadow: 0 2px 0 var(--lip); }
 /* «ابدأ القفلة» بقى بإطار: الأساسي في «آخر اليوم» هو «اعتمد لبكرة»، ولما الأسئلة تخلص «خلاص» */
-.eod-start { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), 0 2px 0 var(--lip); }
-.eod-start:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--ink); }
 @media (prefers-reduced-motion: reduce) {
-  .b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active, .v-cta:active,
-  .b-sec:active, .nb-done:active, .eod-done:not(.pri):active, .eod-start:active { transform: none; }
+  .b-pri:active, .addbtn:active, .plus:active, .addb:active, .btns button.pri:active, .tn-b.pri:active, .journey .jr-primary:active, .eod-done.pri:active,
+  .b-sec:active, .eod-done:not(.pri):active{ transform: none; }
 }
 
 /* ---------- طريق اليوم والنقط: شكل «رحلة» (2026-12-24) ----------
@@ -2293,3 +2234,120 @@ body { overflow-wrap: break-word; }
 .dir-seg > i.o + i.g, .dir-seg > i.n + i.g, .dir-seg > i:first-child.g,
 .m-segs > i:first-child:not(.on), .m-segs > i.on + i:not(.on) { background: var(--attn); }
 @media (prefers-reduced-motion: reduce) { .ps5:active .ps5-v, .ht:active { transform: none; } }
+
+/* ---------- صندوق «السطر» (2026-12-24): حاجة واحدة قدّامك في اليوم ----------
+   رصاص = ناوي، وكهرماني = شغّال، وحبر = حصل. ونفس الصندوق بيسأل عن النوم والفجوة، وبيقفل اليوم بالليل. */
+.yd-box { padding: 16px 16px 0; }
+#view > .panel.yd-box { display: block; border: 1px solid var(--line2); border-radius: var(--r-grp); }
+#view[data-tab="day"] > .panel.eod-card.yd-box { padding: 16px 16px 8px; border: 1px solid var(--line2); }
+.yb-load { height: 176px; }
+.yb-k { display: flex; align-items: center; gap: 8px; font: 400 14px/1.5 var(--sans); color: var(--muted); }
+.yb-k.on { color: var(--done); }
+.yb-k.run { color: var(--attn); font-weight: 600; }
+.yb-k.run::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--attn); }
+.yb-h { margin: 0; font: 600 20px/1.5 var(--disp); color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.yb-s { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.yb-l { margin: 16px 0 -4px; font-size: 14px; color: var(--ink); }
+.yb-a { display: flex; flex-direction: column; margin-top: 16px; }
+.yb-a .pri .ic { width: 18px; height: 18px; }
+.yd-box .tn-b.txt { color: var(--ink); align-self: center; }
+.yd-box > .tn-b.txt { width: 100%; }
+.yb-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.yb-c { display: flex; gap: 8px; margin-top: 12px; }
+.yb-c .tn-b { flex: 1 0 auto; min-height: 48px; padding: 0 8px; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); }
+.yb-c .bic { color: var(--tc); }
+.yb-c .bic .ico { display: block; width: 18px; height: 18px; }
+.yb-c.when { display: grid; grid-template-columns: repeat(3, auto); }
+.yb-c.when .tn-b { min-width: 0; min-height: 44px; padding: 4px 8px; line-height: 1.35; white-space: normal; text-align: center; }
+.yb-c.when .tn-b[aria-pressed="true"] { background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 600; }
+/* السطر الصغير: «بعدها…» و«سطر بكرة» بخط الرصاص */
+.yb-small { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 8px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; }
+.yb-small > span:not(.yb-pen) { display: flex; flex-direction: column; min-width: 0; }
+.yb-small small { font-size: 12px; color: var(--muted); }
+.yb-small b { align-self: flex-start; padding-bottom: 3px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; background: linear-gradient(90deg, var(--muted) 55%, transparent 0) 0 100% / 7px 1.5px repeat-x; }
+.yb-small.tom { margin-top: 12px; }
+.yb-small.tom b { font-size: 16px; }
+.yb-pen { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surf2); color: var(--ink); }
+.yb-pen .ic { width: 16px; height: 16px; }
+.yb-go { flex: none; margin-inline-start: auto; padding: 0 4px; font-style: normal; font-weight: 600; font-size: 14px; color: var(--ink); }
+/* الإيصال: إيه اللي اتسجّل، و«رجّع» */
+.yb-rc { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 4px; font-size: 14px; }
+.yb-rc span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--done); overflow-wrap: anywhere; }
+.yb-rc .ic { flex: none; width: 16px; height: 16px; stroke-width: 2.5; }
+.yb-rc .lnk { flex: none; width: auto; min-height: 44px; margin: -6px 0; padding: 0 4px; border: 0; color: var(--ink); font-size: 14px; }
+.yb-seg { margin: 8px 0 4px; gap: 3px 2px; }
+.yb-seg i { height: 8px; transform-origin: bottom; }
+.yb-seg i.n { background: var(--done); }
+.yb-bar { display: block; height: 8px; margin: 8px 0 4px; }
+.yb-pr { display: flex; justify-content: space-between; gap: 12px; }
+.yb-pts { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+.yb-sw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.yb-sw button { display: flex; flex-direction: column; gap: 2px; min-height: 60px; padding: 8px 12px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); text-align: start; overflow-wrap: anywhere; }
+.yb-sw b { font-size: 16px; font-weight: 600; }
+.yb-sw small { font-size: 12px; color: var(--muted); }
+.yb-sw [aria-pressed="true"] { background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.yb-ed { display: grid; gap: 8px; margin: 8px 0; }
+.yb-ed > div { display: grid; grid-template-columns: 1fr 44px 92px 44px; gap: 8px; align-items: center; }
+.yb-ed b { font-weight: 600; text-align: center; }
+.yb-ed .tn-b { width: 44px; min-width: 0; padding: 0; font-size: 20px; }
+/* الساعة دي: لسه بدوسة واحدة، في سطر */
+.yb-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px -16px 0; padding: 12px 16px; border-top: 1px solid var(--line); }
+.yb-now > span { display: flex; flex-direction: column; min-width: 0; }
+.yb-now b { font: 600 16px/1.5 var(--disp); }
+.yb-now small { font-size: 12px; color: var(--muted); }
+.yb-now .tn-b { flex: none; max-width: 60%; padding: 0 16px; }
+.yb-now .tn-dot { box-shadow: none; }
+.yd-box > .tn-fu { margin: 0 -16px; padding: 12px 16px; }
+/* السطر المرسوم */
+.yl { position: relative; display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 8px; }
+.yl-a { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.yl-b { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line2); }
+.yl-b .ic { width: 18px; height: 18px; }
+.yl-p { position: relative; flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--muted) 0 6px, transparent 6px 11px); opacity: .8; }
+.yl-p i { display: none; }
+.yl-p u { position: absolute; inset: 0; border-radius: 1px; visibility: hidden; }
+.yl.run .yl-a { background: var(--attn); box-shadow: none; }
+.yl.run .yl-p { background: none; opacity: 1; }
+.yl.run .yl-p u { visibility: visible; background: var(--attn); }
+.yl.run .yl-b { color: var(--attn); box-shadow: inset 0 0 0 2px var(--attn); }
+.yl.ink .yl-a { background: var(--done); box-shadow: none; }
+.yl.ink .yl-p { background: none; opacity: 1; }
+.yl.ink .yl-p u { visibility: visible; background: var(--done); }
+.yl.ink .yl-b { box-shadow: none; }
+.yl .gm-ink { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--done); color: var(--on-done); clip-path: circle(0 at 50% 45%); }
+.yl.ink .gm-ink { clip-path: circle(75% at 50% 45%); }
+/* «رحلة»: السطر نفسه حتة من الطريق */
+:root[data-look="rihla"] .yl-b { width: 40px; height: 36px; background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--line2), 0 3px 0 var(--lip); }
+:root[data-look="rihla"] .yl-p { display: flex; align-items: center; justify-content: space-around; height: 10px; border-radius: 5px; background: var(--rd, var(--surf3)); opacity: 1; }
+:root[data-look="rihla"] .yl-p u { border-radius: 5px; }
+:root[data-look="rihla"] .yl-p i { position: relative; z-index: 1; display: block; width: 5px; height: 5px; background: var(--surf); clip-path: polygon(0 45%, 45% 0, 100% 55%, 55% 100%); }
+:root[data-look="rihla"] .yl.run .yl-p u { visibility: hidden; }
+:root[data-look="rihla"] .yl.run .yl-p i { width: 7px; height: 7px; background: var(--attn); }
+:root[data-look="rihla"] .yl.run .yl-b { background: var(--surf); box-shadow: inset 0 0 0 2px var(--attn), 0 3px 0 var(--lip); }
+:root[data-look="rihla"] .yl.ink .yl-p i { background: var(--on-done); opacity: .6; }
+:root[data-look="rihla"] .yl.ink .yl-b { box-shadow: 0 3px 0 var(--lip); }
+/* نفس السطر جوه أنصاص الساعات */
+.hr-slot.yp span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding-bottom: 2px; color: var(--ink); font-size: 14px; background: linear-gradient(90deg, var(--muted) 55%, transparent 0) 0 100% / 7px 1.5px repeat-x; }
+.hr-slot.yp .ic { flex: none; width: 14px; height: 14px; }
+.hr-slot.yr { border-top-color: transparent; background: var(--attn-w); box-shadow: inset -3px 0 0 var(--attn); }
+.hr-slot.yr b { font-size: 14px; font-weight: 600; color: var(--attn); }
+
+/* ---------- «آخر اليوم»: الختم والحقايق (2026-12-24) ---------- */
+#view[data-tab="day"] > .panel.done-card { padding: 16px 16px 4px; gap: 12px; }
+.dn-top { display: flex; align-items: center; gap: 16px; padding-bottom: 4px; }
+.dn-top p { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.dn-top b { font: 600 20px/1.4 var(--disp); }
+.dn-top p span { font-size: 14px; color: var(--done); }
+.dn-moon { flex: none; display: grid; place-items: center; width: 56px; height: 52px; border-radius: 50%; background: var(--done); color: var(--on-done); }
+.dn-moon .ico { width: 28px; height: 28px; }
+.dn-row { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dn-row small, .dn-row > span { font-size: 14px; color: var(--muted); }
+.dn-row b { font: 600 20px/1.4 var(--disp); overflow-wrap: anywhere; }
+.dn-did ul { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.dn-did li { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.dn-did li .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--done); stroke-width: 2.5; }
+#view[data-tab="day"] > .v-list.day-facts { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.v-wake { margin: 0; font-size: 14px; color: var(--muted); }
+.min-actions .lnk { min-width: 48px; }
+.np-more > summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 5px; cursor: pointer; }
+.np-more[open] { display: flex; flex-direction: column; gap: 12px; }

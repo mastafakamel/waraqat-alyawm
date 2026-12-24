@@ -22,7 +22,7 @@ import {
   DEFAULT_SETTINGS, normalizeSettings, periodsFor, periodHoursFor,
   prayersState, togglePrayer, prayerSummary, setPrayerScore, guessExpCat, incomeTotal, evalPeriodGoal, periodGoalDigestLines,
   HABIT_NO, cycleHabit, habitsUnlogged, habitsNo, mergeCatHrs, settingsConflicts,
-  projectMinDays, withMinDay, minState, minTarget, allOrNothingWord, decisionText, decisionPhase, bedtimeLeft, splitTaskTitle,
+  projectMinDays, withMinDay, minState, minTarget, allOrNothingWord, decisionText, bedtimeLeft, splitTaskTitle,
 } from '../js/logic.js';
 
 test('الأرقام العربي والإنجليزي بتتحول قبل الحفظ', () => {
@@ -1493,13 +1493,8 @@ test('القرار: تنبيه «كامل/كله/كل»، والسطر بأجز�
   );
   assert.equal(decisionText({ nextp: ' أذاكر ' }), 'أذاكر');
   assert.equal(decisionText({ npAmt: 'ساعة' }), '');
-
-  assert.equal(decisionPhase('08:00', 7, 30, 4), 'before');
-  assert.equal(decisionPhase('08:00', 8, 30, 4), 'now');
-  assert.equal(decisionPhase('08:00', 9, 0, 4), 'after');
-  assert.equal(decisionPhase('', 9, 0, 4), 'none');
-  // ميعاد بعد نص الليل تبع نفس اليوم: ١٢:٣٠ لسه مجاش وإحنا الساعة ١١ بالليل
-  assert.equal(decisionPhase('00:30', 23, 0, 4), 'before');
+  // من غير ساعة: هتبدأ إمتى بتتقال بالحاجة اللي مربوطة بيها
+  assert.equal(decisionText({ nextp: 'أذاكر', npWhen: 'work' }), 'أذاكر، لما أوصل الشغل');
 });
 
 test('اليوم الوحش: فاضل كام على ميعاد النوم، والنوم بعد نص الليل تبع نفس الليلة', () => {

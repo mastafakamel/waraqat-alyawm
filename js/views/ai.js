@@ -91,8 +91,8 @@ function nextBox(rep, s) {
   const txt = decisionText({ nextp: nx.what, npAmt: nx.amt, npAt: nx.at, npWhere: nx.where });
   const same = String(s.day.nextp || '').trim() === nx.what;
   const act = same
-    ? '<p class="ai-next-ok">دي أولوية بكرة ✓</p>'
-    : `<button class="b-sec full" type="button" data-act="ainext">${s.day.nextp ? 'خليها أولوية بكرة بدل اللي مكتوبة' : 'خليها أولوية بكرة'}</button>`;
+    ? '<p class="ai-next-ok">دي سطر بكرة ✓</p>'
+    : `<button class="b-sec full" type="button" data-act="ainext">${s.day.nextp ? 'خليها سطر بكرة بدل اللي مكتوبة' : 'خليها سطر بكرة'}</button>`;
   return `<div class="ai-next"><span class="lbl">خطوة لبكرة</span><b>${esc(txt || nx.what)}</b>${act}</div>`;
 }
 

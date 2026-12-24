@@ -1500,109 +1500,9 @@ const GOOD_ORDER = ['work', 'habits', 'sleep', 'first', 'tasks', 'mood', 'distra
 
 // ---------- الترتيب السلوكي في «اليوم» (المرحلة ج) ----------
 
-/**
- * الحاجة الواحدة اللي تتعمل دلوقتي، فوق في «اليوم»: أولوية النهارده (قرار امبارح) لو لسه ماتعملتش،
- * وإلا أول مشروع حدّه الأدنى لسه ماتعملش. ولو مفيش ولا ده ولا ده: null.
- * items: [{ ch, st, tg }] زي minList في today.js.
- */
-export function todayFocus({ dec = null, npDone = false, items = [] } = {}) {
-  if (String(dec?.nextp ?? '').trim() && !npDone) return { kind: 'np' };
-  const next = (items || []).find((x) => !x.st?.done);
-  return next ? { kind: 'min', item: next } : null;
-}
-
 /** «يومك كسبان»: فيه مشاريع شغّالة، والحد الأدنى اتعمل فيهم كلهم. */
 export function minWon(items = []) {
   return (items || []).length > 0 && items.every((x) => x.st?.done);
-}
-
-/** «سجّل» في «اليوم»: من المغرب (الفترة التالتة) وفي الأيام اللي فاتت، القفلة بتطلع قبل الصلوات والعادات. */
-export function closeFirst(cur, today, hour, dayStart = DAY_START) {
-  if (cur < today) return true;
-  if (cur > today) return false;
-  return periodIndex(hour, dayStart) >= 2;
-}
-
-/**
- * القفلة الأساسية بالترتيب، اللي لسه فاضي منها بس (2026-12-15): بكرة الأول، وبعده المزاج، وبعده العادات اللي من غير إجابة.
- * بكرة الأول لأنه الحاجة الوحيدة في القفلة اللي بتغيّر اليوم الجاي، والطاقة آخر اليوم بتخلص بسرعة.
- * والعادات آخر حاجة لأنها تتساب: العادة اللي ماجاوبتش عليها بتفضل «من غير إجابة»، مش «لأ».
- */
-export function closeSteps(day = {}, settings) {
-  const d = day || {};
-  return [
-    String(d.nextp ?? '').trim() ? '' : 'nextp',
-    +d.mood > 0 ? '' : 'mood',
-    habitsUnlogged(d, settings).length ? 'habits' : '',
-  ].filter(Boolean);
-}
-
-// ---------- الحاجة الجاية (2026-12-15): حاجة واحدة بس، بنفس الترتيب في «الوقت» و«اليوم» و«حياتي» واقتراح بكرة ----------
-
-/** مدة البلوك الأساسية لخطوة في مشروع، لو مفيش حد أدنى مكتوب. */
-export const BLOCK_MIN = 45;
-
-/**
- * الحاجة الجاية: دالة واحدة بتختارها لكل الأماكن، عشان مايبقاش فيه مكانين بيقولوا حاجتين مختلفتين.
- * الترتيب:
- * ١. أولوية النهارده اللي اعتمدتها امبارح، لو لسه ماتعلّمتش «خلصت». حتى لو ميعادها فات بتفضل موجودة.
- * ٢. مهمة مستعجلة: من مهام النهارده المفتوحة اللي عليها أولوية (⚑).
- * ٣. الخطوة الجاية في المشروع الأول (⚑) لو الحد الأدنى بتاعه لسه ماتعملش النهارده.
- * ٤. الحد الأدنى في باقي المشاريع، بالترتيب.
- * عادتك سياق بس، مش هدف، فمش داخلة هنا.
- * dec: قرار امبارح ({ nextp, npAmt, npAt, npWhere }). tasks: مهام النهارده المفتوحة. items: [{ ch, st, tg }] زي minList في today.js.
- * بيرجع null لو مفيش حاجة، أو { kind: 'np'|'task'|'step'|'min', what, amt, at, where, gid, id, pname, flag }.
- */
-export function nextAction({ dec = null, npDone = false, tasks = [], items = [] } = {}) {
-  const npWhat = String(dec?.nextp ?? '').trim();
-  if (npWhat && !npDone) {
-    return {
-      kind: 'np', what: npWhat, amt: String(dec.npAmt ?? '').trim(), at: String(dec.npAt ?? '').trim(), where: String(dec.npWhere ?? '').trim(),
-    };
-  }
-  const urgent = (tasks || []).find((t) => t && !t.done && t.pri);
-  if (urgent) return { kind: 'task', what: String(urgent.t ?? '').trim(), id: String(urgent.id), amt: '', at: '', where: '' };
-  for (const x of items || []) {
-    if (!x || x.st?.done) continue;
-    const p = x.ch?.project || {};
-    const tg = x.tg || {};
-    const base = { gid: String(p.id ?? ''), pname: String(p.t ?? '').trim(), flag: !!p.pri, at: '', where: '' };
-    if (tg.custom) return { ...base, kind: 'min', what: tg.custom, amt: '' };
-    const t = tg.step || tg.task;
-    if (t) return { ...base, kind: 'step', what: String(t.t ?? '').trim(), amt: `${fmtNum(BLOCK_MIN)} دقيقة`, id: String(t.id ?? '') };
-  }
-  return null;
-}
-
-/** اسم الزرار اللي بيعلّم الحاجة الجاية إنها خلصت، بيقول بيسجّل إيه بالظبط. */
-export function nextDoneLabel(na) {
-  return { np: 'خلصت', task: 'خلصت المهمة', step: 'خلّصت الخطوة', min: 'عملت الحد الأدنى' }[na?.kind] || 'خلصت';
-}
-
-/** بيحرّك ميعاد HH:MM بدقايق (من غير ما يعدّي اليوم). */
-export function shiftHHMM(at, delta) {
-  const m = mins(at);
-  if (m == null) return '';
-  return hhmm((((m + delta) % 1440) + 1440) % 1440);
-}
-
-/**
- * اقتراح أولوية بكرة (البند ٢): الخطوة الجاية في المشروع الأول، ومدة البلوك، ونص ساعة بعد ميعاد صحيانك، وآخر مكان كتبته.
- * items زي nextAction. lastWhere: آخر «فين» اتكتبت. بيرجع null لو مفيش مشروع فيه خطوة أو حد أدنى.
- * ده اقتراح بس: مفيش حاجة بتتحفظ غير لما تدوس «اعتمد لبكرة».
- */
-export function tomorrowProposal({ items = [], settings = {}, lastWhere = '' } = {}) {
-  const at = shiftHHMM(settings.sleepWake || DEFAULT_SETTINGS.sleepWake, 30);
-  const where = String(lastWhere ?? '').trim();
-  for (const x of items || []) {
-    const p = x?.ch?.project;
-    if (!p) continue;
-    const tg = x.tg || {};
-    const step = tg.step || tg.task;
-    if (step) return { what: String(step.t ?? '').trim(), amt: `${fmtNum(BLOCK_MIN)} دقيقة`, at, where, gid: String(p.id ?? '') };
-    if (tg.custom) return { what: `${String(p.t ?? '').trim()}: ${tg.custom}`, amt: '', at, where, gid: String(p.id ?? '') };
-  }
-  return null;
 }
 
 // ---------- ميعاد الصحيان (البند ٣): نص ساعة قبل ميعادك ونص ساعة بعده ----------
@@ -1929,14 +1829,16 @@ export function allOrNothingWord(...texts) {
   return '';
 }
 
-/** أولوية بكرة في سطر: «أحفظ صفحة ٤٨٠ (صفحة واحدة)، الساعة ٨:٠٠ ص، في المكتب». ومن غير «إيه» يبقى فاضي. */
+/** سطر بكرة هتبدأه إمتى: مربوط بحاجة بتحصل فعلاً في يومك، مش بساعة. */
+export const NP_WHEN = { wake: 'لما أصحى', work: 'لما أوصل الشغل', out: 'بعد أول مشوار' };
+/** سطر بكرة كله: «أحفظ صفحة ٤٨٠ (صفحة واحدة)، الساعة ٨:٠٠ ص، في المكتب» أو «…، لما أصحى». ومن غير «إيه» يبقى فاضي. */
 export function decisionText(d = {}) {
   const what = String(d.nextp ?? '').trim();
   if (!what) return '';
   const amt = String(d.npAmt ?? '').trim();
   const at = fmtRemTime(d.npAt);
   const where = String(d.npWhere ?? '').trim();
-  return [`${what}${amt ? ` (${amt})` : ''}`, at ? `الساعة ${at}` : '', inWhere(where)].filter(Boolean).join('، ');
+  return [`${what}${amt ? ` (${amt})` : ''}`, at ? `الساعة ${at}` : NP_WHEN[d.npWhen] || '', inWhere(where)].filter(Boolean).join('، ');
 }
 
 /** «في المكتب»: ولو المكان مكتوب أصلاً بـ «في» (زي «في البيت») مابتتكررش. */
@@ -1949,16 +1851,6 @@ export function inWhere(w) {
 /** الدقايق من بداية اليوم المنطقي: الساعة قبل dayStart تبع آخر الليلة، مش أول النهار. */
 function dayMin(m, dayStart) {
   return m < dayStart * 60 ? m + 1440 : m;
-}
-
-/** ميعاد قرار امبارح بالنسبة للساعة دلوقتي: 'none' مالوش ميعاد، 'before' لسه، 'now' جه (لحد ساعة بعده)، 'after' عدّى. */
-export function decisionPhase(at, hour, minute = 0, dayStart = DAY_START) {
-  const m = mins(at);
-  if (m == null) return 'none';
-  const now = dayMin(hour * 60 + minute, dayStart);
-  const t = dayMin(m, dayStart);
-  if (now < t) return 'before';
-  return now < t + 60 ? 'now' : 'after';
 }
 
 /** فاضل كام دقيقة على ميعاد النوم (بالسالب لو عدّى). نوم ١٢:٣٠ بالليل تبع نفس اليوم مش اليوم اللي بعده. */
@@ -2950,9 +2842,9 @@ function validBackupData(id, data) {
     return validDay(id.slice(4)) &&
       (!('moments' in data) || validRows(data.moments)) &&
       (!data.moments || data.moments.every(m => m.why == null || Array.isArray(m.why))) &&
-      ['hrs', 'm', 'rvw'].every(k => !(k in data) || record(data[k])) &&
+      ['hrs', 'm', 'rvw', 'run', 'ln', 'lnq'].every(k => !(k in data) || record(data[k])) &&
       (!data.hrs || Object.values(data.hrs).every(h => validHalf(h) && (h.b == null || validHalf(h.b)))) &&
-      strings(data, ['nextp', 'npWhere', 'npAt']);
+      strings(data, ['nextp', 'npWhere', 'npAt', 'npGid', 'npSid', 'npWhen']) && strings(data.ln || {}, ['t']) && strings(data.run || {}, ['t']);
   }
   if (id === 'list/settings') {
     return ['habits', 'habitGroups', 'timeCats', 'lifeAreas'].every(k => !(k in data) || records(data[k])) &&
@@ -2962,7 +2854,7 @@ function validBackupData(id, data) {
   }
   if (isJournalId(id)) return true; // تركيب الكتابة والتحليل بيتراجع قبل الاستيراد في backup.js
   return validRows(data.items) && data.items.every(x => hasId(x) &&
-    strings(x, ['t', 'n', 'title', 'who']) &&
+    strings(x, ['t', 'n', 'title', 'who', 'url']) &&
     ['steps', 'moves', 'pays', 'adj'].every(k => !(k in x) || validRows(x[k])) &&
     (id !== 'list/periods' || x.goal == null || (record(x.goal) && (x.goal.steps == null || validRows(x.goal.steps)))) &&
     ['from', 'to', 'due', 'since'].every(k => !x[k] || validDay(x[k])));
@@ -4268,7 +4160,7 @@ export function decisionStatus(action, { days = [], tasks = [], goals = [], toda
 export function followUpLine(analysis, status) {
   const a = analysis?.data || analysis;
   const kind = a?.acceptedAction?.kind;
-  const where = { tomorrow: 'بقت أولوية بكرة', task: 'راحت لمهمة', step: 'بقت خطوة في مشروع', experiment: 'بقت تجربة أسبوع' };
+  const where = { tomorrow: 'بقت سطر بكرة', task: 'راحت لمهمة', step: 'بقت خطوة في مشروع', experiment: 'بقت تجربة أسبوع' };
   const line = {
     done: 'اتسجّل إنها اتعملت. فرقت معاك إزاي؟',
     open: 'التطبيق بيوضح إنها لسه مفتوحة. عملتها ونسيت تسجّل، ولا فيه حاجة عطّلتك؟',

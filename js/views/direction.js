@@ -348,7 +348,7 @@ export function fridayHtml(fr, today, decisions = []) {
       <div class="fri-row"><span class="m">${pick ? `<span>اخترت منه</span><b><bdi>${esc(pick.text)}</bdi></b>` : '<span>مااخترتش منه خطوة لسه</span>'}</span>
         ${pick ? `<span class="v-tag ${cls}">${word}</span>` : ''}</div>`;
   const ask = thisWeek ? '' : `<button type="button" class="g-act fri-go" data-act="rrweek">تقرير آخر ٧ أيام</button>
-      <p class="hint">بتشوف النص قبل ما يتبعت، وبياخد طلبين من الـ ٦. ومنه اختار خطوة واحدة بس: أولوية بكرة أو تجربة الأسبوع.</p>`;
+      <p class="hint">بتشوف النص قبل ما يتبعت، وبياخد طلبين من الـ ٦. ومنه اختار خطوة واحدة بس: سطر بكرة أو تجربة الأسبوع.</p>`;
   return `<div class="sec" id="fri-sec"><b>مراجعة الجمعة</b><span class="mut">ربع ساعة</span></div>
     <section class="panel rv-grp fri-rev" aria-label="مراجعة الجمعة">
       ${lastRow}
