@@ -16,7 +16,7 @@ import { segHtml } from './direction.js';
 import { stepsNow, experimentOf, experimentLine } from '../direction.js';
 import { metricsSection } from './metrics.js';
 import { aiSection } from './ai.js';
-import { mapStrip } from './game.js';
+import { dayRoad } from './game.js';
 
 export const HINTS = {
   sleep: 'من الساعات اللي لوّنتها نوم في «الوقت»، والمدة بتتحسب لوحدها',
@@ -628,7 +628,7 @@ export function renderToday(s, ctx = {}) {
   });
   const tasks = v.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(v.tasks, ready)}</section>` : '';
   // خريطة اليوم أول حاجة في «اليوم» (2026-12-22): فوق الغرف، وفي «وقتك ضيق؟» كمان
-  const map = mapStrip(ctx.game, { fx: ctx.gfx, isToday });
+  const map = dayRoad(ctx.game, { isToday });
   if (isToday && s.day.rescue) return `${map}${rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`)}`;
   const evening = closeFirst(s.cur, s.today, ctx.hour ?? new Date().getHours(), s.settings.dayStart);
   const closed = has(s.day.closed);
