@@ -1,13 +1,12 @@
 // direction.js — حسابات «اتجاهي»: ماشي صح ولا لأ؟ كل حاجة بتتحسب من جديد كل مرة الصفحة تترسم،
 // فأي يوم أو خطوة أو عادة أو مجال جديد بيظهر فيها لوحده. مفيش كتابة هنا.
 //
-// ٣ أسئلة بالترتيب:
+// ٣ أسئلة بالترتيب (العرض والخلاصة في summary.js وviews/direction.js):
 // ١. المشاريع الشغّالة: وصلت فين قدام المفروض، و«توقّع»: لو كمّلت بنفس السرعة هتخلص إمتى.
 // ٢. اللي بيحرّكهم (النوم، والتلفون، والشغل، والتعلم، والعادات، والصلاة): آخر كام يوم قدام نفس المدة اللي قبلها.
 // ٣. اعمل إيه: ٣ اقتراحات بالكتير، محسوبة من ١ و٢.
 //
-// والمبدأ اللي فوق الكل (2026-12-09): الحاجات الصغيرة بتتجمّع. فالصفحة بتبدأ باللي اتجمّع في المدة
-// (كام خطوة، وفي أنهي أيام)، وكل مشروع شريطه حتت، كل حتة خطوة.
+// والمبدأ اللي فوق الكل (2026-12-09): الحاجات الصغيرة بتتجمّع، فالصفحة بتبدأ باللي اتجمّع في المدة (كام خطوة، وفي أنهي أيام).
 //
 // القواعد الـ ٣ بتتحفظ زي ما كانت في «مراجعة الأسبوع» (rvw.next على السبت اللي قبل الأسبوع، وrvt على كل يوم)،
 // بس بتفضل شغالة لحد ما تغيّرها: لو الأسبوع ده مالوش قواعد، بناخد آخر قواعد اتكتبت.
@@ -89,7 +88,7 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
     .map((p) => {
       const parent = all.find((g) => String(g.id) === String(p.parentId || ''));
       const start = p.from || (p.at ? keyOf(new Date(p.at)) : today);
-      const base = { id: p.id, t: p.t, short: shortName(p.t), goal: parent?.t || '', start };
+      const base = { id: p.id, t: p.t, short: shortName(p.t), goal: parent?.t || '', start, pri: !!p.pri, decOn: p.decOn || '' };
       if (p.m && p.m !== 'steps') {
         const ev = evalGoal(p, { days: opts.days || [], tasks, metrics: opts.metrics || [], today, settings: opts.settings });
         const cur = ev.cur ?? 0;
@@ -157,7 +156,7 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
 
 /**
  * اللي اتجمّع في المشروع: كام خطوة في المدة (added) وفي اللي قبلها (addedPrev)، وكام في كل يوم (perDay)،
- * والأيام اللي اتعمل فيها أي حاجة فيه (minOn: خطوة، أو حد أدنى، أو مهمة مربوطة)، وآخر يوم خطوة (lastStep).
+ * والأيام اللي اتعمل فيها أي حاجة فيه (minOn: خطوة، أو حد أدنى، أو مهمة مربوطة)، وآخر يوم خطوة (lastStep) وآخر يوم أي حاجة (lastMin).
  * الخطوات بقى ليها يوم من DONE_ON_FROM بس، فاللي قبله مابيتعدّش في المدة.
  */
 function moves(p, steps, linked, tasks, today, opts) {
@@ -179,31 +178,8 @@ function moves(p, steps, linked, tasks, today, opts) {
     perDay: keys.map((k) => counted.filter((x) => x === k).length),
     minOn: keys.map((k) => md.has(k)),
     lastStep: [...on].sort().pop() || '',
+    lastMin: [...md].filter((k) => k <= today).sort().pop() || '',
   };
-}
-
-/**
- * الجملة الكبيرة في الصندوق: «ضفت ٨ خطوات في آخر ٧ أيام»، أو «ولا خطوة …».
- * لو المدة بتبدأ قبل DONE_ON_FROM بتقول «من ٣ ديس»، عشان ماتطلّعش رقم أقل من الحقيقة.
- * cmp: قدام المدة اللي قبلها، وبيظهر بس لو المدة اللي قبلها كلها ليها تاريخ.
- * null لو مفيش مشروع بخطوات.
- */
-export function accumLine(projects, rk) {
-  const ps = projects.filter((p) => p.kind === 'steps' && p.total);
-  if (!ps.length) return null;
-  const since = rk.keys[0] < DONE_ON_FROM ? DONE_ON_FROM : '';
-  const when = since ? `من ${shortDate(since)}` : rk.label.startsWith('من') ? 'من أول الفترة' : `في ${rk.label}`;
-  const added = sum(ps.map((p) => p.added || 0));
-  const head = added ? `ضفت ${STEP_WORD(added)} ${when}` : `ولا خطوة ${when}`;
-  let cmp = null;
-  if (rk.prev.length && rk.prev[0] >= DONE_ON_FROM) {
-    const b = sum(ps.map((p) => p.addedPrev || 0));
-    const bt = b ? fmtNum(b) : 'صفر';
-    if (added > b) cmp = { cls: 'ok', t: `أكتر من اللي قبلها (${bt})` };
-    else if (added < b) cmp = { cls: 'attn', t: `أقل من اللي قبلها (${bt})` };
-    else cmp = { cls: '', t: 'زي اللي قبلها' };
-  }
-  return { head, cmp, added, since, when };
 }
 
 /**
@@ -308,31 +284,17 @@ export function windowStats(days, keys, settings) {
 }
 
 /**
- * حالة رقم واحد قدام المطلوب (للمتوسط ولعمود اليوم): ok تمام، attn أقل، over عدّى الحد، '' مالوش مطلوب (العادات).
+ * حالة رقم واحد قدام المطلوب (للمتوسط ولعمود اليوم): ok تمام، attn أقل، over عدّى الحد، '' مالوش مطلوب (العادات والتعلم).
  */
 export function stateOf(id, v, settings) {
   if (v == null) return '';
   const cfg = normalizeSettings(settings);
   if (id === 'sleep') return v > cfg.sleepMax ? 'over' : v >= cfg.sleepTarget - 0.25 ? 'ok' : 'attn';
   if (id === 'phone') return v > cfg.screenLimit ? 'over' : 'ok';
-  if (id === 'habits') return '';
+  // التعلم مالوش مطلوب: «التركيز العميق» جزء من الشغل، ومقارنة التعلم بيه كانت بتقول إنك ناقص وإنت مش ناقص (2026-12-25)
+  if (id === 'habits' || id === 'learn') return '';
   if (id === 'prayers') return v >= 4.5 ? 'ok' : 'attn';
-  return v >= (id === 'work' ? cfg.workTarget : cfg.deepTarget) - 0.25 ? 'ok' : 'attn';
-}
-
-/**
- * أعمدة الرسمة الصغيرة جنب كل حاجة: عمود لكل يوم، ولو المدة أطول من ١٤ يوم عمود لكل أسبوع (متوسطه).
- * v = null يعني مش متسجل.
- */
-export function sparkCols(keys, series) {
-  if (keys.length <= 14) return { weekly: false, cols: keys.map((k, i) => ({ k, v: series[i] ?? null })) };
-  const weeks = new Map();
-  keys.forEach((k, i) => {
-    const w = weekStart(k);
-    if (!weeks.has(w)) weeks.set(w, { k, vs: [] });
-    if (series[i] != null) weeks.get(w).vs.push(series[i]);
-  });
-  return { weekly: true, cols: [...weeks.values()].map((g) => ({ k: g.k, v: g.vs.length ? r1(avg(g.vs)) : null })) };
+  return v >= cfg.workTarget - 0.25 ? 'ok' : 'attn';
 }
 
 // كل حاجة: أحسن لو أعلى ولا أقل، وأقل فرق يتحسب تغيير
@@ -367,7 +329,7 @@ export function drivers(days, keys, prevKeys, settings) {
     { id: 'sleep', name: 'النوم', unit: 'h', target: cfg.sleepTarget, max: cfg.sleepMax, tlabel: `المطلوب ${fmtNum(cfg.sleepTarget)} لـ ${fmtNum(cfg.sleepMax)}` },
     { id: 'phone', name: names.p, unit: 'h', target: cfg.screenLimit, tlabel: `الحد ${fmtNum(cfg.screenLimit)}` },
     { id: 'work', name: 'الشغل', unit: 'h', target: cfg.workTarget, tlabel: `المطلوب ${fmtNum(cfg.workTarget)}` },
-    { id: 'learn', name: 'التعلم', unit: 'h', target: cfg.deepTarget, tlabel: `التركيز ${fmtNum(cfg.deepTarget)}` },
+    { id: 'learn', name: 'التعلم', unit: 'h', target: null, tlabel: 'ساعات' },
     { id: 'habits', name: 'العادات', unit: 'n', target: null, tlabel: `من ${fmtNum(now.habitsTotal)}` },
     { id: 'prayers', name: 'الصلاة', unit: 'n', target: 5, tlabel: 'من ٥' },
   ];
@@ -377,6 +339,7 @@ export function drivers(days, keys, prevKeys, settings) {
     r.v = a.v;
     r.days = a.n;
     r.prev = b.v;
+    r.prevDays = b.n;
     r.series = pd[r.id];
     if (r.id === 'habits') r.of = now.habitsTotal;
     // الحالة قدام المطلوب
@@ -394,78 +357,10 @@ export function drivers(days, keys, prevKeys, settings) {
   return rows;
 }
 
-// ---------- الحكم ----------
-const STEP_WORD = (n) => (n === 1 ? 'خطوة' : n === 2 ? 'خطوتين' : `${fmtNum(n)} ${n <= 10 ? 'خطوات' : 'خطوة'}`);
-
-/** الجملة اللي في الصندوق: ماشي صح في كام مشروع، وإيه أكتر حاجة بتشدّك لورا. */
-export function directionVerdict(projects, rows) {
-  const known = projects.filter((p) => p.state);
-  const ok = known.filter((p) => p.state === 'ok' || p.state === 'done');
-  const n = known.length;
-  let head;
-  if (!projects.length) head = 'مفيش مشروع شغّال';
-  else if (!n) head = 'لسه مفيش خطوات تتقاس';
-  else if (ok.length === n) head = n === 1 ? 'ماشي صح' : `ماشي صح في الـ ${fmtNum(n)}`;
-  else if (!ok.length) head = n === 1 ? 'مش ماشي في معادك' : `ولا واحد من الـ ${fmtNum(n)} في معاده`;
-  else head = `ماشي صح في ${fmtNum(ok.length)} من ${fmtNum(n)}`;
-  const bits = [];
-  const late = known.filter((p) => p.state === 'late' || p.state === 'stopped').sort((a, b) => (b.gap || 0) - (a.gap || 0));
-  if (late.length) {
-    const word = (p) => (p.state === 'stopped' ? `${p.short} واقف` : p.kind === 'steps' ? `${p.short} ورا ${STEP_WORD(p.gap)}` : `${p.short} ورا`);
-    bits.push(late.slice(0, 2).map(word).join('، و'));
-  }
-  const drag = pickDrag(rows);
-  if (drag) bits.push(`${drag.name} ${drag.state === 'over' ? 'فوق الحد' : 'أقل من المطلوب'}${drag.trend === 'worse' ? (drag.id === 'phone' ? ' وبيزيد' : ' وبيبعد') : ''}`);
-  return { head, sub: bits.join('، و'), ok: ok.length, n, drag: drag?.id || '', good: pickGood(projects, rows, n > 0 && ok.length === n) };
-}
-
-// الفعل على حسب الحاجة: التلفون أحسن لما يقل، والعادات والصلاة مؤنث
-const GOOD_ORDER = ['sleep', 'phone', 'work', 'learn', 'prayers', 'habits'];
-const BETTER_WORD = { sleep: 'بيتحسن', phone: 'بيقل', work: 'بيزيد', learn: 'بيزيد', prayers: 'بتتحسن', habits: 'بتزيد' };
-const goodRank = (r) => (GOOD_ORDER.includes(r.id) ? GOOD_ORDER.indexOf(r.id) : 99);
-
-/**
- * «أحسن حاجة: …»: أول سطر في الحكم، علشان الصفحة تبدأ باللي ماشي مش باللي فاشل.
- * الأول اللي بيتحسن (واللي في المطلوب كمان قبل غيره)، وبعدين مشروع في معاده (لو مش كلهم)،
- * وبعدين حاجة في المطلوب. ولو مفيش ولا حاجة، '' ومفيش سطر خالص (مانخترعش حاجة كويسة).
- */
-function pickGood(projects, rows, allOk) {
-  const better = rows.filter((r) => r.v != null && r.trend === 'better')
-    .sort((a, b) => (b.state === 'ok') - (a.state === 'ok') || goodRank(a) - goodRank(b));
-  if (better[0]) return `أحسن حاجة: ${better[0].name} ${BETTER_WORD[better[0].id] || 'بيتحسن'}`;
-  const okP = projects.find((p) => p.state === 'ok' || p.state === 'done');
-  if (okP && !allOk && okP.short) return `أحسن حاجة: ${okP.short} ${okP.state === 'done' ? 'خلص' : 'في معاده'}`;
-  const inRange = rows.filter((r) => r.v != null && r.state === 'ok').sort((a, b) => goodRank(a) - goodRank(b))[0];
-  // التلفون والتشتيت ليهم حد مش مطلوب: «تشتيت في المطلوب» كانت بتقول إن التشتيت حاجة مطلوبة
-  if (inRange) return `أحسن حاجة: ${inRange.name} ${inRange.id === 'phone' ? 'تحت الحد' : 'في المطلوب'}`;
-  return '';
-}
-
-/** «اللي بيحرّكهم» بالترتيب: اللي بيتحسن الأول، وبعدين زي ما هو، وبعدين اللي بيبعد، والمش متسجل في الآخر. */
-const TREND_RANK = { better: 0, same: 1, worse: 2 };
-export function driverOrder(rows) {
-  const rank = (r) => (r.v == null ? 4 : TREND_RANK[r.trend] ?? 3);
-  return rows.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([r]) => r);
-}
-
-/** أكتر حاجة بتشدّك لورا: بره المطلوب وبتبعد، وبعدها بره المطلوب. */
-function pickDrag(rows) {
-  const off = rows.filter((r) => r.state === 'attn' || r.state === 'over');
-  const score = (r) => (r.trend === 'worse' ? 2 : 0) + (r.id === 'sleep' || r.id === 'phone' ? 1 : 0);
-  return off.sort((a, b) => score(b) - score(a))[0] || null;
-}
-
-/** «٣٫٩ س في اليوم (الحد ٢)» أو «٥ من ١٢». */
-export function valTxt(r) {
-  if (r.v == null) return '—';
-  if (r.unit === 'n') return `${r.v < 1 ? 'أقل من ١' : fmtNum(r.v)} ${r.tlabel}`;
-  const h = r.v < 1 && r.v > 0 ? `${fmtNum(Math.round(r.v * 60))} دقيقة` : `${fmtNum(r.v)} س`;
-  return `${h} في اليوم (${r.tlabel})`;
-}
-
 // ---------- ٣. اعمل إيه ----------
 /**
- * ٣ اقتراحات بالكتير، الأهم الأول: المشروع اللي ورا أكتر، وبعدين النوم والتلفون لو بره المطلوب، وبعدين الشغل والتعلم والعادات.
+ * ٣ اقتراحات بالكتير، الأهم الأول: المشروع الواقف، وبعدين النوم والتلفون لو بره المطلوب، وبعدين الشغل والتعلم والعادات.
+ * بتظهر في «تجربة الأسبوع» لما تدوس «غيّرها» أو لما مايبقاش عندك تجربة (2026-12-25).
  * كل اقتراح { id, why, act } — why السبب بالأرقام، act تعمل إيه (جملة قصيرة تنفع قاعدة).
  * peak = أعلى فترة طاقة من «حالتي» (energyPeak) أو null: لو موجودة، خطوة المشروع والتعلم بيتحطوا فيها
  * بدل «قبل الضهر» و«الصبح» الثابتين، ورقم الطاقة بيتقال مرة واحدة في أول اقتراح بيستخدمها.
@@ -480,13 +375,12 @@ export function suggestions(projects, rows, phone, settings, habits = null, peak
     peakSaid = true;
     return `. وطاقتك أعلى ${peak.label} (${fmtNum(peak.a)} من ٥)`;
   };
-  const late = projects.filter((p) => p.state === 'late' || p.state === 'stopped').sort((a, b) => (b.gap || 0) - (a.gap || 0));
-  if (late[0]) {
-    const p = late[0];
+  const p = projects.find((x) => x.state === 'stopped');
+  if (p) {
     const when = peak ? ` ${peak.label}` : '';
     out.push({
       id: `p:${p.id}`,
-      why: `${p.state === 'stopped' ? `${p.short} مافيهوش ولا خطوة من فترة` : `${p.short} ورا ${STEP_WORD(p.gap)}`}${peakWhy()}`,
+      why: `${p.short} مافيهوش ولا خطوة من فترة${peakWhy()}`,
       act: p.next ? `الحد الأدنى كل يوم${when}: «${p.next.length > 40 ? `${p.next.slice(0, 40)}…` : p.next}»` : `خطوة واحدة في ${p.short} كل يوم${when}`,
       rule: `خطوة ${p.short} ${peak ? peak.label : 'قبل الضهر'}`,
     });
@@ -509,10 +403,11 @@ export function suggestions(projects, rows, phone, settings, habits = null, peak
   const wk = get('work');
   if (wk?.state === 'attn') out.push({ id: 'work', why: `الشغل ${hTxt(wk.v)} في اليوم، والمطلوب ${fmtNum(cfg.workTarget)}`, act: 'ابدأ بساعة شغل قبل الضهر', rule: 'ساعة شغل قبل الضهر' });
   const ln = get('learn');
-  if (ln?.state === 'attn') {
+  if (ln?.trend === 'worse') {
+    const why = `التعلم ${hTxt(ln.v)} في اليوم، وكان ${hTxt(ln.prev)}`;
     out.push(peak
-      ? { id: 'learn', why: `التعلم ${hTxt(ln.v)} في اليوم، والتركيز ${fmtNum(cfg.deepTarget)}${peakWhy()}`, act: `ساعة تعلم ثابتة ${peak.label}`, rule: `ساعة تعلم ${peak.label}` }
-      : { id: 'learn', why: `التعلم ${hTxt(ln.v)} في اليوم، والتركيز ${fmtNum(cfg.deepTarget)}`, act: 'ساعة تعلم ثابتة الصبح وإنت فايق', rule: 'ساعة تعلم الصبح' });
+      ? { id: 'learn', why: `${why}${peakWhy()}`, act: `ساعة تعلم ثابتة ${peak.label}`, rule: `ساعة تعلم ${peak.label}` }
+      : { id: 'learn', why, act: 'ساعة تعلم ثابتة الصبح وإنت فايق', rule: 'ساعة تعلم الصبح' });
   }
   const hb = get('habits');
   if (habits && hb?.v != null && habits.total && hb.v < habits.total * 0.4) {

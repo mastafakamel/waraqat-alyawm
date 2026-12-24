@@ -68,8 +68,10 @@ function identity(s, { life, curPeriod, periodEv }, flagship) {
 function projectBar(p, rows) {
   if (!p?.total) return '';
   const label = count(p);
-  const segments = p.kind === 'steps' && segHtml(p, { rows, label });
-  return segments || progressBar(p, label);
+  // «المفروض النهارده» بيتعلّم على الشريط بس لو المعاد إنت اللي حددته، زي «الخطة» (2026-12-25)
+  const bar = p.dueWhy === 'daily' ? { ...p, expected: null } : p;
+  const segments = p.kind === 'steps' && segHtml(bar, { rows, label });
+  return segments || progressBar(bar, label);
 }
 
 function mainProject(ch, { life, curPeriod }, today, flagship) {

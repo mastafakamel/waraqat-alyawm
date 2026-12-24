@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rangeKeys, projectsPace, drivers, directionVerdict, suggestions, rulesNow, shortName, dueDate,
-  accumLine, chainOf, stepsNow, driverDays, sparkCols, stateOf, stepsDigestLines,
+  rangeKeys, projectsPace, drivers, suggestions, rulesNow, shortName, dueDate,
+  chainOf, stepsNow, driverDays, stateOf, stepsDigestLines,
 } from '../js/direction.js';
 import { normalizeSettings } from '../js/logic.js';
 
@@ -87,24 +87,17 @@ test('اتجاهي: النوم والتلفون قدام المطلوب وقدا
   assert.equal(get('work').v, 3);
   assert.equal(get('work').trend, 'same');
   assert.equal(get('prayers').v, 5);
-  const v = directionVerdict(projectsPace([], [], '2026-12-07'), rows);
-  assert.equal(v.head, 'مفيش مشروع شغّال');
-  assert.equal(v.drag, 'phone');
+  assert.equal(get('sleep').prevDays, 4, 'كام يوم متسجل في المدة اللي قبلها: من غيرها المقارنة مابتتقالش');
+  // التعلم مالوش مطلوب: ساعة واحدة والتركيز العميق ٣ مش معناه إنه ناقص
+  assert.equal(get('learn').v, 1);
+  assert.deepEqual([get('learn').target, get('learn').state], [null, '']);
 });
 
-test('اتجاهي: الجملة بتعدّ المشاريع اللي في معادها', () => {
-  const p = (state, gap = 0) => ({ state, gap, short: 'x', kind: 'steps' });
-  assert.equal(directionVerdict([p('ok'), p('ok')], []).head, 'ماشي صح في الـ ٢');
-  assert.equal(directionVerdict([p('ok'), p('late', 3), p('late', 1)], []).head, 'ماشي صح في ١ من ٣');
-  assert.equal(directionVerdict([p('late', 2)], []).head, 'مش ماشي في معادك');
-  assert.match(directionVerdict([p('ok'), p('late', 2)], []).sub, /خطوتين/);
-});
-
-test('اتجاهي: ٣ اقتراحات بالكتير، والمشروع المتأخر الأول', () => {
-  const ps = [{ id: 'b', state: 'late', gap: 4, short: 'الإنجليزي', next: 'اليوم ٢', kind: 'steps' }];
+test('اتجاهي: ٣ اقتراحات بالكتير، والمشروع الواقف الأول', () => {
+  const ps = [{ id: 'b', state: 'stopped', gap: 4, short: 'الإنجليزي', next: 'اليوم ٢', kind: 'steps' }];
   const rows = [
     { id: 'sleep', state: 'attn', v: 6 }, { id: 'phone', state: 'over', v: 4, name: 'تلفون' },
-    { id: 'work', state: 'attn', v: 1 }, { id: 'learn', state: 'attn', v: 1 },
+    { id: 'work', state: 'attn', v: 1 }, { id: 'learn', state: '', trend: 'worse', v: 1, prev: 2 },
   ];
   const s = suggestions(ps, rows, { total: 20, latePct: 80, peak: 23 }, cfg);
   assert.equal(s.length, 3);
@@ -138,25 +131,20 @@ test('اتجاهي: القواعد بتفضل شغالة لحد ما تتغيّ�
 });
 
 test('اتجاهي: «اعمل إيه» بيحط خطوة المشروع والتعلم في أعلى فترة طاقة، ورقمها بيتقال مرة واحدة', () => {
-  const ps = [{ id: 'b', state: 'late', gap: 4, short: 'الإنجليزي', next: 'اليوم ٢', kind: 'steps' }];
-  const rows = [{ id: 'learn', state: 'attn', v: 1 }];
+  const ps = [{ id: 'b', state: 'stopped', gap: 4, short: 'الإنجليزي', next: 'اليوم ٢', kind: 'steps' }];
+  const rows = [{ id: 'learn', state: '', trend: 'worse', v: 1, prev: 2 }];
   const s = suggestions(ps, rows, null, cfg, null, { k: 'p1', label: 'بعد الفجر', a: 3.6 });
   assert.equal(s[0].act, 'الحد الأدنى كل يوم بعد الفجر: «اليوم ٢»');
   assert.equal(s[0].rule, 'خطوة الإنجليزي بعد الفجر');
   assert.match(s[0].why, /وطاقتك أعلى بعد الفجر \(٣٫٦ من ٥\)/);
   assert.equal(s[1].act, 'ساعة تعلم ثابتة بعد الفجر');
-  assert.doesNotMatch(s[1].why, /طاقتك/);
+  assert.equal(s[1].why, 'التعلم ١ س في اليوم، وكان ٢ س');
+  // التعلم زي ما هو: مفيش اقتراح، حتى لو أقل من «التركيز العميق»
+  assert.deepEqual(suggestions([], [{ ...rows[0], trend: 'same' }], null, cfg), []);
   // من غير فترة طاقة: زي الأول
   const s0 = suggestions(ps, rows, null, cfg);
   assert.equal(s0[0].rule, 'خطوة الإنجليزي قبل الضهر');
   assert.equal(s0[1].act, 'ساعة تعلم ثابتة الصبح وإنت فايق');
-});
-
-test('اتجاهي: «أحسن حاجة» للتلفون والتشتيت «تحت الحد» مش «في المطلوب»', () => {
-  const late = { state: 'late', gap: 2, short: 'eCIR', kind: 'steps' };
-  const row = (id, name) => ({ id, name, trend: 'same', state: 'ok', v: 1, prev: 1 });
-  assert.equal(directionVerdict([late], [row('phone', 'تشتيت')]).good, 'أحسن حاجة: تشتيت تحت الحد');
-  assert.equal(directionVerdict([late], [row('sleep', 'النوم')]).good, 'أحسن حاجة: النوم في المطلوب');
 });
 
 // ---------- التراكم (2026-12-09) ----------
@@ -177,6 +165,7 @@ test('اتجاهي: اللي اتجمّع في المدة: كام خطوة وف�
   assert.equal(b.added, 0);
   assert.equal(b.lastStep, '2026-11-24', 'آخر خطوة بتتقال حتى لو قبل ٣ ديسمبر');
   assert.equal(b.minOn[3], true, '٦ ديسمبر: الحد الأدنى «نص صفحة» اتعمل');
+  assert.equal(b.lastMin, '2026-12-06', 'آخر يوم اتعمل فيه أي حاجة، حتى من غير خطوة');
   // السلسلة: خانة لكل يوم، والنهارده لسه مش «فوّت»
   assert.deepEqual(chainOf(b, rk.keys, today).cells.map((c) => c.st), ['', '', '', 'on', '', '', 'today']);
   assert.deepEqual(chainOf(a, rk.keys, today).cells.map((c) => c.n), [1, 2, 0, 0, 0, 0, 0]);
@@ -184,23 +173,6 @@ test('اتجاهي: اللي اتجمّع في المدة: كام خطوة وف�
   const r14 = rangeKeys(today, '14');
   const [a14] = projectsPace(goals, [], today, [], { keys: r14.keys, prev: r14.prev });
   assert.deepEqual(chainOf(a14, r14.keys, today).cells.slice(0, 8).map((c) => c.st), ['nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'nodata', 'on']);
-});
-
-test('اتجاهي: الجملة الكبيرة بتعدّ الخطوات، وبتقول «من ٣ ديس» لو المدة أقدم، وبتقارن لما يبقى فيه تاريخ', () => {
-  const ps = (a, b = 0) => [{ kind: 'steps', total: 10, added: a, addedPrev: b }, { kind: 'num', total: 5, added: 9 }];
-  assert.equal(accumLine(ps(8), rangeKeys('2026-12-09', '7')).head, 'ضفت ٨ خطوات في آخر ٧ أيام');
-  assert.equal(accumLine(ps(1), rangeKeys('2026-12-09', '7')).head, 'ضفت خطوة في آخر ٧ أيام');
-  assert.equal(accumLine(ps(0), rangeKeys('2026-12-09', '7')).head, 'ولا خطوة في آخر ٧ أيام');
-  const old = accumLine(ps(8), rangeKeys('2026-12-09', '14'));
-  assert.equal(old.head, 'ضفت ٨ خطوات من ٣ ديس');
-  assert.equal(old.cmp, null, 'اللي قبلها مالهاش تاريخ، فمفيش مقارنة');
-  const per = accumLine(ps(12), rangeKeys('2026-12-20', 'p', [{ from: '2026-12-05', to: '2026-12-31' }]));
-  assert.equal(per.head, 'ضفت ١٢ خطوة من أول الفترة');
-  const later = rangeKeys('2026-12-20', '7');
-  assert.deepEqual(accumLine(ps(8, 5), later).cmp, { cls: 'ok', t: 'أكتر من اللي قبلها (٥)' });
-  assert.deepEqual(accumLine(ps(2, 5), later).cmp, { cls: 'attn', t: 'أقل من اللي قبلها (٥)' });
-  assert.equal(accumLine(ps(3, 0), later).cmp.t, 'أكتر من اللي قبلها (صفر)');
-  assert.equal(accumLine([{ kind: 'num', total: 5 }], later), null, 'مفيش مشروع بخطوات');
 });
 
 test('اتجاهي: السلسلة بالأسبوع لما المدة أطول من ١٤ يوم', () => {
@@ -240,7 +212,7 @@ test('اتجاهي: شريط المشروع في «اليوم»: لحد اليو
   assert.equal(stepsNow({ id: 'e', steps: [] }, [], '2026-12-09'), null);
 });
 
-test('اتجاهي: رقم كل يوم للي بيحرّكهم، وعمود لكل أسبوع لو المدة طويلة', () => {
+test('اتجاهي: رقم كل يوم للي بيحرّكهم، وحالته قدام المطلوب', () => {
   const days = [{ key: '2026-12-05', data: { sleep: '23:30', wake: '07:00' } }];
   const keys = ['2026-12-04', '2026-12-05'];
   const pd = driverDays(days, keys, cfg);
@@ -249,15 +221,11 @@ test('اتجاهي: رقم كل يوم للي بيحرّكهم، وعمود لك
   const rows = drivers(days, keys, ['2026-12-02', '2026-12-03'], cfg);
   assert.deepEqual(rows.find((r) => r.id === 'sleep').series, [null, 7.5]);
   assert.equal(rows.find((r) => r.id === 'habits').of, pd.habitsTotal);
-  const long = rangeKeys('2026-12-20', 'p', [{ from: '2026-11-28', to: '2026-12-31' }]).keys; // ٢٣ يوم من السبت
-  const sp = sparkCols(long, long.map((k, i) => (i < 7 ? 6 : i < 14 ? null : 8)));
-  assert.equal(sp.weekly, true);
-  assert.deepEqual(sp.cols.map((c) => c.v), [6, null, 8, 8]);
-  assert.equal(sparkCols(keys, [null, 7.5]).weekly, false);
   assert.equal(stateOf('sleep', 6, cfg), 'attn');
   assert.equal(stateOf('sleep', 9.5, cfg), 'over');
   assert.equal(stateOf('phone', 1, cfg), 'ok');
   assert.equal(stateOf('habits', 3, cfg), '');
+  assert.equal(stateOf('learn', 0.5, cfg), '');
 });
 
 test('اتجاهي: «الموبايل بره الأوضة من …» من الساعات اللي بعد ٥ العصر بس', () => {

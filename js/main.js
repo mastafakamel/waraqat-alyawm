@@ -26,7 +26,7 @@ import {
   weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, lifeRoles, lifeSummary, isBacklogGoal, periodReviewState,
-  TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, hasGoalTarget, canAddTodayTask, systemState,
+  TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, shortDate, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
   minTarget, withMinDay, splitTaskTitle, lateTasks, reportNext, periodsFor, periodIndex,
   currentExpenseIndex, canTransfer, rcState, debtPaid, debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, canDeleteAccount, fmtMoney,
@@ -68,7 +68,9 @@ import { patchReview, cycleRule, patchRuleTick, weekStart } from './week.js';
 import {
   newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel, dayEnergy,
 } from './state.js';
-import { rangeKeys, rulesNow, projectsPace, experimentOf, experimentLine } from './direction.js';
+import { rangeKeys, rulesNow, projectsPace, experimentOf, experimentLine, shortName } from './direction.js';
+import { plansOf } from './summary.js';
+import { decideSheet, needHtml } from './views/plan.js';
 import { lifeIntroSheet, dreamSheet } from './views/life.js';
 import { wordsSheet } from './views/journey.js';
 import { cardsOf, journeyProject, parseCards, startRound } from './journey.js';
@@ -106,8 +108,8 @@ const ui = {
   late: null, // ترتيب المتأخرين: { ids, i } مهمة واحدة في المرة
   month: null, weekly: false,
   tbrush: 'work', topen: null, hf: null,
-  // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، وتعديل القواعد مفتوح ولا لأ
-  dirRange: '7', dirEdit: false, hOpen: Object.create(null),
+  // «اتجاهي»: المدة ('7' أو '14' أو 'p' من أول الفترة)، وتعديل التجربة مفتوح ولا لأ، والقوايم المفتوحة (fin الخطوات، mom أهم حاجة)
+  dirRange: '7', dirEdit: false, dirLists: {}, hOpen: Object.create(null),
   // «حالتي»: اللحظة اللي بتتكتب { k, why, other, doing, stepOn, step, at, p }، والشاشة مفتوحة ({ all, plays })، وأيامها
   mo: null, st: null, stDays: null,
 };
@@ -250,7 +252,8 @@ function winCtx() {
   const tbase = onDay && win.ready ? timeBaseline(days, state.cur, state.settings) : undefined;
   const hb = onDay && win.ready ? dayBaselines(days, state.cur, state.settings) : undefined;
   const onLife = state.tab === 'tasks' && ui.planView === 'areas';
-  const curPeriod = periodOf(state.periods, onLife ? state.today : state.cur);
+  // «الخطة» و«حياتي» من النهارده دايماً، حتى لو كنت فاتح يوم قديم في «اليوم»
+  const curPeriod = periodOf(state.periods, state.tab === 'tasks' ? state.today : state.cur);
   const periodEv = curPeriod
     ? evalPeriodGoal(curPeriod, { days: allDaysSync(), metrics: state.metrics, goals: state.goals, tasks: state.tasks, today: state.today, settings: state.settings })
     : null;
@@ -281,6 +284,7 @@ function winCtx() {
       { days: docs, metrics: state.metrics, settings: state.settings });
   }
   return {
+    days: state.tab === 'tasks' ? allDaysSync() : null,
     box, line: onLife || onDay ? line.line(chains) : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
     journalCount: journal.counts.get(state.cur) || 0,
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
@@ -382,7 +386,7 @@ function render() {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
       decisions: fridayDecisions(days), friday: fridayReport(days),
-      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore,
+      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore, lists: ui.dirLists,
     }));
     syncDirection(view, days, state.today);
     shown = 'dir';
@@ -3316,6 +3320,7 @@ function saveFilterSheet() {
       kind: 'project', p: f.p, parentId: parentId || undefined, t,
       outcome: outcome || undefined, min: min || undefined, url: url || undefined, pri: !!f.pri, st: f.st, f: f.st === 'active',
       m: old?.m || 'steps', done: false,
+      ...(f.st === 'active' && itemStatus(old) !== 'active' ? { decOn: state.today } : {}),
     });
     requestClose();
     if (f.st === 'active') {
@@ -3338,6 +3343,41 @@ function saveFilterSheet() {
   if (!String(ui.planView || '').startsWith('area:')) ui.planView = f.st === 'active' ? 'now' : 'frozen';
   render();
   return toast(frozenOld ? `اتجمّد «${frozenOld}» وبدأ «${t}» ✓` : (f.st === 'active' ? `بدأ مشروع «${t}» ✓` : `اتجمّد مشروع «${t}»`));
+}
+
+// ---------- «قرّر» (2026-12-25) ----------
+/** المشاريع بحالتها دلوقتي، بنفس الحساب اللي «الخطة» بترسم بيه. */
+function openDecide(id, pick = false) {
+  refreshToday();
+  const ps = plansOf(state, allDaysSync());
+  const p = ps.find((x) => String(x.id) === String(id));
+  if (!p) return;
+  ui.gdet = null;
+  // التاريخ المبدئي: معادك الحالي لو لسه جاي، وإلا خطوة كل يوم
+  const to = p.own && p.due > state.today ? p.due : p.oneEta || p.eta || addDays(state.today, Math.max(1, p.left));
+  openSheet({ ...decideSheet(p, ps, state.today, { pick, to }), onClose: () => { ui.dec = null; } });
+  ui.dec = { id: p.id, p };
+}
+/** بيحفظ المعاد ويوم القرار (decOn): المشروع الواقف بياخد أسبوع قبل ما الصفحة تسأل عليه تاني. «رجّع» بترجّع الاتنين. */
+function setDue(id, to) {
+  const g = findGoal(id);
+  if (!g || !to) return;
+  const prev = { to: g.to, decOn: g.decOn };
+  haptic('done');
+  patchItem('goals', id, { to, decOn: state.today });
+  requestClose();
+  toast(`معاد «${shortName(g.t)}» بقى ${shortDate(to)}`, 'رجّع', () => patchItem('goals', id, prev));
+}
+/** تجربة الأسبوع الجاي بتتكتب على سبت الأسبوع ده، فتجربة الأسبوع ده وعلاماتها مابتتلمسش. */
+function nextExperiment(t, msg) {
+  flushReview();
+  const sat = weekStart(state.today);
+  const before = structuredClone(dayDataNow(sat).rvw ?? '');
+  haptic('done');
+  writeDayKey(sat, 'rvw', patchReview(seedRules(sat), { rule: 0, value: t }));
+  ui.dirEdit = false;
+  render();
+  toast(msg, 'رجّع', () => writeDayKey(sat, 'rvw', before));
 }
 
 // ---------- التجميد وإلغاء التجميد وحراس القواعد ----------
@@ -3363,7 +3403,7 @@ function unfreezeGoal(id) {
     openSheet(projectSwapSheet(g, victim));
     return;
   }
-  patchItem('goals', id, { st: 'active', f: true, done: false, dAt: undefined });
+  patchItem('goals', id, { st: 'active', f: true, done: false, dAt: undefined, decOn: state.today });
   if (isSheetOpen()) requestClose();
   state.tab = 'tasks';
   ui.planView = 'now';
@@ -3375,7 +3415,7 @@ function doProjectSwap(incomingId) {
   const g = findGoal(incomingId);
   if (!g) return;
   const oldTitle = makeRoomForProject(incomingId);
-  patchItem('goals', incomingId, { st: 'active', f: true, done: false, dAt: undefined });
+  patchItem('goals', incomingId, { st: 'active', f: true, done: false, dAt: undefined, decOn: state.today });
   requestClose();
   state.tab = 'tasks';
   ui.planView = 'now';
@@ -4433,12 +4473,31 @@ document.addEventListener('click', async (e) => {
     case 'dirmore':
       ui.dirMore = !ui.dirMore;
       return render();
+    case 'dirlist':
+      ui.dirLists = { ...ui.dirLists, [b.dataset.v]: !ui.dirLists[b.dataset.v] };
+      return render();
     case 'dirrule': {
+      flushReview();
       const rn = rulesNow(allDaysSync(), state.today);
-      if (rn.rules.length) return toast('عندك تجربة الأسبوع ده بالفعل');
+      // عندك تجربة شغّالة: اللي اخترتها بتبدأ السبت، والحالية بتكمّل بعلاماتها لآخر الأسبوع
+      if (rn.rules.length) return nextExperiment(b.dataset.t, 'بقت تجربة الأسبوع الجاي');
       haptic('done');
       writeDayKey(rn.src, 'rvw', patchReview(seedRules(rn.src), { rule: rn.free, value: b.dataset.t }));
       return toast('اتضافت تجربة الأسبوع، علّم عليها كل يوم');
+    }
+    case 'expkeep': {
+      const ex = experimentOf(rulesNow(allDaysSync(), state.today));
+      return ex ? nextExperiment(ex.t, 'هتكمّل معاك الأسبوع الجاي') : undefined;
+    }
+    // «قرّر» (من «الخطة» و«اتجاهي» وتفاصيل المشروع)
+    case 'decide': return openDecide(id);
+    case 'decpick': return openDecide(id, true);
+    case 'decback': return openDecide(ui.dec?.id);
+    case 'decset': return setDue(id, b.dataset.v);
+    case 'decsave': {
+      const to = sheetEl()?.querySelector('[data-role="decto"]')?.value || '';
+      if (to <= state.today) return toastErr('اختار يوم بعد النهارده');
+      return setDue(id, to);
     }
     case 'rvtick': {
       const key = b.dataset.k;
@@ -5002,6 +5061,7 @@ document.addEventListener('input', (e) => {
   }
   if (role?.startsWith('prof-')) return profileInput(el);
   if (role === 'rrtext') return rangeTextInput(el);
+  if (role === 'decto') return ui.dec ? setHtml(sheetEl()?.querySelector('[data-out="decneed"]'), needHtml(ui.dec.p, el.value, state.today)) : undefined;
 
   // إعدادات الأهداف الرقمية والوقت
   if (el.dataset.setcfg) {

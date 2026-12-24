@@ -1,4 +1,4 @@
-// اختبارات المرحلة د («الباقي»): اتجاهي بيبدأ باللي ماشي، والساعات الجاية بتتقفل، و«مسموحلك X النهارده»،
+// اختبارات المرحلة د («الباقي»): الساعات الجاية بتتقفل، و«مسموحلك X النهارده»،
 // و«خطوة لبكرة» من التقرير، والرقم المشكوك فيه بيتعلّم عليه.
 // شغّلها لوحدها بـ: node --test tests/rest.test.js
 import { test } from 'node:test';
@@ -6,34 +6,6 @@ import assert from 'node:assert/strict';
 import {
   laterCut, dayHoursFor, allowanceToday, monthEnd, reportNext, nextAt, sleepDoubt, dayLine, dayDigest,
 } from '../js/logic.js';
-import { directionVerdict, driverOrder } from '../js/direction.js';
-
-test('الباقي: حكم اتجاهي بيبدأ بأحسن حاجة، ومابيخترعش حاجة كويسة', () => {
-  const row = (id, name, trend, state = 'ok') => ({ id, name, trend, state, v: 1, prev: 1 });
-  const late = { state: 'late', gap: 2, short: 'eCIR', kind: 'steps' };
-  // اللي بيتحسن وفي المطلوب الأول
-  const v = directionVerdict([late], [row('phone', 'التلفون', 'better', 'over'), row('sleep', 'النوم', 'better')]);
-  assert.equal(v.good, 'أحسن حاجة: النوم بيتحسن');
-  assert.equal(v.head, 'مش ماشي في معادك'); // الحكم نفسه زي ما هو، بييجي بعد أحسن حاجة
-  // التلفون أحسن لما يقل
-  assert.equal(directionVerdict([], [row('phone', 'التلفون', 'better', 'over')]).good, 'أحسن حاجة: التلفون بيقل');
-  // مفيش حاجة بتتحسن: مشروع في معاده (لو مش كلهم)
-  const ok = { state: 'ok', short: 'الإنجليزي', kind: 'steps' };
-  assert.equal(directionVerdict([ok, late], [row('work', 'الشغل', 'worse', 'attn')]).good, 'أحسن حاجة: الإنجليزي في معاده');
-  // وبعدين حاجة في المطلوب
-  assert.equal(directionVerdict([late], [row('prayers', 'الصلاة', 'same')]).good, 'أحسن حاجة: الصلاة في المطلوب');
-  // مفيش ولا حاجة: مفيش سطر
-  assert.equal(directionVerdict([late], [row('work', 'الشغل', 'worse', 'attn')]).good, '');
-});
-
-test('الباقي: «اللي بيحرّكهم» بيتحسن الأول، وبعدين زي ما هو، وبعدين بيبعد، والمش متسجل في الآخر', () => {
-  const rows = [
-    { id: 'sleep', trend: 'worse', v: 6 }, { id: 'phone', trend: 'better', v: 2 },
-    { id: 'work', trend: '', v: null }, { id: 'learn', trend: 'same', v: 1 }, { id: 'prayers', trend: 'better', v: 5 },
-  ];
-  assert.deepEqual(driverOrder(rows).map((r) => r.id), ['phone', 'prayers', 'learn', 'sleep', 'work']);
-  assert.equal(rows[0].id, 'sleep', 'الترتيب على نسخة، مش على الأصل');
-});
 
 test('الباقي: الفترة اللي إنت فيها بتبان لحد الساعة الجاية، والباقي يتقفل', () => {
   const order = dayHoursFor(4);

@@ -161,7 +161,7 @@ function rangeSec(c) {
 function targetsSec(c) {
   const g = c.cfg;
   const L = [`النوم: ${g.sleepTarget} لـ ${g.sleepMax} ساعة في اليوم كله (الليل والنوم التاني)${g.sleepBed ? `، ميعاد النوم ${g.sleepBed}` : ''}${g.sleepWake ? `، والصحيان ${g.sleepWake} (نص ساعة قبله أو بعده = في المعاد)` : ''}.`];
-  L.push(`الشغل ${g.workTarget} ساعة، والتعلم والتركيز ${g.deepTarget} ساعة، و${c.phoneName} بحد أقصى ${g.screenLimit} ساعة.`);
+  L.push(`الشغل ${g.workTarget} ساعة، منها تركيز عميق ${g.deepTarget} ساعة، و${c.phoneName} بحد أقصى ${g.screenLimit} ساعة.`);
   if (c.hs.length) L.push(`العادات المفعّلة (${c.hs.length}): ${c.hs.map((h) => txt(h.n, 30)).join('، ')}.`);
   return { id: 'targets', title: 'المطلوب منك كل يوم', lines: L };
 }
