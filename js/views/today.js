@@ -429,7 +429,10 @@ function habitsSection(s, linkedHabits, hOpen = {}) {
   const areas = groups.map((g) => {
     const gDone = g.items.filter((h) => s.day[h.k] === 2).length;
     const gPart = g.items.filter((h) => s.day[h.k] === 1).length;
-    const cnt = `${gDone ? fmtNum(gDone) : 'صفر'} من ${fmtNum(g.items.length)}${gPart ? `، ${fmtNum(gPart)} جزئي` : ''}`;
+    const len = g.items.length;
+    // قبل أي علامة بيقول عندك كام عادة، مش «صفر من ٣»
+    const cnt = gDone || gPart ? [gDone ? `${fmtNum(gDone)} من ${fmtNum(len)}` : '', gPart ? `${fmtNum(gPart)} جزئي` : ''].filter(Boolean).join('، ')
+      : len === 1 ? 'عادة' : len === 2 ? 'عادتين' : `${fmtNum(len)} عادات`;
     const open = hOpen[g.id] === true;
     return `<div class="harea">
         <button type="button" class="harea-h" data-act="hgrp" data-id="${esc(g.id)}" aria-expanded="${open}"><span class="harea-n">${ico(g.icon)}<bdi>${esc(g.name)}</bdi></span><span class="harea-c">${cnt}</span>${ic(P.chev)}</button>

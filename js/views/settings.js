@@ -616,7 +616,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
   const mine = look();
   const html = [
     accSection('look', 'الشكل', LOOKS.find(([k]) => k === mine)[1], `<div class="lks" role="radiogroup" aria-label="الشكل">${LOOKS.map(([k, t, sub]) => `<button class="lk" type="button" role="radio" data-act="look" data-v="${k}" aria-checked="${k === mine}">${lookPreview(k)}<span class="lk-t"><b>${t}</b><i class="lk-r">${ic(P.check)}</i></span><small>${sub}</small></button>`).join('')}</div>
-      <p class="hint">بياناتك واحدة في الاتنين. الاختيار للجهاز ده بس، والفاتح والغامق ماشيين مع الموبايل.</p>`, openSet),
+      <p class="hint">«خريطة الورقة» وبياناتك موجودين في الاتنين. الاختيار للجهاز ده بس، والفاتح والغامق ماشيين مع الموبايل.</p>`, openSet),
     accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)}–${fmtNum(cfg.sleepMax)} س، شغل ${fmtNum(cfg.workTarget)} س${settingsConflicts(cfg).length ? '، وفيه أهداف بتناقض بعض' : ''}`, targetsHtml, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('cats', 'التصنيفات', 'شغل، ووقت، وفلوس، وأفكار', catsHtml, openSet),

@@ -25,7 +25,7 @@ const blankUi = (key) => ({ key, just: '', rc: null, note: '', skipSleep: false,
 
 /**
  * d: اللي بييجي من main.js: ui، وdataOf(key)، وdays()، وloaded()، وchains()، وcache(key, patch) اللي بيحدّث كاش الأيام،
- * وsyncSleep، وusage، وtoday() (بيرجع true لو اليوم المفتوح هو النهارده)، وpoints(key)، وdone(...) لحظة الإنجاز، وtoTime() (بيفتح «الوقت» النهارده)، وclosing(undo) بعد القفلة، وtoastErr/haptic/openNamed.
+ * وsyncSleep، وusage، وtoday() (بيرجع true لو اليوم المفتوح هو النهارده)، وpoints(key)، وdone(...) لحظة الإنجاز، وstarted() وclosed(زاد كام، المجموع قبلها) حركة البداية والقفلة، وtoTime() (بيفتح «الوقت» النهارده)، وclosing(undo) بعد القفلة، وtoastErr/haptic/openNamed.
  */
 export function createLine(d) {
   let busy = false;
@@ -160,10 +160,12 @@ export function createLine(d) {
       d.haptic('tap');
       d.toTime();
       const day = d.dataOf(state.today);
-      return write(state.today, {
+      const saved = write(state.today, {
         run: { at: Date.now(), t: l.t, g: l.g, s: l.s, ...(l.k ? { k: l.k } : {}) },
         ...(b.state === 'heavy' ? { lnq: { ...day.lnq, heavy: 1 } } : {}),
       });
+      d.started?.();
+      return saved;
     },
     done: (el) => finish('done', null, el),
     part: (el) => finish('part', null, el),
@@ -274,8 +276,11 @@ export function createLine(d) {
     };
     Object.assign(u(), { just: '', rc: null, tm: null, swap: false, when: '' });
     d.haptic('done');
+    const was = d.points(key);
     d.closing(() => write(key, before));
-    return write(key, patch);
+    const saved = write(key, patch);
+    d.closed?.(d.points(key) - was, was);
+    return saved;
   }
 
   /** «خلصته» و«عملت حتة». minutes: المدة اللي قلتها لو البلوك طويل (صفر = هتلوّنها بنفسك). */
@@ -321,6 +326,7 @@ export function createLine(d) {
     return undefined;
   }
 
+  let fresh = 0;
   function settle() { if (d.ui.ln) Object.assign(d.ui.ln, { just: '', rc: null, note: '', long: '', edit: null }); }
 
   return {
@@ -328,8 +334,15 @@ export function createLine(d) {
     async act(el) {
       if (busy) return;
       busy = true;
-      try { await DO[el.dataset.do]?.(el); } finally { busy = false; }
+      const was = box().state;
+      try {
+        const saved = DO[el.dataset.do]?.(el);
+        if (box().state !== was) fresh = performance.now() + 300;
+        await saved;
+      } finally { busy = false; }
     },
+    /** الصندوق لسه متبدّل حالاً: الدوسة التانية من دوسة مزدوجة بتيجي على زرار جديد إنت ماقصدتوش. */
+    justSwapped: () => performance.now() < fresh,
     /** زرار من التنبيه: بيشتغل لو لسه بيتكلم عن نفس الحاجة، وإلا الصندوق بيفتح وإنت بتختار. */
     async fromNotif({ act, today, at, t }) {
       if (busy || today !== state.today) return;

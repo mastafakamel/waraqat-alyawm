@@ -2244,6 +2244,16 @@ body { overflow-wrap: break-word; }
 .dg { position: relative; display: inline-block; height: 20px; min-width: 9px; text-align: center; overflow: clip; overflow-clip-margin: 1px; }
 .dg i { display: block; font-style: normal; }
 .dg .old { position: absolute; inset: 0; }
+/* لحظة الإنجاز (js/fx.js): الرقم والنقطة الطايرة بيقفوا فوق الصفحة، ومابيتداسش عليهم */
+.gain, .flyer { position: absolute; z-index: 40; width: 0; height: 0; pointer-events: none; }
+.gain { display: grid; place-items: center; place-content: center; }
+.flyer > span { display: block; }
+.flyer .nqs { position: absolute; translate: -50% -50%; }
+.seal-in { position: relative; display: grid; place-items: center; width: 72px; height: 72px; }
+.seal .pts { position: absolute; color: var(--on-done); font-size: 20px; }
+.yb-a button { transition: opacity .16s ease; }
+.yb-a .fx-off { opacity: .35; }
+.yd-box .tn-b.fin { background: var(--done-w); color: var(--done); box-shadow: none; }
 /* «نقطك» */
 .wk7 { padding: 16px; border-radius: var(--r-grp); background: var(--surf2); }
 .wk7 p { margin: 0 0 12px; font-size: 16px; }
@@ -2460,6 +2470,7 @@ body { overflow-wrap: break-word; }
 .yl.run .yl-b { color: var(--attn); box-shadow: inset 0 0 0 2px var(--attn); }
 .yl.ink .yl-a { background: var(--done); box-shadow: none; }
 .yl.ink .yl-p { background: none; opacity: 1; }
+.yl.inking .yl-p { background: var(--line2); }
 .yl.ink .yl-p u { visibility: visible; background: var(--done); }
 .yl.ink .yl-b { box-shadow: none; }
 .yl .gm-ink { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--done); color: var(--on-done); clip-path: circle(0 at 50% 45%); }

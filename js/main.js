@@ -41,6 +41,7 @@ import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom }
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
 import { isNight, minsOn, safeUrl } from './line.js';
+import { corner, dayClosed, earned, flush as endFx, habitMarked, held, lineDone, lineStarted, prayed, spot } from './fx.js';
 import { isRihla, setLook } from './look.js';
 import { pointsSheet } from './views/game.js';
 import { worldSheet, worldState, worldCard } from './views/world.js';
@@ -293,13 +294,26 @@ function winCtx() {
 }
 // ---------- «السطر» (linedo.js) ----------
 const chainsNow = () => { const sys = sysNow(); return [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean); };
+/** نقط يوم واحد. «حجري» من غير نقط، فدايماً صفر ومفيش رقم بيطلع. */
+const pointsOn = (key) => (isRihla() ? dayTotal(key, {
+  days: allDaysSync(), goals: state.goals, tasks: state.tasks, settings: state.settings, active: chainsNow().map((c) => c.project),
+}) : 0);
+/** بيعمل التغيير، ولو النقط زادت بيطلّع الرقم فوق المربع اللي اتداس. */
+function earn(el, change) {
+  const p = el && spot(el);
+  const was = pointsOn(state.today);
+  change();
+  if (p) earned({ x: p.x, y: p.y - 26 }, pointsOn(state.today) - was);
+}
 const line = createLine({
   ui, dataOf: dayDataNow, days: allDaysSync, loaded: () => daysLoaded, chains: chainsNow, cache: cacheDay, usage: tcatUse,
   syncSleep: syncSleepFromTime, render, haptic, toastErr, openNamed,
-  points: (key) => (isRihla() ? dayTotal(key, {
-    days: allDaysSync(), goals: state.goals, tasks: state.tasks, settings: state.settings, active: chainsNow().map((c) => c.project),
-  }) : 0),
-  done: (info, apply) => { haptic('done'); apply(); },
+  points: pointsOn, started: lineStarted, closed: dayClosed,
+  done({ el, kind, was, key }, apply) {
+    haptic('done');
+    if (kind !== 'done') return apply();
+    return lineDone(el, () => { apply(); return pointsOn(key) - was; }, render);
+  },
   // «قسّمها»: أول نص ساعة فاضي في الفجوة ييجي قدامك، وفترته مفتوحة
   openSlots(slots) {
     const pers = periodsFor(state.settings.dayStart);
@@ -319,7 +333,7 @@ const line = createLine({
     state.tab = 'day';
     ui.room = { v: 'close', def: 'habits' };
     window.scrollTo(0, 0);
-    toast('اليوم اتقفل. تصبح على خير', 'رجّع', undo);
+    toast('اتحفظ', 'رجّع', undo); // الكارت نفسه بيقول «اليوم اتقفل»
   },
 });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -346,6 +360,7 @@ function restoreScroll(view, keep) {
 }
 
 function render() {
+  if (held()) return; // حركة الإنجاز شغّالة: الرسمة بتيجي معاها في الآخر (ثانية بالكتير)
   state.rangeCount = journal.reports.length; // سطر «تقاريري» في قسم الذكاء الاصطناعي
   const warning = $('#save-warning');
   warning.hidden = !['conflict', 'failed', 'memory'].includes(state.status);
@@ -1876,12 +1891,12 @@ function saveTaskEdit() {
   toast('اتحفظ تعديل المهمة');
 }
 
-function toggleTask(id) {
+function toggleTask(id, el) {
   const t = state.tasks.find((x) => String(x.id) === id);
   if (!t) return;
   refreshToday();
   haptic(t.done ? 'tap' : 'done');
-  patchItem('tasks', id, t.done ? { done: false, dAt: undefined, dDay: undefined } : { done: true, dAt: Date.now(), dDay: state.today });
+  earn(el, () => patchItem('tasks', id, t.done ? { done: false, dAt: undefined, dDay: undefined } : { done: true, dAt: Date.now(), dDay: state.today }));
 }
 function moveTask(id) {
   const t = state.tasks.find((x) => String(x.id) === id);
@@ -3668,19 +3683,19 @@ function dismissReviewBanner(pid) {
   toast('اتأجلت المراجعة — تقدر تبدأها أي وقت من المجمّد');
 }
 
-function toggleGoalStep(gid, sid) {
+function toggleGoalStep(gid, sid, el) {
   const g = findGoal(gid);
   if (!g || !Array.isArray(g.steps)) return;
   haptic('tap');
   refreshToday();
   // doneOn: يوم ما الخطوة خلصت، عشان «مراجعة الأسبوع» و«الحد الأدنى» و«متفوّتش مرتين» يعرفوا اتعملت إمتى. ولو اترجعت بيتشال
-  patchItem('goals', gid, {
+  earn(el, () => patchItem('goals', gid, {
     steps: g.steps.map((s) => {
       if (String(s.id) !== String(sid)) return s;
       const { doneOn, ...rest } = s;
       return s.done ? { ...rest, done: false } : { ...rest, done: true, doneOn: state.today };
     }),
-  });
+  }));
   line.stepChanged(gid, sid, !!findGoal(gid)?.steps.find((s) => String(s.id) === String(sid))?.done);
 }
 
@@ -3899,6 +3914,8 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'ov') return requestClose();
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.closest('.yd-box') && line.justSwapped()) return;
+  if (!b.matches('.ht')) endFx(); // دوسة جديدة: أي حركة شغّالة بتخلص في لحظتها
   if ('close' in b.dataset) return requestClose();
 
   const rg = b.closest('[data-rate]');
@@ -3924,7 +3941,13 @@ document.addEventListener('click', async (e) => {
     const before = state.day[k];
     const next = (habit ? cycleHabit : cycleTri)(before);
     haptic(next === 2 ? 'done' : 'tap');
+    const at = habit && corner(b);
+    const was = pointsOn(state.cur);
     setK(k, next);
+    if (habit) {
+      earned(at, pointsOn(state.cur) - was);
+      habitMarked(b.isConnected ? b : $(`#view .ht[data-tri="${k}"]`), next === 2, isRihla() ? was : null);
+    }
     // أول «تم» على عادة ليها تفاصيل (زي دقايق التمرين) وتفاصيلها فاضية: شاشتها بتفتح عشان تسجّلها بالمرة.
     // جوه شاشة (زي «عادات لسه فاضية») لأ: الشاشة اللي إنت فيها ماتتقفلش. وبعد كده التفاصيل بدوسة طويلة على البلاطة
     const h = habit && !b.closest('#ov') ? activeHabits(state.settings).find((x) => x.k === k) : null;
@@ -3945,6 +3968,7 @@ document.addEventListener('click', async (e) => {
       if (patch) {
         haptic('tap');
         setMany(patch);
+        prayed($(`#view .ps5[data-p="${b.dataset.p}"] .ps5-v`));
       }
       return undefined;
     }
@@ -3959,6 +3983,7 @@ document.addEventListener('click', async (e) => {
       if (patch) {
         haptic(v > 0 ? 'done' : 'tap');
         setMany(patch);
+        if (v > 0) prayed($(`#view .ps5[data-p="${b.dataset.p}"] .ps5-v`));
       } else {
         render();
       }
@@ -4312,7 +4337,7 @@ document.addEventListener('click', async (e) => {
     case 'tcat': ui.tcat = b.dataset.v; return updateView();
     case 'tgoal': ui.tgoal = id || ''; return updateView();
     case 'tfilt': ui.tfilt = b.dataset.v; return updateView();
-    case 'tdone': return toggleTask(id);
+    case 'tdone': return toggleTask(id, b);
     case 'tmove': return moveTask(id);
     case 'tdel': return deleteItem('tasks', id);
     case 'tedit': return openTaskEdit(id);
@@ -4537,7 +4562,7 @@ document.addEventListener('click', async (e) => {
     case 'tactivate': return activateTaskForToday(id);
     case 'tswapdo': return doTaskSwap(b.dataset.swap);
     case 'tswapfreeze': return doTaskSwapFreeze();
-    case 'gstog': return toggleGoalStep(b.dataset.gid, b.dataset.sid);
+    case 'gstog': return toggleGoalStep(b.dataset.gid, b.dataset.sid, b);
     // ضد «كله أو مفيش»
     case 'hgrp':
       ui.hOpen[id] = !ui.hOpen[id];

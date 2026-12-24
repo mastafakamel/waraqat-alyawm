@@ -44,7 +44,8 @@ test('الحالة في مكان واحد والعادات مابتظهرش غي
   assert.equal(html.match(/data-sheet="energy"/g)?.length, 1);
   assert.match(html, /بص على حياتك/);
   assert.doesNotMatch(html, /data-tri=/);
-  assert.match(html, /class="harea-c">صفر من/);
+  assert.match(html, /class="harea-c">(عادة|عادتين|[٠-٩]+ عادات)</);
+  assert.doesNotMatch(html, /class="harea-c">صفر/);
   assert.match(renderToday(s, { now: 600, hOpen: { [area.id]: true } }), /data-tri=/);
 });
 
