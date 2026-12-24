@@ -261,6 +261,7 @@ svg { display: block; }
 /* ---------- عناوين الأقسام (واضحة ومريحة للعين) ---------- */
 .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 0 -4px; }
 .sec b { font-size: 16px; font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
+.sec > b:first-child { flex: none; max-width: 100%; }
 .sec span { font-size: 12px; font-weight: 600; color: var(--done); }
 
 /* ---------- العادات والصلوات ---------- */
@@ -1832,6 +1833,7 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
    والأحمر عدّى الحد، والرمادي مالوش مطلوب (العادات)، والخط الرفيع تحت = اليوم مش متسجل. */
 .dir-row { grid-template-columns: minmax(0, 88px) minmax(0, 1fr) 64px; gap: 4px 12px; } /* الرقم عرضه ثابت، فأعمدة الأيام تحت بعض */
 .dir-row.empty { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; }
+.dir-row.dir-wake { grid-template-columns: minmax(0, 1fr) auto; } /* كلام طويل ومن غير أعمدة: مالوش عرض ثابت */
 .dir-dn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dir-dn b { font-size: 16px; font-weight: 600; }
 .dir-dn small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

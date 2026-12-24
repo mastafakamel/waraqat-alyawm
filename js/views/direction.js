@@ -233,7 +233,8 @@ function driversHtml(rows, keys, cfg) {
 function wakeHtml(days, keys, today, cfg) {
   const ks = keys.filter((k) => k <= today);
   const w = wakeStats(days, ks, cfg.sleepWake);
-  const val = w.of ? `${fmtNum(w.on)} من ${fmtNum(w.of)} في معادك` : 'مش متسجل';
+  // الصفر العربي شكله نقطة، فبيتكتب كلام
+  const val = w.of ? `${w.on ? fmtNum(w.on) : 'ولا يوم'} من ${fmtNum(w.of)}` : 'مش متسجل'; // و«معادك ٦:٣٠» تحت الاسم
   const none = w.none ? `${daysWord(w.none)} من غير تسجيل` : '';
   const st = !w.of ? 'none' : w.on * 2 >= w.of ? 'ok' : 'warn';
   return `<div class="v-row dir-row dir-wake">
