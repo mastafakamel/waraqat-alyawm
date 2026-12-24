@@ -152,7 +152,8 @@ export function lineDone(btn, save, show) {
     show();
     settle(h);
   };
-  const n = save();
+  let n = 0;
+  try { n = save(); } catch (e) { letGo(); throw e; } // لو الحفظ وقع، الشاشة ماتفضلش واقفة مستنية
   box.inert = true; // الدوسة التانية على نفس الزرار مابتعملش حاجة، وأي مكان تاني شغّال
   const flag = y?.querySelector('.yl-b'); // سؤال «خد منك قد إيه» مالوش سطر مرسوم: الرقم بس
   box.querySelectorAll('button').forEach((x) => { if (x !== btn) x.classList.add('fx-off'); });
