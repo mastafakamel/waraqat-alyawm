@@ -4,7 +4,7 @@
 // رأي الورقة (judgeDay) بيتحسب من المسجّل كل مرة ومابيتحفظش: لو صلّحت تسجيل، رأيها بيتصلّح معاه.
 // والعمر في الإعدادات: born (تاريخ ميلادك)، وlifeTo (بتحسب لحد سن كام)، وlifeOn (يبان ولا لأ).
 
-import { addDays, allTimeCatMap, daySlots, fmtNum, has, mins, normalizeSettings } from './logic.js';
+import { addDays, allTimeCatMap, arDigits, daySlots, fmtNum, has, mins, normalizeSettings } from './logic.js';
 import { nightAt, spanText } from './line.js';
 
 export const WORTH = { y: 'كان يستحق', b: 'كان فيه أحسن', n: 'ضيّعته' };
@@ -30,6 +30,11 @@ export function daysLeft(settings, key, closed) {
   const left = lifeLeft(settings, key);
   return left && closed ? left - 1 : left;
 }
+/** أول يوم بره العدّ. null = العمر مخفي من الإعدادات، أو تاريخ الميلاد لسه ماتكتبش. */
+export function lifeEnd(settings, key) {
+  const { born, lifeTo, lifeOn } = normalizeSettings(settings);
+  return lifeOn && born && born <= key ? birthdayAt(born, lifeTo) : null;
+}
 /** كام شهر كامل عدّى من يوم ما اتولدت. */
 export function monthsLived(born, key) {
   const [y, m, d] = born.split('-').map(Number);
@@ -46,6 +51,25 @@ export function lifeStep(settings, key, dir) {
 }
 export const yearsWord = (n) => (n <= 10 ? 'سنين' : 'سنة');
 export const daysWord = (n) => (n % 100 >= 3 && n % 100 <= 10 ? 'أيام' : 'يوم');
+/** «يوم واحد»، و«يومين»، و«٣ أيام»، و«١١ يوم». */
+const counted = (one, two, few, many) => (n) => (n === 1 ? one : n === 2 ? two : `${arDigits(n)} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+export const nDays = counted('يوم واحد', 'يومين', 'أيام', 'يوم');
+export const nHours = counted('ساعة', 'ساعتين', 'ساعات', 'ساعة');
+const nWeeks = counted('أسبوع واحد', 'أسبوعين', 'أسابيع', 'أسبوع');
+const nMonths = counted('شهر واحد', 'شهرين', 'شهور', 'شهر');
+/** نفس اليوم بعد n شهر، ولو الشهر أقصر: آخر يوم فيه. */
+function plusMonths(key, n) {
+  const [y, m, d] = key.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+/** المدة الحقيقية من from (محسوب) لحد end: شهور كاملة وأيام، أو أسابيع كاملة وأيام. */
+export function spanLeft(from, end, weekly = false) {
+  const all = daysBetween(from, end);
+  const n = weekly ? Math.floor(all / 7) : monthsLived(from, end);
+  const d = weekly ? all % 7 : daysBetween(plusMonths(from, n), end);
+  return [n ? (weekly ? nWeeks : nMonths)(n) : '', d || !n ? nDays(d) : ''].filter(Boolean).join(' و');
+}
 
 /** كلمتك على آخر n يوم، من الأقدم للنهارده. '' = ماقلتش. */
 export const lastWorth = (dataOf, key, n = 30) => Array.from({ length: n }, (_, i) => {
@@ -54,6 +78,25 @@ export const lastWorth = (dataOf, key, n = 30) => Array.from({ length: n }, (_, 
 });
 
 // ---------- اليوم ----------
+/**
+ * علامة اليوم في الهيدر والتقويم. مليان قبل ما ييجي، وبيفضى وهو ماشي، وبعد القفلة بيبان فضل منه إيه.
+ * next لسه جاي، aft بعد السن اللي بتعدّ لها، now النهارده، y/b/n كلمتك، c اتقفل من غير حكم، u من غير حكم.
+ */
+export function dayMark(key, d, { today, end = null }) {
+  if (key > today) return end && key >= end ? 'aft' : 'next';
+  if (key === today && !has(d?.closed)) return 'now';
+  return WORTH[d?.worth] ? d.worth : has(d?.closed) ? 'c' : 'u';
+}
+export const MARK = { ...WORTH, c: 'اتقفل من غير حكم', u: 'من غير حكم', next: 'لسه جاي', aft: 'بعد السن اللي بتعدّ لها' };
+/** فاضل قد إيه من النهارده: pct للرسمة، وhours للكلام. اليوم ١٧ ساعة من صحيانك، وآخره بين نص الليل وبداية اليوم الجديد. */
+export function dayLeft(day, now, settings) {
+  const { dayStart, sleepWake } = normalizeSettings(settings);
+  const from = mins(has(day?.wake) ? day.wake : sleepWake);
+  const to = Math.min(Math.max(from + 1020, 1440), 1440 + dayStart * 60);
+  const left = Math.max(0, to - now);
+  return { pct: Math.min(100, Math.max(4, Math.round((left / (to - from)) * 100))), hours: Math.floor(left / 60) };
+}
+
 /**
  * أنصاص الساعات من ساعة ما صحيت لحد دلوقتي (now بالدقايق من نص الليل)، أو لحد ما نمت في يوم فات (now = null).
  * من غير صحيان متسجل: من أول حاجة متسجلة. واليوم اللي فات من غير نوم في آخره: لحد وقت القفلة على الأقل.

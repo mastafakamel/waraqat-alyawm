@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   birthdayAt, daysBetween, daysLeft, lifeLeft, monthsLived, ageAt, lifeStep, lastWorth, dayStrip, pastLine, judgeDay, daysWord, worthCount,
+  dayLeft, dayMark, lifeEnd, nDays, nHours, spanLeft,
 } from '../js/worth.js';
 import { addDays, fmtNum, normalizeSettings, parseBackup } from '../js/logic.js';
 
@@ -147,4 +148,47 @@ test('النسخة الاحتياطية: الحكم بيرجع، والتالف 
   try { parseBackup(file({ worth: 'y' })); } catch (e) { app = e.message; }
   if (app === 'waraqat-alyawm') assert.throws(() => parseBackup(file({ worth: { x: 1 } })));
   else assert.fail(app);
+});
+
+// ---------- الهيدر والتقويم ----------
+test('علامة اليوم: كلمتك بس، والنهارده بيفضل مفتوح لحد القفلة', () => {
+  const at = (key, d, more) => dayMark(key, d, { today: K, ...more });
+  assert.equal(at(K, {}), 'now');
+  assert.equal(at(K, { worth: 'y' }), 'now'); // قلت كلمتك ولسه ماقفلتش
+  assert.equal(at(K, { worth: 'y', closed: '1' }), 'y');
+  assert.equal(at(K, { closed: '1' }), 'c');
+  assert.deepEqual(['y', 'b', 'n', 'x', ''].map((worth) => at('2026-12-20', { worth })), ['y', 'b', 'n', 'u', 'u']);
+  assert.equal(at('2026-12-20', { closed: '1' }), 'c');
+  assert.equal(at('2026-12-20', undefined), 'u');
+  assert.equal(at('2026-12-26'), 'next');
+  assert.deepEqual(['2026-12-27', '2026-12-28'].map((k) => at(k, {}, { end: '2026-12-28' })), ['next', 'aft']);
+});
+test('فاضل من النهارده: بينزل مع الساعات، ومابيوصلش لصفر ولا بيعدّي المية', () => {
+  const left = (wake, h, more) => dayLeft({ wake }, h * 60, { dayStart: 4, ...more });
+  assert.deepEqual(left('07:00', 7), { pct: 100, hours: 17 });
+  assert.deepEqual(left('07:00', 15), { pct: 53, hours: 9 });
+  assert.deepEqual(left('07:00', 24), { pct: 4, hours: 0 });
+  assert.equal(left('07:00', 5).pct, 100); // قبل الصحيان
+  assert.equal(left('10:00', 24).hours, 3); // صحي متأخر: يومه بيعدّي نص الليل
+  assert.equal(left('16:00', 24).hours, 4); // بس مابيعدّيش بداية اليوم الجديد
+  assert.equal(left('', 15, { sleepWake: '07:00' }).hours, 9); // من غير صحيان متسجل: ميعادك المعتاد
+  let last = 101;
+  for (let h = 7; h <= 28; h += 0.5) { const { pct } = left('07:00', h); assert.ok(pct <= last && pct >= 4); last = pct; }
+});
+test('المدة الحقيقية: وحدات كاملة والباقي أيام، ومجموعها هو نفس عدد الأيام', () => {
+  assert.equal(spanLeft('2026-12-07', '2030-01-15'), '٣٧ شهر و٨ أيام');
+  assert.equal(spanLeft('2029-12-15', '2030-01-15'), 'شهر واحد');
+  assert.equal(spanLeft('2030-01-14', '2030-01-15'), 'يوم واحد');
+  assert.equal(spanLeft('2027-01-31', '2027-03-07'), 'شهر واحد و٧ أيام'); // فبراير أقصر
+  assert.equal(spanLeft('2030-01-01', '2030-01-15', true), 'أسبوعين');
+  assert.equal(spanLeft('2029-12-29', '2030-01-15', true), 'أسبوعين و٣ أيام');
+  assert.equal(spanLeft('2030-01-13', '2030-01-15', true), 'يومين');
+  assert.deepEqual([1, 2, 3, 10, 11, 100, 103, 1450].map(nDays), ['يوم واحد', 'يومين', '٣ أيام', '١٠ أيام', '١١ يوم', '١٠٠ يوم', '١٠٣ أيام', '١٤٥٠ يوم']);
+  assert.deepEqual([1, 2, 9, 11].map(nHours), ['ساعة', 'ساعتين', '٩ ساعات', '١١ ساعة']);
+});
+test('آخر العدّ: مفيش لو العمر مخفي أو التاريخ لسه ماتكتبش', () => {
+  assert.equal(lifeEnd({ born }, K), '2030-01-15');
+  assert.equal(lifeEnd({ born, lifeTo: 60 }, K), '2060-01-15');
+  assert.equal(lifeEnd({ born, lifeOn: false }, K), null);
+  assert.equal(lifeEnd({}, K), null);
 });

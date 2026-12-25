@@ -23,7 +23,7 @@ import { askPersist, getDoc, changeDocs } from './db.js';
 import {
   addDays, cycleTri, cycleHabit, habitsUnlogged, HABIT_NO, habitAsksDetail, habitHasDetail, mergeCatHrs, applySpan, undoHours, keepNextPart, catParts, partsToWorkRows, recentPartNames, partKey, fmtDays, rateTap, rateSet, readNumber, readDuration, toEn, parseExpense, guessExpCat, fmtNum, validSvMoves, readMoney, missingStars,
   lineTarget, mergeLine, uid, newPeriod, periodOf, periodLabel, AREAS, INC_CATS, STAR_DUE,
-  weekKeys, satWeekKeys, dayStatus, dayProgress, baselineFor, timeBaseline, dayBaselines, timeCatUsage, starSplit,
+  weekKeys, satWeekKeys, baselineFor, timeBaseline, dayBaselines, timeCatUsage, starSplit,
   sleepFromTime, sleepSlotsKey, fmtHour, fmtHours, hourHalves, hourPartAt, fmtHalfHour, halfSpan, togglePrayer, setPrayerScore, activeHabits, activeHabitGroups, activeTimeCats, allTimeCatMap,
   activeLifeAreas, lifeRoles, lifeSummary, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, shortDate, hasGoalTarget, canAddTodayTask, systemState,
@@ -41,9 +41,9 @@ import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom }
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
 import { isNight, minsOn, safeUrl } from './line.js';
-import { daysLeft, judgeDay, lastWorth, lifeStep, pastLine } from './worth.js';
+import { dayLeft, daysLeft, judgeDay, lastWorth, lifeStep, pastLine } from './worth.js';
 import { dayBar, lifeInfo, lifeSheet } from './views/worth.js';
-import { corner, dayClosed, earned, flush as endFx, habitMarked, held, lineDone, lineStarted, prayed, spot } from './fx.js';
+import { corner, dayClosed, dayEnds, dayOpens, earned, flush as endFx, habitMarked, held, lineDone, lineStarted, prayed, spot } from './fx.js';
 import { isRihla, setLook } from './look.js';
 import { pointsSheet } from './views/game.js';
 import { worldSheet, worldState, worldCard } from './views/world.js';
@@ -230,6 +230,7 @@ async function loadWindow() {
   win.days = new Map(docs.filter(([, d]) => d));
   win.ready = true;
   render();
+  openDay();
 }
 function winCtx() {
   if (win.cur !== state.cur || win.today !== state.today) {
@@ -239,12 +240,6 @@ function winCtx() {
     loadWindow();
   }
   const days = [...win.days].map(([key, data]) => ({ key, data }));
-  const status = {};
-  const pct = {};
-  for (const [k, d] of win.days) {
-    status[k] = dayStatus(d, state.settings);
-    pct[k] = dayProgress(d, state.settings);
-  }
   const base = {};
   for (const m of ['sleep', 'screen', 'work', 'spend']) base[m] = baselineFor(days, state.cur, m);
   // حكم اليوم: "عادتك" بتتحسب بعد ما الأيام اللي فاتت تتحمّل (vReady)، عشان مانقولش "لسه بدري نقارن" وهي مش صح
@@ -282,7 +277,8 @@ function winCtx() {
     days: state.tab === 'tasks' ? allDaysSync() : null,
     box, line: mine, judge: onDay && daysLoaded && state.cur <= state.today ? judgeNow(mine) : null, life30: onDay && daysLoaded ? lifeNow() : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
     journalCount: journal.counts.get(state.cur) || 0,
-    status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
+    week: Object.fromEntries(satWeekKeys(state.cur).map((k) => [k, daysLoaded ? dayDataNow(k) : win.days.get(k)])),
+    closed: todayClosed(), hours: leftNow().hours, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, review,
     prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen, room: ui.room,
     game: onDay && isRihla() ? gameFor(chains) : null,
@@ -301,6 +297,23 @@ function judgeNow(mine) {
   });
 }
 const todayClosed = () => has(dayDataNow(state.today).closed);
+/** فاضل قد إيه من النهارده، وخطه في الهيدر والتقويم بيتبعه من غير إعادة رسم. */
+const leftNow = () => dayLeft(dayDataNow(state.today), minsOn(Date.now(), state.today), state.settings);
+const drainDay = () => document.documentElement.style.setProperty('--day-left', `${leftNow().pct}%`);
+const OPENED = 'waraqa-day-opened';
+/** أول ما تفتح الورقة في يوم جديد: خط النهارده بينزل من المليان لحد دلوقتي. مرة واحدة في اليوم. */
+function openDay() {
+  try {
+    if (localStorage.getItem(OPENED) === state.today) return;
+    localStorage.setItem(OPENED, state.today);
+  } catch { return; } // التخزين مقفول: من غير حركة، بدل ما تتعاد كل مرة
+  dayOpens();
+}
+/** «ابدأ سطر النهارده» من التقويم: فيه سطر لسه مابدأش، واليوم لسه مفتوح. */
+function canStart() {
+  const b = line.box();
+  return !!b.line && !b.line.done && ['line', 'heavy', 'maybe', 'sleep', 'gap'].includes(b.state);
+}
 /** اللي فاضل بعد ما النهارده يتقفل، وكلمتك على آخر ٣٠ يوم. */
 function lifeNow() {
   return { on: state.settings.lifeOn, to: state.settings.lifeTo, left: daysLeft(state.settings, state.today, true), days: lastWorth(dayDataNow, state.today) };
@@ -328,7 +341,11 @@ function earn(el, change) {
 const line = createLine({
   ui, dataOf: dayDataNow, days: allDaysSync, loaded: () => daysLoaded, chains: chainsNow, cache: cacheDay, usage: tcatUse,
   syncSleep: syncSleepFromTime, render, haptic, toastErr, openNamed,
-  points: pointsOn, started: lineStarted, closed: (n, was) => dayClosed(n, was, todayBar()),
+  points: pointsOn, started: lineStarted,
+  closed(n, was) {
+    dayClosed(n, was, todayBar());
+    dayEnds(leftNow().pct, daysLeft(state.settings, state.today, false));
+  },
   done({ el, kind, was, key }, apply) {
     haptic('done');
     if (kind !== 'done') return apply();
@@ -397,6 +414,7 @@ function render() {
     : state.status === 'memory' ? 'تخزين الجهاز مش متاح. أي تعديل هنا مؤقت. صدّر نسخة إنقاذ قبل ما تقفل التطبيق.'
     : 'الحفظ ماكملش. ماتقفلش التطبيق. فضّي مساحة وجرب تاني أو صدّر نسخة إنقاذ.';
   const ctx = winCtx();
+  drainDay();
   const onDir = state.tab === 'dir';
   // «آخر ٧ أيام» مكتوبة على الزرار المختار، فالهيدر بيقول المدة بس لـ «من أول الفترة» (فيها عدد الأيام)
   const top = onDir ? directionHeader(state, ui.dirRange === 'p' ? rangeKeys(state.today, 'p', state.periods).label : '')
@@ -457,7 +475,7 @@ function render() {
       }
     }
     updateAiSheet(sh, state);
-    if (ui.month) updateMonth(sh, ui.month, state, dayDataNow, ui.weekly);
+    if (ui.month) drawMonth();
     if (ui.hf) updateHourSheet(sh, ui.hf, state, hourNames(ui.hf.c));
     if (ui.wordsId) updateWords();
     if (ui.gdet) {
@@ -2907,8 +2925,9 @@ function moveMonth(n) {
       ui.month = [state.cur, state.today].find(k => k.startsWith(ym)) || ym + '-01';
     }
   }
-  updateMonth(sheetEl(), ui.month, state, dayDataNow, ui.weekly);
+  drawMonth();
 }
+const drawMonth = () => updateMonth(sheetEl(), ui.month, state, dayDataNow, ui.weekly, { days: allDaysSync(), hours: leftNow().hours, start: canStart() });
 
 // ---------- سجل الوقت ساعة بساعة ----------
 // احتفظ بتاريخ العملية وقت التسجيل، حتى لو التوست لسه ظاهر بعد تغيير اليوم.
@@ -4292,6 +4311,11 @@ document.addEventListener('click', async (e) => {
     case 'period-mode': ui.weekly = b.dataset.mode === 'week'; return moveMonth(0);
     case 'mprev': return moveMonth(-1);
     case 'mnext': return moveMonth(1);
+    case 'mnow': ui.month = state.today; return moveMonth(0);
+    case 'calstart':
+      requestClose();
+      refreshToday();
+      return line.act(b);
     case 'wprev': return goTo(addDays(state.cur, -7));
     case 'wnext': return goTo(addDays(state.cur, 7));
     case 'scroll': {
@@ -5228,6 +5252,7 @@ document.addEventListener('visibilitychange', () => {
     const was = state.today;
     refreshToday();
     line.shown();
+    drainDay();
     // صحيت والتطبيق لسه مفتوح من امبارح: بيفتحلك صفحة النهارده، إلا لو كنت بتكتب حاجة
     if (state.today !== was && state.cur === was && !writing && !isSheetOpen()) goTo(state.today);
     else if (state.tab === 'time') render();
@@ -5240,6 +5265,7 @@ function refreshAtHalfHour() {
   setTimeout(() => { refreshToday(); if (state.tab === 'time') render(); refreshAtHalfHour(); }, wait);
 }
 refreshAtHalfHour();
+setInterval(() => { if (!document.hidden) drainDay(); }, 3e5);
 window.addEventListener('beforeunload', e => {
   if (writing?.busy || ['failed', 'conflict', 'saving', 'memory'].includes(state.status)) {
     e.preventDefault();

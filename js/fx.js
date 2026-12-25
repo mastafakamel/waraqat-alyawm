@@ -3,7 +3,7 @@
 // - الصندوق بيستنى ثانية واحدة بالكتير قبل ما يتبدّل (held)، وأي دوسة تانية بتخلّص الحركة فوراً (flush).
 // - «تقليل الحركة»: الرقم بيظهر ثابت، والتبديل مباشر.
 
-import { fmtNum } from './logic.js';
+import { arDigits, fmtNum } from './logic.js';
 import { ic, P } from './ui.js';
 import { digits, nq, plus, ptsUnit } from './views/game.js';
 
@@ -94,12 +94,12 @@ function fly(a, b, { delay, dur, size = 16, from = 0.45 }) {
   ], delay, dur + 40, 'linear', o);
 }
 
-/** المجموع: الخانة اللي اتغيّرت بس هي اللي بتلف. الرقم الجديد مرسوم خلاص، وfrom هو القديم. */
+/** المجموع: الخانة اللي اتغيّرت بس هي اللي بتلف. الرقم الجديد مرسوم خلاص، وfrom هو القديم. data-flat: مكتوب من غير فاصلة الألوف. */
 export function count(b, from, delay = 0) {
   const to = +(b?.dataset.n || 0);
   if (!b || from === to || calm()) return;
   const now = [...b.children];
-  const old = from ? fmtNum(from).split('') : [];
+  const old = from ? ('flat' in b.dataset ? arDigits(from) : fmtNum(from)).split('') : [];
   while (old.length < now.length) old.unshift('');
   const s = to > from ? 1 : -1;
   now.forEach((g, i) => {
@@ -225,6 +225,31 @@ export function habitMarked(tile, full, was) {
 /** الصلاة: علامة هادية، ومن غير أي رقم. */
 export function prayed(el) {
   if (!calm()) run(el, [{ transform: 'translateY(2px)' }, { transform: 'none' }], 0, 240);
+}
+
+// ---------- الهيدر ----------
+/** أول فتحة في اليوم: خط النهارده بيبدأ مليان وينزل لحد دلوقتي. */
+export function dayOpens() {
+  const i = document.querySelector('.wd.is-today .ds.now i');
+  if (i && !calm()) run(i, [{ width: '100%' }, { width: getComputedStyle(i).width }], 200, 600, 'cubic-bezier(.3,0,.2,1)');
+}
+/** القفلة: اللي فاضل من اليوم بيخلص، وحكمك بيملا مكانه، والرقم ينقص يوم مع رقم الكارت. pct: كان فاضل قد إيه، وfrom: الرقم قبلها. */
+export function dayEnds(pct, from) {
+  const cell = document.querySelector('.wd.is-today');
+  const bar = cell?.querySelector('.ds');
+  if (!bar || calm()) return;
+  const wait = document.querySelector('.done-card .om .num') ? 520 : 0;
+  const ghost = document.createElement('span');
+  ghost.className = 'ds now ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.innerHTML = '<i></i>';
+  cell.append(ghost);
+  loose.add(ghost);
+  run(ghost.firstChild, [{ width: `${pct}%` }, { width: '0%' }], wait, 240, 'ease-in');
+  run(ghost, [{ opacity: 1 }, { opacity: 0 }], wait + 240, 120, 'linear', ghost);
+  const drawn = bar.classList.contains('y') || bar.classList.contains('b');
+  run(bar, drawn ? [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0)' }] : [{ opacity: 0 }, { opacity: 1 }], wait + 240, 320);
+  count(document.querySelector('.dl-p .num'), from, wait + 560);
 }
 
 // ---------- القفلة ----------

@@ -4,10 +4,10 @@ import {
   PRAYERS, KHUSHU_LABELS, MOOD_TAGS, activeHabitGroups, habitAreaGroups,
   prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has, habitDetailTag, habitIcon,
   habitHasDetail,
-  shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
+  shortDate, dayProgress, satWeekKeys, weekNumber,
   timeByCat, allTimeCatMap, dayVerdict, loggedNum, coreItemsFor,
   minState, minTarget, decisionText, bedtimeLeft, durAr,
-  minWon, wakeLine,
+  minWon, wakeLine, arDigits, normalizeSettings,
 } from '../logic.js';
 import { esc, ic, ico, P, setHtml } from '../ui.js';
 import { dayMoments, kindLabel, nMoments } from '../state.js';
@@ -19,7 +19,7 @@ import { aiSection } from './ai.js';
 import { dayRoad } from './game.js';
 import { closeBox } from './line.js';
 import { WHEN, isNight } from '../line.js';
-import { WORTH } from '../worth.js';
+import { MARK, WORTH, dayMark, daysLeft, daysWord, lifeEnd, nDays, nHours } from '../worth.js';
 import { askRow, judgeBox, lifeBlock, saidRow } from './worth.js';
 
 export const HINTS = {
@@ -35,8 +35,6 @@ export const HINTS = {
 
 // ---------- الهيدر ----------
 const WD = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
-// الحالة من الـ ٥ الأساسيين بس (dayStatus). والنهارده مايتقالش عليه "ناقص" لحد ما يخلص: بيبقى "لسه"
-const DAY_WORD = { full: 'مسجّل', part: 'ناقص', none: 'فاضي', future: 'يوم جاي' };
 
 function dayShort(key) {
   return new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric' });
@@ -49,32 +47,53 @@ function weekRange(keys) {
   return `${shortDate(keys[0])} – ${shortDate(keys[6])}`;
 }
 
+/** خط اليوم تحت رقمه: مليان لسه ماجاش، والنهارده بيفضى مع الساعات (‎--day-left)، واللي فات على قد ما فضل منه. */
+const dayLine = (mark, pct) => `<span class="ds ${mark}" aria-hidden="true">${mark === 'now' || mark === 'b' ? '<i></i>' : mark === 'u' ? `<i style="width:${pct}%"></i>` : ''}</span>`;
+/** الكلام اللي بيتقري لليوم، في الهيدر والتقويم. */
+export function sayMark(mark, { pct = 0, hours = 0 } = {}) {
+  if (mark === 'now') return hours ? `فاضل منه حوالي ${nHours(hours)}` : 'في آخره';
+  return `${MARK[mark]}${(mark === 'u' || mark === 'c') && pct ? `، ${fmtNum(pct)}٪ من الأساسي` : ''}`;
+}
+/** فاضلك كام يوم. ولو العمر مخفي من الإعدادات: الأسبوع ومقارنته. */
+function leftPill(s, closed, keys) {
+  const { lifeOn, lifeTo } = normalizeSettings(s.settings);
+  if (!lifeOn) {
+    const w = fmtNum(weekNumber(s.cur));
+    return `<button class="wk-pill" type="button" data-act="month" data-mode="week" aria-label="الأسبوع ${w}، ${weekRange(keys)}، افتح مقارنة الأسبوع">
+        <b>الأسبوع ${w}</b> مقارنة
+      </button>`;
+  }
+  const left = daysLeft(s.settings, s.today, closed);
+  if (!left) return `<button class="wk-pill dl-p ask" type="button" data-act="lifesheet">${left === null ? 'فاضلك كام يوم؟' : `تمّيت ${fmtNum(lifeTo)}. اختار سن تانية`}${ic(P.chev)}</button>`;
+  const n = left <= 2 ? `<b>${nDays(left)}</b>`
+    : `<b class="num" data-n="${left}" data-flat>${[...arDigits(left)].map((d) => `<span class="dg"><i>${d}</i></span>`).join('')}</b> ${daysWord(left)}`;
+  return `<button class="wk-pill dl-p" type="button" data-act="month" data-mode="week" aria-label="فاضل ${nDays(left)} لحد سن ${fmtNum(lifeTo)}. افتح الأسابيع والمقارنة">${n}<span class="dl-t">لحد سن ${fmtNum(lifeTo)}</span></button>`;
+}
+
+/** ctx: { week: بيانات أيام الأسبوع، closed: النهارده اتقفل، hours: فاضل كام ساعة منه }. */
 export function renderHeader(s, ctx = {}) {
   const wKeys = satWeekKeys(s.cur);
-  const wNum = weekNumber(s.cur);
+  const end = lifeEnd(s.settings, s.today);
 
   const days = wKeys.map((k) => {
-    const future = k > s.today;
-    const isCur = k === s.cur;
-    const st = future ? 'future' : (isCur ? dayStatus(s.day, s.settings) : ctx.status?.[k] || 'none');
-    const pct = future ? 0 : (isCur ? dayProgress(s.day, s.settings) : ctx.pct?.[k] || 0);
-    const d = new Date(`${k}T12:00:00`);
+    const d = (k === s.cur ? s.day : ctx.week?.[k]) || {};
+    const mark = dayMark(k, d, { today: s.today, end });
+    const pct = k > s.today ? 0 : dayProgress(d, s.settings);
     const isToday = k === s.today;
-    const open = isToday && st !== 'full';
-    const cls = `wd${isCur ? ' sel' : ''}${isToday && !isCur ? ' is-today' : ''}${st === 'full' ? ' done-pill' : ''}${future ? ' fut' : ''}`;
-    const barCls = st === 'full' ? ' full' : pct > 0 ? (open ? ' now' : ' part') : '';
-    return `<button class="${cls}" type="button" data-act="day" data-key="${k}"${isCur ? ' aria-current="date"' : ''}
-      aria-label="${dayShort(k)}${isToday ? '، النهارده' : ''}: ${open ? 'لسه' : DAY_WORD[st]}${!future && pct ? `، ${fmtNum(pct)}٪ من الأساسي` : ''}">
-      <span class="l">${WD[d.getDay()]}</span>
-      <span class="n">${fmtNum(d.getDate())}</span>
-      <span class="wd-bar${barCls}" aria-hidden="true"><i style="width:${future ? 0 : pct}%"></i></span>
+    const cls = `wd${k === s.cur ? ' sel' : ''}${isToday ? ' is-today' : k < s.today ? ' gone' : ''}`;
+    const date = new Date(`${k}T12:00:00`);
+    return `<button class="${cls}" type="button" data-act="day" data-key="${k}"${k === s.cur ? ' aria-current="date"' : ''}
+      aria-label="${dayShort(k)}${isToday ? '، النهارده' : ''}: ${sayMark(mark, { pct, hours: ctx.hours })}">
+      <span class="l">${WD[date.getDay()]}</span>
+      <span class="n">${fmtNum(date.getDate())}</span>
+      ${dayLine(mark, pct)}
     </button>`;
   }).join('');
 
   const away = s.cur === s.today ? '' : `<div class="away"><span><b>${s.cur < s.today ? 'بتعدّل يوم فات:' : 'يوم جاي:'}</b> ${dayShort(s.cur)}</span>
       <button class="awayb" type="button" data-act="today">ارجع للنهارده${ic(P.chev)}</button></div>`;
 
-  // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (الأسبوع وحالة الحفظ)، وبعدهم الأيام.
+  // الهيدر الخفيف: التاريخ والأسهم في صف، وتحتهم سطر صغير (فاضلك كام يوم وحالة الحفظ)، وبعدهم الأيام.
   // «يوم كام من الفترة» بيته هيدر «الخطة» بس
   return `<div class="top-hero">
       <h1 class="date"><button class="dateb" type="button" data-act="month" aria-label="${dateTitle(s.cur)}، افتح تقويم الشهر والمقارنة">${dateTitle(s.cur)}</button></h1>
@@ -85,11 +104,9 @@ export function renderHeader(s, ctx = {}) {
       </div>
     </div>
     <div class="top-meta">
-      <button class="wk-pill" type="button" data-act="month" data-mode="week" aria-label="الأسبوع ${fmtNum(wNum)}، ${weekRange(wKeys)}، افتح مقارنة الأسبوع">
-        <b>الأسبوع ${fmtNum(wNum)}</b> مقارنة
-      </button>
-      <button class="hdr-map" type="button" data-act="map">${ic(P.map)}خريطة الورقة</button>
+      ${leftPill(s, ctx.closed, wKeys)}
       <span class="saved" data-out="saved"></span>
+      <button class="hdr-map" type="button" data-act="map">${ic(P.map)}<span>خريطة الورقة</span></button>
     </div>
     <div class="wk" role="group" aria-label="أسبوع من السبت للجمعة">${days}</div>${away}`;
 }

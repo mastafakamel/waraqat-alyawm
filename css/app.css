@@ -149,6 +149,12 @@
   --pri: var(--ink); --on-pri: var(--bg);
   /* --rd = أرضية الطريق، و--attn-m = العنبري للرسم (النقط والحلقات)، أفتح من بتاع الكلام في الفاتح */
   --rd: var(--lip); --attn-m: var(--amber-m);
+  /* اليوم والعمر: يوم لسه كامل، ومربعات التقويم (أهدى من خط الهيدر) */
+  --day-left: 100%;
+  --day-full: color-mix(in srgb, var(--ink) 50%, var(--bg));
+  --d-y: color-mix(in srgb, var(--done) 76%, var(--bg));
+  --d-now: color-mix(in srgb, var(--attn-m) 55%, var(--bg));
+  --d-n: color-mix(in srgb, var(--c-distract) 78%, var(--bg));
   --disp: "Noto Kufi Arabic", system-ui, sans-serif;
   --sans: "Rubik", system-ui, sans-serif;
   --sat: env(safe-area-inset-top, 0px);
@@ -160,6 +166,10 @@
      بياخد ١٥ جوّه عشان الإطار ١px، فالكلام يفضل على ٣٢ */
   --edge: 16px; --edge-in: 16px; --edge-box: calc(var(--edge-in) - 1px);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --day-full: color-mix(in srgb, var(--ink) 40%, var(--bg)); --d-y: color-mix(in srgb, var(--done) 56%, var(--bg)); }
+}
+:root[data-theme="dark"] { --day-full: color-mix(in srgb, var(--ink) 40%, var(--bg)); --d-y: color-mix(in srgb, var(--done) 56%, var(--bg)); }
 
 /* ---------- أساسيات ---------- */
 *, *::before, *::after { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
@@ -200,24 +210,44 @@ svg { display: block; }
 .wk-nav:active { color: var(--ink); background: var(--surf2); }
 .wk-nav .ic { width: 16px; height: 16px; }
 .navb { flex: none; width: 44px; height: 44px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surf); box-shadow: var(--sheen); display: grid; place-items: center; }
-/* شريط الأسبوع الثابت: مستطيلات متساوية السبت←الجمعة بشريط إنجاز مستقيم تحت كل يوم (بدون دوائر) */
+/* أيام الأسبوع السبت←الجمعة. خط تحت كل يوم: مليان قبل ما ييجي، وبيفضى وهو ماشي (كهرماني)، وبعد القفلة الأخضر على قد ما فضل منه.
+   ‎--day-left (فاضل كام من النهارده) بتتحط على <html> كل ٥ دقايق من main.js، فمفيش إعادة رسم. */
 .wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 8px 0 0; }
+@media (min-width: 360px) { .wk { margin-inline: -5px; } }
 @media (max-width: 351px) {
   .wk { gap: 0; margin-inline: clamp(-10px, 50vw - 170px, 0px); }
 }
-.wd { min-height: 44px; border: 1px solid transparent; border-radius: var(--r-ctl); background: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; padding: 4px 4px 4px; transition: background-color .14s ease, border-color .14s ease; }
+.wd { position: relative; min-height: 44px; border: 1px solid transparent; border-radius: var(--r-ctl); background: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; padding: 4px 4px 3px; transition: background-color .14s ease, border-color .14s ease; }
 .wd .l { font-size: 12px; color: var(--muted); line-height: 1; }
-.wd .n { font: 600 14px/1.25 var(--disp); color: var(--ink); }
-.wd-bar { width: 100%; height: 3px; border-radius: 2px; background: var(--surf2); overflow: hidden; }
-.wd-bar i { display: block; height: 100%; border-radius: 2px; background: var(--attn); transition: width .22s ease; }
-.wd-bar.full i { background: var(--done); }
-/* النهارده لسه ماخلصش: الشريط رمادي مش كهرماني، لأنه مش "ناقص" */
-.wd-bar.now i { background: var(--muted); }
-.wd.done-pill { background: var(--done-w); }
+.wd .n { font: 600 14px/16px var(--disp); color: var(--ink); }
+.wd.gone .n { font-weight: 400; color: var(--muted); }
 .wd.is-today .l { color: var(--attn); font-weight: 600; }
 .wd.sel { border: 1.5px solid transparent; border-radius: var(--r-ctl); background: var(--surf2); }
 .wd.sel .l { color: var(--ink); font-weight: 600; }
-.wd.fut { opacity: .45; }
+.wd.sel .n { color: var(--ink); font-weight: 600; }
+.ds { position: relative; width: 100%; height: 6px; border-radius: 2px; overflow: hidden; }
+.ds i { position: absolute; inset-block: 0; inset-inline-end: 0; width: 100%; }
+.ds.next { background: var(--day-full); }
+.ds.now { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--attn-m) 50%, transparent); }
+.ds.now i { width: var(--day-left); min-width: 3px; background: var(--attn-m); }
+.ds.y { background: var(--done); }
+.ds.b { box-shadow: inset 0 0 0 1.5px var(--done); }
+.ds.b i { inset-inline: 0 auto; width: 50%; background: var(--done); }
+.ds.n { box-shadow: inset 0 0 0 1.5px var(--c-distract); }
+.ds.c { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.ds.u { height: 2px; margin-top: 4px; border-radius: 0; background: var(--surf3); }
+.ds.u i { inset-inline: 0 auto; background: var(--muted); }
+.ds.ghost { position: absolute; inset: auto 4px 3px; width: auto; }
+/* فاضلك كام يوم */
+.wk-pill.dl-p { gap: 5px; font-size: 14px; }
+.wk-pill.dl-p b { font: 600 20px/24px var(--disp); font-variant-numeric: tabular-nums; }
+.dl-p .dg { height: 24px; min-width: 0; }
+.wk-pill.dl-p.ask { gap: 4px; color: var(--ink); font-weight: 600; }
+.wk-pill.dl-p.ask .ic { width: 16px; height: 16px; color: var(--muted); }
+/* فيه تحذير حفظ: ياخد مكانه، والخريطة تبقى أيقونة */
+.top-meta .saved:not([hidden]) ~ .hdr-map { justify-content: center; min-width: 44px; margin-inline-start: 0; }
+.saved:not([hidden]) ~ .hdr-map span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 351px) { .top-meta:has(.saved:not([hidden])) .dl-t { display: none; } }
 .away { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; min-height: 48px; padding: 0 4px; padding-inline-start: 12px; border-radius: var(--r-grp); background: var(--attn-w); font-size: 14px; font-weight: 600; }
 .away b { color: var(--ink); }
 .awayb { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surf); font-size: 14px; font-weight: 600; }
@@ -321,32 +351,66 @@ svg { display: block; }
 .st.miss .st-v, .st.later .st-v { color: var(--muted); }
 
 /* sheet الشهر */
-.mnav { display: flex; justify-content: space-between; margin-top: -6px; }
+.mnav { display: flex; align-items: center; justify-content: space-between; }
 .mgrid-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mh { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 2px; }
 .cal-mode { display: flex; background: var(--surf2); border-radius: var(--r-ctl); padding: 3px; }
-.cal-mode button { border: 0; background: none; min-height: 40px; min-width: 72px; border-radius: var(--r-ctl); font-weight: 600; }
+.cal-mode button { border: 0; background: none; min-height: 44px; min-width: 72px; border-radius: var(--r-ctl); font-weight: 600; }
 .cal-mode [aria-pressed="true"] { background: var(--pri); color: var(--on-pri); }
-.cal-day { border: 0; min-height: 46px; display: grid; align-content: center; justify-items: center; padding: 0; border-radius: 10px; font: 600 16px/1.3 var(--disp); }
-.cal-day small { font-size: 11px; }
-.cal-day.upcoming { background: transparent; color: var(--muted); border: 1px dashed var(--line2); }
+.cal-day { position: relative; isolation: isolate; overflow: hidden; border: 0; min-height: 46px; display: grid; align-content: start; justify-items: center; padding: 5px 0 0; border-radius: 10px; background: none; color: var(--ink); font: 600 16px/1.3 var(--disp); }
+.cal-day small { font-size: 12px; line-height: 16px; font-weight: 400; }
 .cal-day[aria-current] { text-decoration: underline; text-underline-offset: 2px; }
 .cal-day.sel { outline: 2px solid var(--pri); outline-offset: 1px; }
-.legend-s i { width: 13px; height: 13px; border-radius: 4px; }
-.heat-0 { background: var(--surf2); }
-.heat-1 { background: color-mix(in srgb, var(--done) 12%, var(--surf)); }
-.heat-2 { background: color-mix(in srgb, var(--done) 24%, var(--surf)); }
-.heat-3 { background: color-mix(in srgb, var(--done) 36%, var(--surf)); }
-.heat-4 { background: color-mix(in srgb, var(--done) 48%, var(--surf)); }
-.heat-5 { background: var(--done); color: var(--on-done); }
+/* نفس علامات الهيدر، بالطول. الرقم فوق خط الملو، فمابيتقطعش */
+.cal-day::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 0; }
+.cal-day::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.cal-day.next { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.cal-day.aft { color: var(--muted); font-weight: 400; }
+.cal-day.y { background: var(--d-y); }
+.cal-day.b::before { height: 50%; background: var(--d-y); }
+.cal-day.b::after { box-shadow: inset 0 0 0 1.5px var(--d-y); }
+.cal-day.n, .cal-day.c, .cal-day.u { color: var(--muted); }
+.cal-day.n::after { box-shadow: inset 0 0 0 1.5px var(--d-n); }
+.cal-day.c::after { box-shadow: inset 0 0 0 1.5px var(--line2); }
+.cal-day.u::after { border-radius: 0; box-shadow: inset 0 -2px 0 var(--line2); }
+.cal-day.now::before { height: var(--day-left); background: var(--d-now); }
+.cal-day.now::after { box-shadow: inset 0 0 0 2px var(--attn-m); }
+/* فاضلك قد إيه، واللي راح ساب إيه */
+.lw-box:empty { display: none; }
+.lw { display: flex; flex-direction: column; gap: 2px; }
+.lw-n { font: 400 16px/1.5 var(--sans); }
+.lw-n b { font: 600 28px/1.3 var(--disp); font-variant-numeric: tabular-nums; }
+.lw p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
+.lw-f { --sq: 11px; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.lw-f.w { --sq: 7px; display: grid; grid-template-columns: repeat(auto-fill, var(--sq)); gap: 2px; }
+.lw-f.w.yr { --sq: 11px; }
+@media (max-width: 359px) { .lw-f:not(.w) { --sq: 8px; gap: 5px; } }
+.lw-y { display: grid; grid-template-columns: repeat(var(--c), var(--sq)); gap: 2px; align-content: start; }
+.lw-y:last-child { min-width: 62px; } /* مكان «السنة، سن كذا» حتى لو آخر سنة فيها شهر واحد */
+.lw-y small { grid-column: 1 / -1; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.lw-f i { width: var(--sq); height: var(--sq); border-radius: 2px; background: var(--day-full); }
+.lw-f.w:not(.yr) i { border-radius: 1.5px; }
+.lw-f i.p { background: linear-gradient(to top, var(--done) var(--p), var(--surf3) var(--p)); }
+.lw-f i.t { background: linear-gradient(to top, var(--attn-m) var(--p), transparent var(--p)); box-shadow: inset 0 0 0 1.5px var(--attn-m); }
+.lw-f i.e { background: linear-gradient(to top, var(--day-full) var(--p), transparent var(--p)); box-shadow: inset 0 0 0 1px var(--day-full); }
+.lw-f i.v { box-shadow: 0 0 0 2px var(--ink); }
+.lw-k { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.lw-k:not(.q)::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--done); }
+.dl-k { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.dl-k span { display: inline-flex; align-items: center; gap: 6px; }
+.dl-k i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.dl-k .y { background: var(--d-y); }
+.dl-k .b { background: linear-gradient(to top, var(--d-y) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--d-y); }
+.dl-k .n { box-shadow: inset 0 0 0 1.5px var(--d-n); }
+.dl-k .c { box-shadow: inset 0 0 0 1.5px var(--line2); }
+.dl-k .u { border-radius: 0; box-shadow: inset 0 -2px 0 var(--muted); }
 .cal-summary { border-top: 1px solid var(--line2); padding-top: 14px; }
 .cal-summary table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
 .cal-summary th, .cal-summary td { text-align: center; padding: 8px 2px; border-bottom: 1px solid var(--line); }
 .cal-summary th:first-child { text-align: start; font-weight: 500; }
 .cal-summary thead { font-size: 12px; color: var(--muted); }
-.cal-summary td:nth-child(2) { font-weight: 700; background: var(--done-w); }
-.legend-s { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 12px; color: var(--muted); }
-.legend-s span { display: inline-flex; align-items: center; gap: 4px; }
+.cal-summary td:nth-child(2) { font-weight: 600; }
+.cal-summary td:nth-child(3) { color: var(--muted); }
 
 /* المزاج والفترات */
 .tline { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); overflow: hidden; }
@@ -2095,7 +2159,7 @@ body { overflow-wrap: break-word; }
 
 /* ---------- خريطة الورقة (2026-12-24) ----------
    الدايرة مكان، والطريق ترتيب استخدامهم، والمقطّع هو الرجوع من «اتجاهي» لـ«الخطة». نفسها في الشكلين. */
-.hdr-map { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -8px 0; margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.hdr-map { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -8px 0; margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .wm-sh .sh-body { gap: 8px; padding: 0 16px 8px; overflow-x: clip; }
 .wm-hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .wm { position: relative; width: 343px; margin: 0 auto; }
@@ -2292,7 +2356,7 @@ body { overflow-wrap: break-word; }
 .np-more[open] { display: flex; flex-direction: column; gap: 12px; }
 
 /* ---------- «يوم من عمرك» (2026-12-25): الحكم قبل القفلة، والعمر اللي بينقص يوم ----------
-   مليان = حاجة فضلت، وفاضي = وقت راح. نفس الرسمة في شريط اليوم وآخر ٣٠ يوم وشهور العمر. */
+   مليان = حاجة فضلت، ونصه = كان فيه أحسن، وفاضي = وقت راح. نفس الرسمة في شريط اليوم وآخر ٣٠ يوم والهيدر والتقويم. */
 .om-day, .om-fly { display: flex; gap: 1px; height: 36px; }
 .om-day { margin: 12px 0 4px; }
 .om-fly { position: absolute; z-index: 40; pointer-events: none; transform-origin: 0 0; }
@@ -2317,6 +2381,7 @@ body { overflow-wrap: break-word; }
 .om-q .tn-b:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--ink), 0 1px 0 var(--lip); }
 .om-m { flex: none; display: block; width: 12px; height: 20px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--muted); }
 .om-m.y { background: var(--done); box-shadow: none; }
+.om-m.b { background: linear-gradient(to top, var(--done) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--done); }
 .om-m.n { box-shadow: inset 0 0 0 1.5px var(--c-distract); }
 .yb-rc .om-said { color: var(--ink); }
 .om-said .om-m { width: 8px; height: 14px; border-radius: 2px; }
@@ -2331,7 +2396,7 @@ body { overflow-wrap: break-word; }
 .om-30 { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; width: 100%; margin-top: 4px; }
 .om-30 i { aspect-ratio: 1 / 2; border-radius: 2px; box-shadow: inset 0 -2px 0 var(--line2); }
 .om-30 i.y { background: var(--done); box-shadow: none; }
-.om-30 i.b { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.om-30 i.b { background: linear-gradient(to top, var(--done) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--done); }
 .om-30 i.n { box-shadow: inset 0 0 0 1.5px var(--c-distract); }
 .om-30 i.t { outline: 2px solid var(--ink); outline-offset: 1px; }
 .om-c { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 12px; color: var(--muted); }
