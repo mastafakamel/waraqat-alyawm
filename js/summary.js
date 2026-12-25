@@ -7,7 +7,7 @@
 // - المقارنة بالمدة اللي قبلها بتتقال بس لو هي كمان ليها تاريخ (DONE_ON_FROM) وفيها أيام كفاية (MIN_DAYS).
 // - مفيش «عشان كده»: الأرقام جنب بعض، والسبب إنت اللي تقوله.
 
-import { normalizeSettings, fmtNum, shortDate, addDays, durAr, arDigits, itemKind, itemStatus, wakeStats, dayKeyAt, DAY_START, periodOf } from './logic.js';
+import { normalizeSettings, fmtNum, shortDate, arDigits, itemKind, itemStatus, wakeStats, dayKeyAt, DAY_START, periodOf } from './logic.js';
 import { rangeKeys, projectsPace, drivers, daysBetween, rulesNow, experimentOf, DONE_ON_FROM } from './direction.js';
 import { weekStart } from './week.js';
 
@@ -15,7 +15,6 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 export const nz = (x) => (x ? fmtNum(x) : 'صفر');
 export const daysW = (x) => (!x ? 'صفر' : x === 1 ? 'يوم' : x === 2 ? 'يومين' : `${fmtNum(x)} ${x <= 10 ? 'أيام' : 'يوم'}`);
 export const stepsW = (x) => (!x ? 'ولا خطوة' : x === 1 ? 'خطوة' : x === 2 ? 'خطوتين' : `${fmtNum(x)} ${x <= 10 ? 'خطوات' : 'خطوة'}`);
-const projW = (x) => (x === 2 ? 'مشروعين' : `${fmtNum(x)} مشاريع`);
 /** «٢٠ ينا»، والسنة بتتكتب بس لو التاريخ بعيد لدرجة إن الشهر لوحده يلخبط. */
 export const whenW = (k, today) => (daysBetween(today, k) > 300 ? `${shortDate(k)} ${arDigits(k.slice(0, 4))}` : shortDate(k));
 
@@ -62,15 +61,6 @@ export function verdictOf(p, today) {
 const DEC_RANK = { still: 0, date: 1, none: 2 };
 /** المشاريع اللي محتاجة قرار: الواقف الأول، وبعده اللي معاده ماينفعش، وبعده اللي من غير معاد. */
 export const toDecide = (ps) => ps.filter((p) => p.decide).sort((a, b) => DEC_RANK[a.st] - DEC_RANK[b.st]);
-
-/** سبب القرار في كلمتين. */
-export function decideWhy(p, today) {
-  if (p.st === 'still') return p.rest == null ? 'لسه مابدأش' : `واقف من ${daysW(p.rest)}`;
-  if (p.st === 'date') return `معاده ${whenW(p.due, today)} ${p.passed ? 'عدّى' : 'مابقاش ينفع'}`;
-  return 'ماشي من غير معاد';
-}
-
-const countW = (n, all) => (n === 1 ? 'واحد محتاج قرار' : n === 2 ? 'اتنين محتاجين قرار' : `${all ? 'الـ ' : ''}${fmtNum(n)} محتاجين قرار`);
 
 // ---------- الأيام ----------
 /** المشاريع الشغّالة بحالتها. نفس الأرقام في «الخطة» و«اتجاهي» لأنها من نفس الدالة. */
@@ -164,41 +154,64 @@ export function dirSummary(d) {
   };
 }
 
-/** «محتاج قرار» أو «اتنين محتاجين قرار، ابدأ بـ». */
-export const decideLabel = (n) => (n === 1 ? 'محتاج قرار' : `${countW(n)}، ابدأ بـ`);
-
-/** عنوان «المشاريع»: أكتر واحد اتحرّك. {n} مكان اسمه (بيتلف بـ bdi في الرسم). */
-export function moveLine(d) {
-  const every = [...d.ps, ...(d.closed || []).filter((p) => p.added)];
-  if (!every.length) return { text: 'مفيش مشروع شغّال', name: '' };
-  const top = [...every].sort((a, b) => (b.added || 0) - (a.added || 0))[0];
-  if (!top.added) return { text: 'مفيش خطوات في المدة دي', name: '' };
-  return every.length === 1 ? { text: `ضفت ${stepsW(top.added)}`, name: '' } : { text: 'أكتر حركة في {n}', name: top.short };
+/** المدة لأقرب ٥ دقايق: { h, m }. «٦٫٣» كانت بتتقري غلط (٦ وتلت ولا ٦ و٣ دقايق؟). */
+export const hm = (v) => { const t = Math.round((v * 60) / 5) * 5; return { h: Math.floor(t / 60), m: t % 60 }; };
+export function hmW(v) {
+  const { h, m } = hm(v);
+  const a = !h ? '' : h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${fmtNum(h)} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  const b = !m ? '' : m === 30 && h ? 'نص' : `${fmtNum(m)} ${m <= 10 ? 'دقايق' : 'دقيقة'}`;
+  return [a, b].filter(Boolean).join(' و') || 'أقل من ٥ دقايق';
 }
-
-const gapW = (h) => durAr(Math.max(5, Math.round((h * 60) / 5) * 5));
 /**
- * عنوان «يومك»: كام حاجة اتحسنت، وأبعد حاجة عن المطلوب. التعلم مالوش مطلوب («التركيز العميق» جزء من الشغل)،
- * فعمره ما يتقال عليه ناقص. '' = مفيش ولا رقم متسجل.
+ * «يومك» حاجة حاجة، والأبعد عن المطلوب الأول. gap = الفرق بالكلام، far = نسبة البُعد (للترتيب بس).
+ * اللي مالوش مطلوب (التعلم والعادات) في الآخر، وبيتقارن باللي قبله بس. الصلاة والعادات مجموع الأيام اللي خلصت، مش متوسط.
  */
-export function lifeLine(rows) {
-  const seen = rows.filter((r) => r.v != null);
-  if (!seen.length) return '';
-  const up = rows.filter((r) => r.trend === 'better').length;
-  const good = !up ? '' : up === 1 ? 'حاجة اتحسنت' : up === 2 ? 'حاجتين اتحسنوا' : `${fmtNum(up)} حاجات اتحسنت`;
-  const off = seen.map((r) => {
-    if (r.unit !== 'h' || !r.target) return null;
+export function dayItems(d) {
+  const { keys } = d.rk;
+  const was = { better: 'أحسن من اللي قبلها', worse: 'أقل من اللي قبلها', same: 'زي اللي قبلها' };
+  const items = d.rows.map((r) => {
+    const it = { ...r, kind: r.unit === 'h' ? 'h' : 'n', gap: '', far: -1, ok: false, sumOf: null };
+    if (r.v == null) return { ...it, far: -2, gap: 'مش متسجل' };
+    if (it.kind === 'n') {
+      const seen = keys.map((k, i) => [k, r.series[i]]).filter(([k, v]) => k !== d.today && v != null).map(([, v]) => v);
+      const per = r.id === 'prayers' ? 5 : r.of || 0;
+      it.sumOf = seen.length && per ? { n: Math.round(sum(seen)), of: seen.length * per } : null;
+      if (r.id === 'prayers' && it.sumOf) {
+        const miss = it.sumOf.of - it.sumOf.n;
+        return { ...it, far: miss / it.sumOf.of, ok: !miss, gap: miss ? `ناقص ${miss === 1 ? 'فرض' : miss === 2 ? 'فرضين' : `${fmtNum(miss)} ${miss <= 10 ? 'فروض' : 'فرض'}`}` : 'كاملة' };
+      }
+      return { ...it, gap: was[r.trend] || '' };
+    }
+    if (!r.target) return { ...it, gap: r.prev == null ? '' : `كان ${hmW(r.prev)}` };
     const top = r.id === 'phone' ? r.target : r.max;
-    if (top && r.v > top) return { by: (r.v - top) / top, t: `${r.name} زيادة ${gapW(r.v - top)}` };
-    if (r.id === 'phone') return null;
-    return r.v < r.target - 0.25 ? { by: (r.target - r.v) / r.target, t: `${r.name} ناقص ${gapW(r.target - r.v)}` } : null;
-  }).filter(Boolean).sort((a, b) => b.by - a.by)[0];
-  if (off) return good ? `${good}، ولسه ${off.t}` : off.t;
-  // بأساميهم مش «كله»: الصلاة والعادات والتعلم مالهمش مطلوب بالساعات، فمانقولش عليهم حاجة
-  const aimed = seen.filter((r) => r.unit === 'h' && r.target);
-  const names = aimed.filter((r) => r.id !== 'phone').map((r) => r.name);
-  const inside = names.length ? `${names.join(' و')} في المطلوب` : aimed.length ? `${aimed[0].name} تحت الحد` : '';
-  return [good, inside].filter(Boolean).join('، و') || 'زي اللي قبلها';
+    if (top && r.v > top) return { ...it, far: (r.v - top) / top, over: true, gap: `زيادة ${hmW(r.v - top)}` };
+    if (r.id === 'phone') return { ...it, far: 0, ok: true, gap: 'تحت الحد' };
+    const less = r.target - r.v;
+    return less > 0.25 ? { ...it, far: less / r.target, gap: `ناقص ${hmW(less)}` } : { ...it, far: 0, ok: true, gap: 'في المطلوب' };
+  });
+  const { on, of } = d.wake;
+  const pw = wakeStats(d.days, d.rk.prev, d.cfg.sleepWake);
+  items.push({ id: 'wake', name: 'الصحيان', kind: 'w', sumOf: of ? { n: on, of } : null, wasOf: pw.of >= MIN_DAYS ? { n: pw.on, of: pw.of } : null, far: of ? 1 - on / of : -2, ok: of > 0 && on === of, gap: of ? 'في معادك' : 'مش متسجل', trend: '' });
+  // «الأبعد» من أي نوع: ساعات أو صحيان أو صلاة. ولو كله في المطلوب مفيش أبعد
+  const first = items.filter((x) => !x.ok && x.far > 0.1).sort((a, b) => b.far - a.far)[0] || null;
+  return { first, items: [...(first ? [first] : []), ...items.filter((x) => x !== first).sort((a, b) => b.far - a.far)] };
+}
+/** «تشتيت» جوه جملة بتبقى «التشتيت»، والاسم اللي إنت كاتبه بكلمتين بيفضل زي ما هو. */
+const theW = (t) => (/^ال/.test(t) || /\s/.test(t) ? t : `ال${t}`);
+export function dayLine({ first, items }) {
+  if (first?.kind === 'w') return `صحيت في معادك ${first.sumOf.n === 1 ? 'يوم' : first.sumOf.n === 2 ? 'يومين' : first.sumOf.n ? daysW(first.sumOf.n) : 'ولا يوم'} من ${fmtNum(first.sumOf.of)}`;
+  if (first) return first.trend === 'better' ? `${theW(first.name)} اتحسن، ولسه ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}` : `${theW(first.name)} ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}`;
+  return items.some((x) => x.far > -2) ? 'نومك وشغلك ووقتك في المطلوب' : '';
+}
+/** جملة الصندوق: قدام اللي قبلها، وبعدها اللي لسه محتاج يتظبط (المواعيد، وأبعد حاجة في يومك). */
+export function dirHead(d, x, load, first) {
+  const best = x.up * 2 > x.cmp;
+  const more = x.prev != null && x.added - x.prev > 1;
+  const less = x.prev != null && x.prev - x.added > 1;
+  const span = d.rk.keys.length === 7 ? 'اللي قبله' : 'اللي قبلها';
+  const a = more && best ? `أحسن من ${span}` : less && x.cmp && !best ? `أقل من ${span}` : x.title;
+  const fix = [load.heavy || load.pick ? 'المواعيد' : '', first ? theW(first.name) : ''].filter(Boolean);
+  return fix.length ? `${a}، وفاضل تظبط ${fix.join(' و')}` : a;
 }
 
 /** الخطوات اللي خلصت في المدة، الأحدث الأول، من كل المشاريع. نفس العدد اللي في «خطوات» فوق. */
@@ -243,78 +256,46 @@ export function experimentNow(rn, days, today) {
   return { ex, line, next, ask: of >= 3 };
 }
 
-// ---------- «الخطة»: هخلص إمتى؟ ----------
-/** الجملة الكبيرة: مين هيتأخر ومين في المعاد، وكام واحد محتاج قرار. {n} مكان اسم المشروع (بيتلف بـ bdi في الرسم). */
-export function planHead(ps) {
-  const of = (st) => ps.filter((p) => p.st === st);
-  const need = ps.filter((p) => p.decide).length;
-  const push = of('push');
-  const live = of('live');
-  let h = '';
-  let name = '';
-  if (push.length === 1) {
-    name = push[0].short;
-    h = push[0].late ? `{n} هيخلص بعد معاده بـ ${daysW(push[0].late)}` : `{n} محتاج ${stepsW(Math.ceil(push[0].need))} في الأسبوع`;
-  } else if (push.length) h = `${projW(push.length)} هيخلصوا بعد معادهم`;
-  else if (live.length === 1) { name = live[0].short; h = '{n} ماشي في معاده'; }
-  else if (live.length) h = `${live.length === ps.length ? `الـ ${fmtNum(live.length)}` : projW(live.length)} ماشيين في معادهم`;
-  const g = need ? countW(need, need === ps.length) : '';
-  const done = of('done');
-  const text = [h, g].filter(Boolean).join('، و')
-    || (done.length ? 'خلصت كل الخطوات، اقفل المشروع وافتح اللي بعده' : of('empty').length ? 'حدّد أول خطوة عشان التوقّع يبدأ' : 'بيتعدّوا لوحدهم من تسجيلك');
-  return { text, name };
-}
-
-/** بعد كام يوم الرسمة بتقف: أبعد من كده بيتكتب «بعد أكتر من ٣ شهور». */
-export const FAR = 92;
-/** محور الأيام: النهارده في الأول، ومكان أي يوم عليه من ٠ لـ ١٠٠، وأول كل شهر جواه. */
-export function axisOf(ps, today, periodTo = '') {
-  const off = (k) => daysBetween(today, k);
-  const pts = ps.flatMap((p) => [p.eta, p.oneEta, p.own ? p.due : null]).filter((k) => k && off(k) > 0).map((k) => Math.min(off(k), FAR));
-  const max = Math.max(28, ...pts) * 1.04;
-  const at = (k) => Math.min(100, Math.max(0, (off(k) / max) * 100));
-  const months = [];
-  for (let i = 1; i <= max; i += 1) {
-    const k = addDays(today, i);
-    if (k.endsWith('-01') && at(k) > 14 && at(k) < 94) months.push(k);
-  }
-  const pe = periodTo && off(periodTo) > 0 && off(periodTo) <= max ? periodTo : '';
-  return { at, months, pe, far: (k) => off(k) > FAR };
-}
-
-/** السطر اللي قدام اسم المشروع: هيخلص إمتى بالسرعة دي. أقل من ٤ خطوات في ١٤ يوم = «حوالي». */
-export function endLine(p, today) {
-  if (p.st === 'done') return 'خلص';
-  if (p.st === 'num') return `${nz(p.cur)} من ${fmtNum(p.total)}${p.unit ? ` ${p.unit}` : ''}`;
-  if (p.st === 'empty') return 'من غير خطوات';
-  if (p.st === 'still') return 'واقف';
-  if (!p.eta) return 'لسه مابدأش';
-  if (daysBetween(today, p.eta) > FAR) return 'بعد أكتر من ٣ شهور';
-  return `${p.rate * 2 < 4 ? 'حوالي ' : ''}${shortDate(p.eta)}`;
-}
-
+// ---------- الحمل: كل المعادين مع بعض (2026-12-25) ----------
 /**
- * خلصان الفترة قدام مشروعها: «X هيوصل فيها حوالي ٢٧ من ٤٩». pid = مشروع تحدّي الفترة، وإلا أول مشروع بخطوات.
- * null لو مفيش فترة بتخلص بعد النهارده.
+ * «زوّد ٧» و«زوّد ٤» و«زوّد ٦» كل واحدة لوحدها معقولة، ومع بعض ١٧ خطوة زيادة لواحد بيعمل ٣.
+ * فلو المطلوب كله أكتر من مرة ونص سرعتك، والفرق ٣ خطوات أو أكتر: القرار في المعاد نفسه، مش «زوّد وتلحق».
+ * need/pace = خطوات في الأسبوع لكل المشاريع اللي ليها معاد، pick = أول واحد يتقرر فيه:
+ * الواقف أو اللي معاده مابقاش ينفع الأول، وإلا الأبعد عن معاده بالنسبة لسرعته، ومش بتاع الأولوية.
  */
-export function periodAhead(ps, period, today, pid = '') {
-  const left = period?.to ? daysBetween(today, period.to) : 0;
-  if (left <= 0) return null;
+const HEAVY = 1.5;
+const HEAVY_GAP = 3;
+export function loadOf(ps, today) {
   const open = ps.filter((p) => p.kind === 'steps' && p.left > 0);
-  const p = open.find((x) => String(x.id) === String(pid)) || (pid ? null : open[0]) || null;
-  if (!p) return { left, p: null, at: null };
-  return { left, p, at: Math.min(p.total, Math.round(p.cur + ((p.rate || 0) / 7) * left)) };
+  const own = open.filter((p) => p.own && p.need != null && !p.passed); // اللي معاده عدّى محتاج معاد جديد، مش سرعة
+  const late = own.filter((p) => p.st === 'push' || p.st === 'date');
+  const need = Math.round(sum(own.map((p) => p.need)));
+  const pace = Math.round(sum(open.map((p) => p.rate || 0)));
+  const heavy = late.length > 0 && need > pace * HEAVY && need - pace >= HEAVY_GAP;
+  const rest = late.filter((p) => !p.decOn || daysBetween(p.decOn, today) >= STILL_DAYS);
+  const far = [...rest].sort((a, b) => (a.pri ? 1 : 0) - (b.pri ? 1 : 0) || (a.rate || 0) / a.need - (b.rate || 0) / b.need);
+  const pick = toDecide(ps)[0] || (heavy ? far[0] : null) || null;
+  return { n: own.length, late, need, pace, heavy, pick };
 }
+/** نفس الجملة في «الخطة» و«اتجاهي». السرعة دايماً من آخر ١٤ يوم، لأن التوقّع محسوب منها. */
+export const loadLine = (l) => `${l.n === 1 ? 'محتاج' : 'محتاجة'} ${stepsW(l.need)} في الأسبوع، ومتوسطك ${l.pace ? fmtNum(l.pace) : 'أقل من واحدة'} في آخر ١٤ يوم`;
+/** أبعد من كده بيتكتب بالشهر والسنة: «بعد أكتر من ٣ شهور» كانت مخبّية إن واحد في سبتمبر وواحد في فبراير اللي بعده. */
+export const FAR = 92;
+const MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export const farW = (k, today) => (daysBetween(today, k) > FAR
+  ? `${MON[+k.slice(5, 7) - 1]}${k.slice(0, 4) === today.slice(0, 4) ? '' : ` ${arDigits(k.slice(0, 4))}`}` : shortDate(k));
 
-/** «ابدأ بالأولى…»: بيقول السبب بس لو هو صح (المعاد الأقرب، أو علامة الأولوية). */
-export function nextWhy(ps) {
-  const [a, ...rest] = ps;
-  if (!a) return '';
-  if (!rest.length) return 'خطوة واحدة، والباقي بعدين';
-  const dues = ps.filter((p) => p.own && p.due).map((p) => p.due).sort();
-  if (a.own && a.due === dues[0]) return 'ابدأ بالأولى، معادها الأقرب';
-  if (a.pri) return 'ابدأ بالأولى، دي الأولوية';
-  return 'خطوة واحدة من كل مشروع';
+/** سطر المعاد تحت كل مشروع: معادك إنت، وهتوصل إمتى على سرعتك. w = محتاج انتباهك. */
+export function dueLine(p, today, heavy = false, thinSay = false) {
+  const own = p.own ? `معادك ${farW(p.due, today)}` : '';
+  const thin = thinSay && p.rateWhy === 'recent' && p.rate > 0 && p.rate * 2 < 1.5 ? ' (محسوبة من خطوة واحدة)' : '';
+  const end = p.eta && p.rate ? `على سرعتك ${farW(p.eta, today)}${thin}` : '';
+  if (p.st === 'still') return { t: `${p.rest == null ? 'لسه مابدأش' : `واقف من ${daysW(p.rest)}`}${own ? `، و${own}` : ''}`, w: true };
+  if (p.passed) return { t: `${own} عدّى، محتاج معاد جديد`, w: true };
+  if (p.st === 'none') return { t: `من غير معاد${end ? `، و${end}` : ''}`, w: false };
+  if (p.st === 'live') return { t: `${own}، وإنت ماشي فيه`, w: false };
+  if (p.st === 'push' && !heavy && p.eta) return { t: `${own}: زوّد ${stepsW(p.more)} في الأسبوع وتلحق`, w: false };
+  return { t: [own, end].filter(Boolean).join('، و') || 'لسه مفيش سرعة تتحسب', w: false };
 }
 
 // ---------- «قرّر» ----------

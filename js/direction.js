@@ -13,7 +13,7 @@
 
 import {
   normalizeSettings, allTimeCatMap, timeByCat, activeHabits, sleepTotal, prayerSummary, has,
-  itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, addDays, shortDate, fmtNum, fmtHour, periodOf, arDigits, durAr,
+  itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, addDays, fmtNum, fmtHour, periodOf, durAr,
   dayKeyAt, DAY_START, projectMinDays,
 } from './logic.js';
 import { weekStart, weekNotes, timeGroup, groupNames, NEXT_RULES } from './week.js';
@@ -35,11 +35,6 @@ const avg = (a) => (a.length ? sum(a) / a.length : null);
 const byKeyOf = (days) => new Map((days || []).map((x) => [x.key, x.data || {}]));
 export function daysBetween(a, b) {
   return Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 864e5);
-}
-
-/** «١٥ يناير»، ومعاه السنة لو مش السنة دي. */
-export function dueDate(key, today) {
-  return key.slice(0, 4) === today.slice(0, 4) ? shortDate(key) : `${shortDate(key)} ${arDigits(key.slice(0, 4))}`;
 }
 
 /** اسم قصير للمشروع: «خطة الإنجليزي — 35 يوم» ← «خطة الإنجليزي». */

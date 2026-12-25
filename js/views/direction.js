@@ -1,19 +1,20 @@
 // views/direction.js — تاب «اتجاهي»: حصل إيه الفترة اللي فاتت، ومحتاج أقرر إيه؟ في أقل من نص دقيقة (2026-12-25).
 // كل قسم عنوانه هو خلاصته، والرسمة تحته هي الدليل. فاللي قرا العناوين بس عرف كل حاجة:
-// ١. الصندوق: جملة من نصّين (خطواتك، ويومك)، و٣ أرقام، وأول مشروع محتاج قرار وجنبه «قرّر».
-// ٢. المشاريع يوم بيوم، ٣. يومك يوم بيوم (نفس أعمدة الأيام، فاليوم بيتقري من فوق لتحت)،
-// ٤. تجربة الأسبوع: تكمّل ولا تتغيّر، ٥. أهم حاجة حصلت، وفي الآخر التفاصيل مقفولة تحت سطر.
+// ١. الصندوق: جملة، وعملت كام خطوة في كام يوم، ونفس القرار اللي في «الخطة».
+// ٢. يومك: الأبعد عن المطلوب مفتوح برسمة كبيرة، والباقي صفوف بتتفتح مكانه بدوسة.
+// ٣. حصل إيه: المشاريع يوم بيوم، وأهم لحظة وآخر خطوة. ٤. تجربة الأسبوع. ٥. مراجعة الجمعة (يوم الجمعة بس).
+// وفي الآخر التفاصيل مقفولة تحت سطر: وقتك بين المدتين، والتشتيت في كل ساعة، والعادات يوم بيوم.
 // التوقّع والمعاد مكانهم «الخطة» بس. والحساب كله في summary.js (والأرقام من direction.js وweek.js).
 
-import { fmtNum, fmtHour, shortDate, durAr, wakeVerdict, fmtRemTime, addDays } from '../logic.js';
+import { fmtNum, fmtHour, shortDate, durAr, wakeVerdict, fmtRemTime, addDays, timeByCat, avgOf, periodsFor } from '../logic.js';
 import { NEXT_RULES, groupNames, weekMap, phoneWeek, weekHabits, weekStart } from '../week.js';
-import { RANGES, rulesNow, suggestions, stateOf, DONE_ON_FROM } from '../direction.js';
+import { RANGES, shortName, rulesNow, suggestions, stateOf, DONE_ON_FROM } from '../direction.js';
 import {
-  nz, daysW, gather, colsOf, dirSummary, decideLabel, decideWhy, moveLine, lifeLine, finishedIn, momentsIn, experimentNow,
+  nz, daysW, stepsW, gather, colsOf, dirSummary, finishedIn, momentsIn, experimentNow, loadOf, loadLine, dueLine, dayItems, dayLine, dirHead, hm,
 } from '../summary.js';
-import { energyPeak } from '../state.js';
+import { energyPeak, dayEnergy } from '../state.js';
 import { openDecisionRows } from './journal-ai.js';
-import { fillName, pdHead } from './plan.js';
+import { pdHead } from './plan.js';
 import { esc, ic, P } from '../ui.js';
 
 const WEEK_DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -22,8 +23,6 @@ const LETTER = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س']; // بـ getDay() (ا�
 const dow = (k) => new Date(`${k}T12:00:00`).getDay();
 // أقل من ساعة بالدقايق، والصفر بالكلام (DESIGN.md: «٠» شكله نقطة)
 const hrs = (n) => (!n ? 'صفر' : n < 1 ? durAr(Math.round(n * 60)) : `${fmtNum(n)} س`);
-/** القيمة في عمود الأرقام: الساعات من غير «س» (اسم الصف بيقول)، وأقل من ساعة بالدقايق. */
-const hv = (v) => (!v ? 'صفر' : v < 1 ? `${fmtNum(Math.round(v * 60))} د` : fmtNum(Math.round(v * 10) / 10));
 const habitsWord = (n) => (n === 1 ? 'عادة واحدة' : n === 2 ? 'عادتين' : `${fmtNum(n)} ${n <= 10 ? 'عادات' : 'عادة'}`);
 /** أكتر من كده خطوات، الشريط بيرجع متصل (الحتت بتبقى أرفع من إنها تتشاف). */
 const SEG_MAX = 80;
@@ -60,35 +59,35 @@ export function segHtml({ total, cur, added = 0, expected = null }, { cls = '', 
   return `<span class="dir-seg${cls ? ` ${cls}` : ''}" style="--cols:${cols}" role="img"${label ? ` aria-label="${esc(label)}"` : ''}>${h}</span>`;
 }
 
-export function progressBar(p, label) {
-  const tot = Math.max(1, p.total);
-  return `<div class="rv-pbar" role="img" aria-label="${esc(label)}"><i style="width:${Math.min(100, (p.cur / tot) * 100)}%"></i>${p.expected != null ? `<b style="inset-inline-start:${Math.min(100, (p.expected / tot) * 100)}%"></b>` : ''}</div>`;
-}
-
 // ---------- الصندوق: الخلاصة ----------
-/** أول مشروع محتاج قرار وجنبه الزرار. ولو مفيش، سطر بيقول كده: عشان تقفل الصفحة وإنت مطمن. */
-function decideRow(list, today, any) {
-  const p = list[0];
-  if (!p) return any ? `<p class="pd-calm">${ic(P.check)}<span>مفيش مشروع محتاج قرار</span></p>` : '';
-  return `<div class="pd-dec"><span><small>${decideLabel(list.length)}</small><b><bdi>${esc(p.t)}</bdi></b><small class="mu">${decideWhy(p, today)}</small></span>
+/** المدة: الرقم كبير والوحدة صغيرة جنبه. */
+const dur = (v) => { const { h, m } = hm(v); return `${h ? `${fmtNum(h)}<u>س</u>` : ''}${m ? `${h ? ' ' : ''}${fmtNum(m)}<u>د</u>` : ''}` || '٥<u>د</u>'; };
+const trendIc = (r) => (!r.trend || r.trend === 'same' || r.prev == null ? '' : `<i class="tr ${r.trend === 'better' ? 'ok' : ''}">${ic(r.v > r.prev ? P.up : P.down)}</i>`);
+
+/** القرار: نفس الجملة ونفس المشروع اللي في «الخطة». الأخضر بيظهر بس لما مفيش حد متأخر. */
+function decideRow(l, d) {
+  const p = l.pick;
+  if (p) {
+    return `<div class="pd-dec"><span><small>${l.heavy && l.n > 1 ? 'ابدأ بقرار واحد' : 'محتاج قرارك'}</small><b><bdi>${esc(p.short)}</bdi></b><small class="mu">${esc(l.heavy ? `${l.n === 1 ? 'معاده' : 'كل المواعيد'} ${loadLine(l)}` : dueLine(p, d.today).t)}</small></span>
       <button type="button" class="pd-btn" data-act="decide" data-id="${esc(p.id)}" aria-label="قرّر في ${esc(p.t)}">قرّر${ic(P.chev)}</button></div>`;
+  }
+  if (!d.ps.length) return '';
+  if (l.late.length) return `<p class="pd-calm q"><span>${l.heavy ? 'خدت قرار في المواعيد الأسبوع ده' : l.late.length === 1 ? 'مشروع واحد محتاج يزوّد شوية' : 'المشاريع محتاجة تزوّد شوية'}، والتفاصيل في «الخطة»</span></p>`;
+  return `<p class="pd-calm">${ic(P.check)}<span>مفيش مشروع محتاج قرار</span></p>`;
 }
 
-function sumBox(d) {
+function sumBox(d, l, day) {
   const x = dirSummary(d);
-  const cmp = !x.added && !x.prev && x.prev != null ? '' : x.prev == null ? (x.since ? `<em>من ${shortDate(x.since)}</em>` : '')
-    : `<em class="${x.added > x.prev ? 'ok' : ''}">${x.added > x.prev ? ic(P.up) : x.added < x.prev ? ic(P.down) : ''}كانوا ${nz(x.prev)}</em>`;
-  const of = (n, all) => (n ? `${fmtNum(n)} <u>من ${fmtNum(all)}</u>` : 'صفر');
-  // من غير مشاريع ولا مقارنة: ٣ أصفار مابيقولوش حاجة، فالجملة لوحدها كفاية
-  const facts = !d.ps.length && !d.closed.length && !x.cmp ? '' : `<div class="pd-3">
-        <span><b class="pd-num">${nz(x.added)}</b><small>${x.added === 1 || x.added > 10 ? 'خطوة' : 'خطوات'}</small>${cmp}</span>
-        <span><b class="pd-num">${x.of ? of(x.on, x.of) : '—'}</b><small>أيام نشطة</small><em>${x.todayOn ? 'والنهارده كمان' : 'النهارده لسه'}</em></span>
-        ${x.cmp ? `<span><b class="pd-num">${of(x.up, x.cmp)}</b><small>حاجات اتحسنت</small><em>في يومك</em></span>` : '<span><b class="pd-num">—</b><small>يومك</small><em>لسه من غير مقارنة</em></span>'}
+  const cmp = x.prev == null || (!x.added && !x.prev) ? '' : `<em class="${x.added > x.prev ? 'ok' : ''}">${x.added > x.prev ? ic(P.up) : x.added < x.prev ? ic(P.down) : ''}كانوا ${nz(x.prev)}</em>`;
+  // رقمين بس: عملت قد إيه، وفي كام يوم. أبعد حاجة في يومك رسمتها تحت على طول، فمابتتكررش هنا
+  const facts = !d.ps.length && !d.closed.length ? '' : `<div class="pd-3 two">
+        <span><b class="pd-num">${nz(x.added)}</b><small>${x.added === 1 || x.added > 10 ? 'خطوة خلصت' : 'خطوات خلصت'}</small>${cmp}</span>
+        <span><b class="pd-num">${x.of ? (x.on ? `${fmtNum(x.on)} <u>من ${fmtNum(x.of)}</u>` : 'صفر') : '—'}</b><small>أيام اتحركت فيها</small><em>${x.todayOn ? 'والنهارده كمان' : 'النهارده لسه'}</em></span>
       </div>`;
   return `<section class="pd-box dir-hero" aria-label="الخلاصة">
       <p class="pd-lb">الخلاصة، من ${shortDate(d.rk.keys[0])} لـ ${shortDate(d.today)}</p>
-      <h2 class="pd-big">${esc(x.title)}</h2>
-      ${facts}${decideRow(x.decide, d.today, d.ps.length)}
+      <h2 class="pd-big">${esc(dirHead(d, x, l, day.first))}</h2>
+      ${facts}${decideRow(l, d)}
     </section>`;
 }
 
@@ -109,21 +108,16 @@ function openBtn(key, open, label) {
   return `<button type="button" class="pd-all" data-act="dirlist" data-v="${key}" aria-expanded="${!!open}">${label}${ic(P.chev)}</button>`;
 }
 
-// ---------- المشاريع ----------
-function projHtml(d, s, open) {
-  // المقفول بيظهر بس لو اتعمل فيه حاجة في المدة نفسها (اللي قبلها بتدخل في المقارنة فوق بس)
-  const rows = [...d.ps, ...d.closed.filter((p) => p.added)];
-  const title = pdHead('المشاريع', fillName(moveLine(d)));
-  if (!rows.length) return `${title}<section class="pd-pan pd-no">شغّل مشروع من «الخطة»، وخطواته هتظهر هنا يوم بيوم.</section>`;
+// ---------- «حصل إيه» ----------
+/** المشاريع يوم بيوم (مين اتحرّك وإمتى)، وتحتهم أهم لحظة وآخر خطوة. القايمة كلها بتتفتح يوم بيوم. */
+function doneHtml(d, s, open) {
+  const rows = [...d.ps.filter((p) => p.kind !== 'num'), ...d.closed.filter((p) => p.added)];
   const { keys } = d.rk;
   const cols = colsOf(keys);
+  const x = dirSummary(d);
+  const line = !x.added ? 'مفيش خطوات في المدة دي' : `${stepsW(x.added)}${x.of && x.on ? ` في ${daysW(x.on)}` : ''}`;
   let half = false; // يوم فيه حد أدنى من غير خطوة: نص خانة، وسطر يشرحها لو موجودة بس
   const body = rows.map((p) => {
-    if (p.kind === 'num') { // بيتعدّ برقم مش بخطوات: مالوش أيام، فشريط وصلت فين
-      return `<div class="pd-p"><b><bdi>${esc(p.t)}</bdi></b><div class="pd-g"><span class="pd-last">من تسجيلك</span><span class="pd-pb"><i style="width:${p.total ? Math.min(100, (p.cur / p.total) * 100) : 0}%"></i></span><span class="pd-v"><b>${nz(p.cur)}</b><em>من ${fmtNum(p.total)}</em></span></div></div>`;
-    }
-    const last = p.st === 'closed' ? (p.was === 'done' ? 'خلص' : 'مجمّد')
-      : p.rest == null ? 'لسه' : p.rest === 0 ? 'النهارده' : p.rest === 1 ? 'امبارح' : `من ${daysW(p.rest)}`;
     const said = [];
     const cells = cols.map((c) => {
       const n = sum(c.ix.map((i) => p.perDay[i] || 0));
@@ -133,63 +127,107 @@ function projHtml(d, s, open) {
       if (on) said.push(`${nameOf(c, d.today)} ${n ? nz(n) : 'حد أدنى'}`);
       return `<i class="${n ? 'on' : on ? 'half' : dark ? 'nd' : c.now ? 't' : ''}">${n > 1 && cols.length <= 7 ? fmtNum(n) : ''}</i>`;
     }).join('');
-    const val = `<b class="${p.added ? 'ok' : 'z'}">${p.added ? `<bdi dir="ltr">+${fmtNum(p.added)}</bdi>` : 'صفر'}</b>`;
-    return `<div class="pd-p"><b><bdi>${esc(p.t)}</bdi></b><div class="pd-g"><span class="pd-last${p.st === 'still' ? ' w' : ''}">${last}</span><span class="pd-c box${many(cols)}" role="img" aria-label="${esc(said.length ? said.join('، ') : 'مفيش خطوات في المدة دي')}">${cells}</span><span class="pd-v">${val}</span></div></div>`;
+    return `<div class="pd-g hp"><b><bdi>${esc(p.short)}</bdi></b><span class="pd-c box${many(cols)}" role="img" aria-label="${esc(said.length ? said.join('، ') : 'مفيش خطوات في المدة دي')}">${cells}</span><span class="hp-n${p.added ? '' : ' z'}">${p.added ? stepsW(p.added) : 'صفر'}</span></div>`;
   }).join('');
   const done = finishedIn(s, keys);
-  const list = open && done.length > 1 ? `<ul class="pd-list">${done.map((x) => `<li><small>${shortDate(x.k)}</small><span><b><bdi>${esc(x.t)}</bdi></b><small><bdi>${esc(x.p)}</bdi></small></span></li>`).join('')}</ul>` : '';
-  const fin = done.length ? `<div class="pd-fin"><span>آخر حاجة خلصت: <b><bdi>${esc(done[0].t)}</bdi></b></span>${done.length > 1 ? openBtn('fin', open, `كل الـ ${fmtNum(done.length)}`) : ''}</div>${list}` : '';
-  return `${title}<section class="pd-pan" aria-label="المشاريع يوم بيوم">${dayHead(cols, keys, 'آخر حركة')}${body}${half ? '<p class="pd-key" aria-hidden="true"><span><i class="k half"></i>حد أدنى من غير خطوة</span></p>' : ''}${fin}</section>`;
+  const moms = momentsIn(d.days, keys);
+  const all = [...moms.map((m) => ({ k: m.k, t: m.t, p: 'أهم حاجة في اليوم' })), ...done].sort((a, b) => b.k.localeCompare(a.k));
+  const li = (it, p) => `<li><small>${shortDate(it.k)}</small><span><b><bdi>${esc(it.t)}</bdi></b><small><bdi>${esc(p || it.p)}</bdi></small></span></li>`;
+  const short = [moms[0] && li(moms[0], 'أهم حاجة في اليوم'), done[0] && li(done[0], `آخر خطوة، ${shortName(done[0].p)}`)].filter(Boolean);
+  const list = all.length ? `<ul class="pd-list">${open ? all.map((it) => li(it)).join('') : short.join('')}</ul>${all.length > short.length ? openBtn('fin', open, open ? 'الأهم بس' : `كل اللي حصل (${fmtNum(all.length)})`) : ''}` : '';
+  if (!rows.length && !list) return `${pdHead('حصل إيه', line)}<section class="pd-pan pd-no">شغّل مشروع من «الخطة»، وخطواته هتظهر هنا يوم بيوم.</section>`;
+  return `${pdHead('حصل إيه', line)}<section class="pd-pan" aria-label="المشاريع يوم بيوم">${rows.length ? `${dayHead(cols, keys, '')}${body}` : ''}${half ? '<p class="pd-key" aria-hidden="true"><span><i class="k half"></i>حد أدنى من غير خطوة</span></p>' : ''}${list}</section>`;
 }
 
 // ---------- يومك ----------
 const LINE = { sleep: 'sleepTarget', phone: 'screenLimit', work: 'workTarget' };
 const mean = (a) => { const v = a.filter((x) => x != null); return v.length ? sum(v) / v.length : null; };
-
-function barRow(r, d, cols) {
+/** قيمة كل عمود وحالته (في المطلوب، فوق الحد، النهارده لسه، مش متسجل). */
+function colVals(r, d, cols) {
   const { cfg, today } = d;
   const { keys } = d.rk;
-  const lim = LINE[r.id] ? cfg[LINE[r.id]] : null;
-  const seen = r.series.filter((x) => x != null);
-  const top = r.id === 'prayers' ? 5 : r.id === 'habits' ? Math.max(1, r.of || 0, ...seen) : Math.max(lim || 0, 0.5, ...seen) * 1.12;
-  const txt = (v) => (v == null ? '—' : r.unit === 'n' ? (v && v < 1 ? 'أقل من ١' : nz(Math.round(v * 10) / 10)) : hv(v));
-  const said = [];
-  const bars = cols.map((c) => {
+  if (r.kind === 'w') {
+    const at = new Map(d.days.map((x) => [x.key, x.data?.wake]));
+    return cols.map((c) => {
+      const vs = c.ix.map((i) => wakeVerdict(at.get(keys[i]), cfg.sleepWake)).filter(Boolean);
+      const on = vs.filter((v) => v.state === 'on').length;
+      return { c, v: vs.length ? on : null, of: vs.length, off: c.weekly ? null : vs[0]?.diff ?? null, t: c.weekly ? null : at.get(keys[c.ix[0]]), st: !vs.length ? 'nd' : on === vs.length ? 'ok' : '' };
+    });
+  }
+  return cols.map((c) => {
     // متوسط الأسبوع من غير النهارده (لسه ماخلصش)، والنوم بتاع النهارده خلص فبيدخل
     const v = c.weekly ? mean(c.ix.filter((i) => keys[i] !== today || r.id === 'sleep').map((i) => r.series[i])) : r.series[c.ix[0]];
-    said.push(`${nameOf(c, today)} ${v == null ? 'مش متسجل' : txt(v)}`);
-    if (v == null) return '<i class="nd"></i>';
-    const now = c.now && r.id !== 'sleep';
-    const st = stateOf(r.id, v, cfg);
-    return `<i class="${now ? 'now' : st === 'over' ? 'over' : st === 'ok' ? 'ok' : ''}" style="height:${Math.min(100, Math.max(8, Math.round((v / top) * 100)))}%"></i>`;
-  }).join('');
-  const sub = r.id === 'phone' ? `الحد ${fmtNum(r.target)}` : r.id === 'learn' ? 'ساعات' : r.unit === 'h' ? `المطلوب ${fmtNum(r.target)}` : `من ${fmtNum(r.id === 'habits' ? r.of : 5)}`;
-  const was = r.prev == null ? '' : `<em class="${r.trend === 'better' ? 'ok' : r.trend === 'worse' ? 'w' : ''}">${r.trend && r.trend !== 'same' ? ic(r.v > r.prev ? P.up : P.down) : ''}كان ${txt(r.prev)}</em>`;
-  return `<div class="pd-g pd-r"><span class="pd-n"><b>${esc(r.name)}</b><small>${sub}</small></span><span class="pd-c bar${many(cols)}" role="img" aria-label="${esc(said.join('، '))}">${bars}${lim ? `<s style="bottom:${Math.round((lim / top) * 100)}%"></s>` : ''}</span><span class="pd-v"><b>${txt(r.v)}</b>${was}</span></div>`;
+    const st = v == null ? 'nd' : c.now && r.id !== 'sleep' ? 'now' : stateOf(r.id, v, cfg);
+    return { c, v, st: st === 'attn' ? '' : st };
+  });
+}
+const valHtml = (r) => (r.sumOf ? `${nz(r.sumOf.n)} <u>من ${fmtNum(r.sumOf.of)}</u>` : r.v == null ? '—' : r.kind === 'h' ? dur(r.v) : nz(Math.round(r.v * 10) / 10));
+const said = (r, vals, d) => vals.map(({ c, v, t }) => `${nameOf(c, d.today)} ${v == null ? 'مش متسجل' : r.kind === 'h' ? durAr(v * 60) : r.kind === 'w' ? (t ? fmtRemTime(t) : nz(v)) : nz(Math.round(v * 10) / 10)}`).join('، ');
+
+/** الأيام صغيرة في الصف: خانة بلون الحالة للي ليه مطلوب، وعمود بطوله للي مالوش (لون واحد مابيقولش حاجة). */
+function mini(r, vals, cols) {
+  const plain = r.id === 'learn' || r.id === 'habits';
+  const top = Math.max(0.1, ...vals.map((x) => x.v || 0));
+  return `<span class="dy-m${many(cols)}${plain ? ' bars' : ''}" aria-hidden="true">${vals.map((x) => `<i class="${x.st}"${plain && x.v != null ? ` style="height:${Math.max(3, Math.round((x.v / top) * 18))}px"` : ''}></i>`).join('')}</span>`;
 }
 
-/** الصحيان: نقطة لكل يوم (في معادك، أو لأ، أو مش متسجل)، ولو العمود أسبوع فعدد الأيام. اليوم اللي مااتسجلش مابيتحسبش. */
-function wakeRow(d, cols) {
-  const at = new Map(d.days.map((x) => [x.key, x.data?.wake]));
-  const said = [];
-  const cells = cols.map((c) => {
-    const vs = c.ix.map((i) => wakeVerdict(at.get(d.rk.keys[i]), d.cfg.sleepWake)).filter(Boolean);
-    const on = vs.filter((v) => v.state === 'on').length;
-    said.push(`${nameOf(c, d.today)} ${!vs.length ? 'مش متسجل' : c.weekly ? `${nz(on)} من ${fmtNum(vs.length)}` : on ? 'في معادك' : 'مش في معادك'}`);
-    return c.weekly ? `<em>${vs.length ? nz(on) : '—'}</em>` : `<i class="${!vs.length ? 'nd' : on ? 'on' : ''}"></i>`;
-  }).join('');
-  const { on, of } = d.wake;
-  return `<div class="pd-g pd-r"><span class="pd-n"><b>الصحيان</b><small>معادك ${fmtRemTime(d.cfg.sleepWake).replace(/ ص$/, '')}</small></span><span class="pd-c wak${many(cols)}" role="img" aria-label="${esc(said.join('، '))}">${cells}</span><span class="pd-v"><b>${of ? nz(on) : '—'}</b>${of ? `<em>من ${fmtNum(of)}</em>` : ''}</span></div>`;
+/** الحاجة المفتوحة: رسمة كبيرة، والقيمة فوق كل عمود، وخط المطلوب مكتوب عليه رقمه. */
+function bigChart(r, vals, d, cols) {
+  const lab = cols.length <= 7;
+  const days = `<div class="dy-x" aria-hidden="true">${cols.map((c) => `<i class="${c.now ? 't' : ''}">${c.weekly ? fmtNum(+c.k.slice(8)) : lab || dow(c.k) === 5 || c.now ? LETTER[dow(c.k)] : ''}</i>`).join('')}</div>`;
+  if (r.kind === 'w' && !cols.at(-1).weekly) {
+    // الصحيان بالساعة نفسها: النقطة فوق الخط = بعد معادك، وكل ما تعلى كل ما اتأخرت
+    const off = vals.map((x) => x.off);
+    const hi = Math.max(60, ...off.filter((x) => x != null)) + 10;
+    const lo = Math.min(-30, ...off.filter((x) => x != null)) - 10;
+    const y = (m) => ((m - lo) / (hi - lo)) * 100;
+    return `<div class="dy-ch w${many(cols)}" role="img" aria-label="${esc(said(r, vals, d))}"><div class="dy-b">${vals.map((x, i) => `<span class="${x.st}">${off[i] == null ? '<b>—</b>' : `<i style="bottom:${y(off[i])}%">${lab ? `<b>${fmtRemTime(x.t).replace(/ [صم]$/, '')}</b>` : ''}</i>`}</span>`).join('')}<s style="bottom:${y(0)}%"><em>معادك</em></s></div>${days}</div>`;
+  }
+  if (r.kind === 'w') return `<div class="dy-ch wk" role="img" aria-label="${esc(said(r, vals, d))}"><div class="dy-b">${vals.map((x) => `<span><b>${x.v == null ? '—' : `${nz(x.v)} من ${fmtNum(x.of)}`}</b></span>`).join('')}</div>${days}</div>`;
+  const lim = LINE[r.id] ? d.cfg[LINE[r.id]] : null;
+  const seen = r.series.filter((x) => x != null);
+  const top = (r.id === 'prayers' ? 5 : r.id === 'habits' ? Math.max(1, r.of || 0, ...seen) : Math.max(lim || 0, 0.5, ...seen)) * 1.02;
+  const one = (v) => (!v ? 'صفر' : r.kind === 'h' ? (v < 1 ? `${fmtNum(Math.round(v * 60))}د` : fmtNum(Math.round(v * 10) / 10)) : nz(Math.round(v)));
+  const bars = vals.map(({ v, st }) => `<span class="${st}">${v == null ? '<b>—</b>' : `${lab ? `<b>${st === 'now' ? 'لسه' : one(v)}</b>` : ''}<i style="height:${Math.max(4, Math.round((v / top) * 100))}%"></i>`}</span>`).join('');
+  return `<div class="dy-ch${cols.length > 7 ? ' many' : ''}" role="img" aria-label="${esc(said(r, vals, d))}"><div class="dy-b">${bars}${lim ? `<s style="bottom:${(lim / top) * 100}%"><em>${r.id === 'phone' ? 'الحد' : 'المطلوب'} ${fmtNum(lim)}</em></s>` : ''}</div>${days}</div>`;
 }
 
-function lifeHtml(d) {
-  const line = lifeLine(d.rows);
-  if (!line && !d.wake.of && !d.rows.some((r) => r.series.some((v) => v != null))) return `${pdHead('يومك', 'لسه مفيش تسجيل في المدة دي')}<section class="pd-pan pd-no">سجّل نومك أو كام ساعة من يومك، والرسمة هتبدأ من هنا.</section>`;
+function lifeHtml(d, day, pick) {
+  const { items, first } = day;
+  if (!items.some((x) => x.far > -2)) return `${pdHead('يومك', 'لسه مفيش تسجيل في المدة دي')}<section class="pd-pan pd-no">سجّل نومك أو كام ساعة من يومك، والرسمة هتبدأ من هنا.</section>`;
   const { keys } = d.rk;
   const cols = colsOf(keys);
-  const last = cols.at(-1).weekly ? '<span>العمود متوسط أسبوع</span>' : '<span><i class="k now"></i>النهارده لسه</span>';
-  return `${pdHead('يومك', esc(line || 'لسه بدري على المتوسط'))}<section class="pd-pan" aria-label="يومك يوم بيوم">${dayHead(cols, keys)}${d.rows.map((r) => barRow(r, d, cols)).join('')}${wakeRow(d, cols)}
-      <p class="pd-key" aria-hidden="true"><span><i class="k ok"></i>في المطلوب</span><span><i class="k"></i>باقي الأيام</span><span><i class="k over"></i>فوق الحد</span>${last}</p></section>`;
+  const openId = pick ?? (first || items[0]).id;
+  const span = keys.length === 7 ? 'الأسبوع اللي قبله' : 'المدة اللي قبلها';
+  const rows = items.map((r) => {
+    const vals = colVals(r, d, cols);
+    const on = r.id === openId;
+    const cls = r.over ? ' over' : r.ok ? ' ok' : '';
+    const act = `data-act="dirpick" data-v="${on ? '' : r.id}" aria-expanded="${on}"`;
+    if (!on) {
+      return `<button type="button" class="dy-r" ${act}><span class="dy-n"><b>${esc(r.name)}</b><small class="${cls}">${esc(r.gap)}${r.id === 'wake' && r.sumOf ? ` ${fmtRemTime(d.cfg.sleepWake).replace(/ ص$/, '')}` : ''}</small></span>${mini(r, vals, cols)}<span class="dy-v">${valHtml(r)}${trendIc(r)}</span>${ic(P.chev)}</button>`;
+    }
+    const was = r.wasOf ? `${nz(r.wasOf.n)} من ${fmtNum(r.wasOf.of)}` : r.prev == null ? '' : `${r.kind === 'h' ? dur(r.prev) : `${nz(Math.round(r.prev * 10) / 10)} في اليوم`}`;
+    return `<div class="dy-o"><button type="button" class="dy-h" ${act}><span><small>${esc(r.name)}${r.kind === 'h' ? ' في اليوم' : ''}</small><b class="dy-big">${valHtml(r)}${trendIc(r)}</b></span><span class="dy-g"><small class="${cls}">${esc(r.gap)}${r.id === 'wake' && r.sumOf ? ` ${fmtRemTime(d.cfg.sleepWake).replace(/ ص$/, '')}، بسماح نص ساعة` : ''}</small>${was ? `<small>كان ${was} ${span}</small>` : ''}</span></button>${bigChart(r, vals, d, cols)}</div>`;
+  }).join('');
+  return `${pdHead('يومك', esc(dayLine(day) || 'لسه بدري على المتوسط'))}<section class="pd-pan dy" aria-label="يومك">${rows}
+      <p class="pd-key" aria-hidden="true"><span><i class="k ok"></i>في المطلوب</span><span><i class="k"></i>بره المطلوب</span><span><i class="k over"></i>فوق الحد</span>${cols.at(-1).weekly ? '<span>العمود أسبوع</span>' : '<span><i class="k now"></i>النهارده لسه</span>'}</p></section>`;
+}
+
+/** وقتك بين المدتين والمزاج والطاقة: كانوا في «حياتي» (2026-12-25)، ومكانهم هنا مع باقي اللي بيتقاس. */
+function timeHtml(d) {
+  const { cfg, rk, days } = d;
+  const map = new Map(days.map((x) => [x.key, x.data || {}]));
+  const total = (keys) => { const o = new Map(); for (const k of keys) for (const r of timeByCat(map.get(k) || {}, cfg).rows) if (r.id !== 'sleep') o.set(r.id, { name: r.name, h: (o.get(r.id)?.h || 0) + r.hours }); return o; };
+  const now = total(rk.keys);
+  const was = total(rk.prev);
+  if (!now.size) return '';
+  const rows = [...new Set([...now.keys(), ...was.keys()])].map((id) => ({ name: (now.get(id) || was.get(id)).name, a: now.get(id)?.h || 0, b: was.get(id)?.h || 0 })).sort((x, y) => y.a - x.a);
+  const top = Math.max(...rows.map((r) => Math.max(r.a, r.b)));
+  const mood = avgOf(rk.keys.map((k) => map.get(k)?.mood).filter((v) => +v > 0)).avg;
+  const en = avgOf(rk.keys.map((k) => dayEnergy(map.get(k), periodsFor(cfg.dayStart)))).avg;
+  const feel = (t, v) => (v == null ? '' : `<p class="tw-m"><span>${t}</span><b>${fmtNum(Math.round(v * 10) / 10)} من ٥</b></p>`);
+  return `${pdHead('وقتك وإنت صاحي', 'المدة دي قدام اللي قبلها، بالساعات')}<section class="pd-pan tw">${rows.map((r) => `<div class="tw-r"><span>${esc(r.name)}</span><span aria-hidden="true"><i class="n" style="width:${(r.a / top) * 100}%"></i><i style="width:${(r.b / top) * 100}%"></i></span><b>${nz(Math.round(r.a))}</b><small>كان ${nz(Math.round(r.b))}</small></div>`).join('')}${feel('مزاجك في المتوسط', mood)}${feel('طاقتك في المتوسط', en)}</section>`;
 }
 
 // ---------- تجربة الأسبوع ----------
@@ -221,6 +259,7 @@ function expHtml(d, sg, editing) {
     return `${pdHead('تجربة الأسبوع', next ? `الأسبوع الجاي: <bdi>${esc(next)}</bdi>` : 'جرّب حاجة واحدة صغيرة أسبوع', '', 'dir-rules')}<section class="pd-pan pd-exp">
         ${ideas('جرّبها')}${write ? ruleIn(sg.length ? 'أو اكتب تجربتك' : 'حاجة صغيرة ليها ميعاد ومكان', 0, rn.src, RULE_PH[0]) : openEdit('اكتب واحدة بنفسك', false)}</section>`;
   }
+  const blank = ex.cells.filter((c, i) => !c && rn.keys[i] < today).length; // النهارده لسه ماخلصش، فمش ناقص
   const same = next === ex.t;
   const status = same ? `<p class="pd-calm">${ic(P.check)}<span>هتكمّل معاك الأسبوع الجاي</span></p>`
     : next ? `<p class="pd-calm q"><span>الأسبوع الجاي: <b><bdi>${esc(next)}</bdi></b></span></p>` : '';
@@ -229,19 +268,11 @@ function expHtml(d, sg, editing) {
         ${ruleIn('الأسبوع الجاي أجرّب', 0, sat, RULE_PH[0])}
         ${Array.from({ length: NEXT_RULES }, (_, i) => (rn.next[i]?.trim() ? ruleIn(i ? `القاعدة ${fmtNum(i + 1)}` : 'صحّح كلام التجربة الحالية', i, rn.src, RULE_PH[i]) : '')).join('')}</div>` : '';
   const keep = ask && !next && !ex.change ? '<button type="button" class="pd-btn" data-act="expkeep">كمّلها أسبوع كمان</button>' : '';
-  return `${pdHead('تجربة الأسبوع', esc(line), ex.none ? `${daysW(ex.none)} من غير علامة` : '', 'dir-rules')}<section class="pd-pan pd-exp">
+  return `${pdHead('تجربة الأسبوع', esc(line), blank ? `${daysW(blank)} من غير علامة` : '', 'dir-rules')}<section class="pd-pan pd-exp">
       <b class="pd-et"><bdi>${esc(ex.t)}</bdi></b>${weekCells({ i: ex.i, cells: ex.cells }, rn, today)}${status}
       <div class="pd-two${keep ? '' : ' one'}">${keep}<button type="button" class="pd-btn${ex.change ? '' : ' q'}" data-act="diredit" aria-expanded="${!!editing}">${editing ? 'تمام' : 'غيّرها'}</button></div>${edit}${old}</section>`;
 }
 const openEdit = (label, open) => `<button type="button" class="pd-all" data-act="diredit" aria-expanded="${open}">${label}${ic(P.chev)}</button>`;
-
-// ---------- أهم حاجة حصلت ----------
-function momHtml(d, open) {
-  const list = momentsIn(d.days, d.rk.keys);
-  if (!list.length) return '';
-  const all = open && list.length > 1 ? `<section class="pd-pan"><ul class="pd-list">${list.map((m) => `<li><small>${shortDate(m.k)}</small><span><bdi>${esc(m.t)}</bdi></span></li>`).join('')}</ul></section>` : '';
-  return `${pdHead('أهم حاجة حصلت', `<bdi>${esc(list[0].t)}</bdi>`)}${list.length > 1 ? openBtn('mom', open, `كل الـ ${fmtNum(list.length)}`) : ''}${all}`;
-}
 
 // ---------- التفاصيل ----------
 function phoneHtml(ph, names) {
@@ -299,12 +330,12 @@ export function fridayHtml(fr, today, decisions = []) {
   const range = last ? `${shortDate(last.from)} لـ ${shortDate(last.to)}` : '';
   const pick = last?.picks?.length ? last.picks[last.picks.length - 1] : null;
   const [cls, word] = pick ? PICK_ST[pick.st] || PICK_ST.unknown : ['', ''];
-  const lastRow = !last ? '<p class="rv-key">لسه مفيش تقرير فترة. أول واحد بيبدأ الدايرة.</p>'
+  const lastRow = !last ? ''
     : `<button type="button" class="fri-row fri-open" data-act="rropen" data-id="${esc(last.id)}"><span class="m"><b>${thisWeek ? 'تقرير الأسبوع ده' : 'آخر تقرير'}</b><span>${esc(range)}</span></span>${ic(P.chev)}</button>
       <div class="fri-row"><span class="m">${pick ? `<span>اخترت منه</span><b><bdi>${esc(pick.text)}</bdi></b>` : '<span>مااخترتش منه خطوة لسه</span>'}</span>
         ${pick ? `<span class="v-tag ${cls}">${word}</span>` : ''}</div>`;
   const ask = thisWeek ? '' : `<button type="button" class="g-act fri-go" data-act="rrweek">تقرير آخر ٧ أيام</button>
-      <p class="hint">بتشوف النص قبل ما يتبعت، وبياخد طلبين من الـ ٦. ومنه اختار خطوة واحدة بس: سطر بكرة أو تجربة الأسبوع.</p>`;
+      <p class="hint">هتشوف النص قبل ما يتبعت (بياخد طلبين من الـ ٦)، وتختار منه خطوة واحدة.</p>`;
   return `${pdHead('مراجعة الجمعة', thisWeek ? 'تقرير الأسبوع ده جاهز' : 'تقرير الأسبوع لسه', 'ربع ساعة', 'fri-sec')}
     <section class="panel rv-grp fri-rev" aria-label="مراجعة الجمعة">
       ${lastRow}
@@ -333,17 +364,18 @@ export function renderDirection(s, dc) {
   const sg = suggestions(still, d.rows, ph, cfg, hb, energyPeak(days, { today, settings: cfg })).filter((x) => x.rule);
   const lists = dc.lists || {};
   const long = rk.keys.length > 14;
+  const load = loadOf(d.ps, today);
+  const day = dayItems(d);
   return `${seg}
-    ${sumBox(d)}
-    ${dow(today) === 5 ? fridayHtml(dc.friday, today, dc.decisions) : ''}
-    ${projHtml(d, s, lists.fin)}
-    ${lifeHtml(d)}
+    ${sumBox(d, load, day)}
+    ${lifeHtml(d, day, dc.pick)}
+    ${doneHtml(d, s, lists.fin)}
     ${expHtml(d, sg.slice(0, d.rn.rules.length ? 2 : 1), dc.editing)}
-    ${momHtml(d, lists.mom)}
+    ${dow(today) === 5 ? fridayHtml(dc.friday, today, dc.decisions) : ''}
     ${detailsHtml(dc.more, detailLine(ph, hb, names), () => {
       const hg = long ? weekHabits(days, null, cfg, today, rk.keys.slice(-14)) : hb;
       const group = (body) => `<section class="panel rv-grp">${body}</section>`;
-      return `${pdHead(esc(names.p), ph.total ? `${hrs(ph.total)} في المدة كلها` : 'مفيش تسجيل')}
+      return `${timeHtml(d)}${pdHead(esc(names.p), ph.total ? `${hrs(ph.total)} في المدة كلها` : 'مفيش تسجيل')}
         ${group(phoneHtml(ph, names))}
         ${pdHead('العادات', hb.total ? `${habitsWord(hb.total)} شغّالة` : 'مفيش عادات شغّالة', long ? 'الخانات آخر ١٤ يوم' : '')}
         ${group(habitsHtml(hb, hg, today))}`;

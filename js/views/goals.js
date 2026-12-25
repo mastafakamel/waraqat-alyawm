@@ -8,9 +8,10 @@ import {
   fmtNum, isOverdue, shortDate, periodOf, periodDay, lateTasks, lateLine,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
-import { plansOf } from '../summary.js';
+import { plansOf, loadOf } from '../summary.js';
+import { wordsRow } from './journey.js';
 import { renderLife } from './life.js';
-import { finishHtml, nextHtml, pdHead } from './plan.js';
+import { planHtml, pdHead } from './plan.js';
 import { periodCardToday } from './settings.js';
 
 export const LIFE_AREA_ICONS = [
@@ -163,7 +164,7 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
 
 // ---------- شاشة ١: «دلوقتي» ----------
 /**
- * الترتيب (2026-12-25): «هخلص إمتى؟» (الخلاصة والقرار)، وبعدها «الجاية» (الفعل)، وبعدها مهام النهارده،
+ * الترتيب (2026-12-25): الخطوة الجاية وفاضل كام، وبعدها قرار واحد لو محتاج، وباقي المشاريع، ومهام النهارده،
  * وبعدها الأهداف اللي بقياس وتحدّي الفترة لو مش مشروع. كل قسم عنوانه هو خلاصته.
  */
 function renderNowView(s, sys, ctx = {}) {
@@ -174,7 +175,7 @@ function renderNowView(s, sys, ctx = {}) {
   let projSection = '';
   if (chains.length) {
     const ps = plansOf(s, ctx.days || []);
-    projSection = `${finishHtml(ps, { today: s.today, period: ctx.curPeriod, periodEv: ctx.periodEv })}${over}${nextHtml(ps, s)}`;
+    projSection = `${planHtml(ps, s, loadOf(ps, s.today))}${over}`;
   } else {
     // فترة شغّالة من غير تحدّي: مع المشاريع السطر ده جوه الصندوق، ومن غيرها بيبقى فوق لوحده
     const perNudge = ctx.curPeriod && !ctx.periodEv
@@ -241,7 +242,7 @@ function renderNowView(s, sys, ctx = {}) {
         }).join('')}
       </section>` : '';
 
-  // ٤. تحدّي الفترة لو مش مشروع (عادة / رقم / سقف): كارته هنا. تحدّي المشروع سطر في صندوق «هخلص إمتى؟»،
+  // ٤. تحدّي الفترة لو مش مشروع (عادة / رقم / سقف): كارته هنا. تحدّي المشروع هو المشروع نفسه فوق،
   // والفترة نفسها بيتها الهيدر («يوم ٨ من ٣١» أو «ابدأ فترة»). العادات بيتها صفحة المجال وبتتسجل في «اليوم»،
   // والأفكار اتنقلت لآخر «المجمّد» (2026-12-08).
   // (ولو مشروع التحدّي مش شغّال دلوقتي، الكارت بيظهر برضه عشان الفترة ماتختفيش)
@@ -913,7 +914,7 @@ export function updateGoalDetail(sh, g, sys, s) {
       ${projectProgressHtml(g, ev)}
     </div>
     ${g.done && g.note ? `<p class="g-ref"><b>الدرس المستفاد:</b> ${esc(g.note)}</p>` : ''}
-    ${stepsBox}${linkedBox}${acts}`;
+    ${stepsBox}${linkedBox}${itemKind(g) === 'project' ? wordsRow(g) : ''}${acts}`;
   setHtml(box, html);
 }
 

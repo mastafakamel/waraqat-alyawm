@@ -39,8 +39,3 @@ export function startRound(project, size, random = Math.random) {
   });
   return { gid: String(project.id), questions, index: 0, review: !fresh.length };
 }
-
-export function journeyProject(sys, ui) {
-  return [sys.activeChain, ...sys.extraActiveProjects].filter(Boolean)
-    .find(ch => String(ch.project.id) === ui.journeyId) || sys.activeChain;
-}

@@ -2968,54 +2968,21 @@ export function activeLifeAreas(settings) {
   return normalizeSettings(settings).lifeAreas;
 }
 
-// 2026-12-15: العادات من السبت، والراحة والوقت آخر سبع أيام. اليوم الفاضي مابيدخلش في متوسط النوم أو المزاج
+// «حياتي»: المجالات بأهدافها وعاداتها (من السبت)، و«أهم حاجة حصلت» في الأيام. اللي بيتقاس مكانه «اتجاهي» (2026-12-25)
 export function lifeSummary(s, sys, days) {
-  const { today, settings } = s;
-  const keys = weekKeys(today);
+  const { today } = s;
   const map = new Map(days.map(d => [d.key, d.data || {}]));
-  const recent = keys.map(k => map.get(k) || {});
   const week = satWeekKeys(today).filter(k => k <= today).map(k => map.get(k) || {});
-  const projects = [sys.activeChain, ...sys.extraActiveProjects, ...sys.frozenProjects, ...sys.completedProjects].filter(Boolean);
   const areas = sys.areas.map(({ area, goals, activeProjects, activeHabits }) => ({
     area, goals, activeProjects,
-    weekSteps: projects.filter(ch => ch.area?.id === area.id)
-      .flatMap(({ project }) => Array.isArray(project.steps) ? project.steps.filter(st => st.done && keys.includes(st.doneOn)) : [])
-      .sort((a, b) => b.doneOn.localeCompare(a.doneOn)),
     habits: activeHabits.map(h => ({
       name: h.n, done: week.filter(d => +d[h.k] > 0).length, of: week.length,
     })),
-    empty: !(area.note || area.roles?.length || goals.length || activeProjects.length || activeHabits.length),
   }));
-  function timeIn(span) {
-    const cats = new Map();
-    let total = 0;
-    for (const d of span) {
-      const tb = timeByCat(d, settings);
-      total += tb.total;
-      for (const r of tb.rows) cats.set(r.id, { ...r, hours: (cats.get(r.id)?.hours || 0) + r.hours });
-    }
-    return { total, rows: [...cats.values()].sort((a, b) => b.hours - a.hours) };
-  }
-  const previousKeys = weekKeys(addDays(today, -7));
   const highlights = days.filter(d => d.key <= today && typeof d.data?.top === 'string' && d.data.top.trim())
     .map(d => ({ day: d.key, title: d.data.top.trim() }))
     .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 12);
-  const due = rcDue(s.recurring, days, today);
-  const month = moneySummary(days, today.slice(0, 7) + '-01', today, settings.budget);
-  return {
-    areas, goal: sys.activeChain?.goal || sys.activeGoals[0],
-    prayers: prayerSummary(map.get(today)).count,
-    prayersWeek: recent.reduce((sum, d) => sum + prayerSummary(d).count, 0),
-    sleep: avgOf(recent.map(d => sleepTotal(d))).avg,
-    mood: avgOf(recent.map(d => d.mood).filter(v => +v > 0)).avg,
-    wake: wakeStats(days, keys, settings.sleepWake),
-    time: timeIn(recent), priorTime: timeIn(previousKeys.map(key => map.get(key) || {})),
-    highlights, keys, previousKeys,
-    money: {
-      spent: month.spent, fixed: month.fixed, cap: month.budget, saved: svView(s.savings, today).total,
-      upcoming: [...due.now, ...due.soon].filter(x => !x.getting && x.it.k !== 'inc' && x.due >= today && x.due <= addDays(today, 3)).length,
-    },
-  };
+  return { areas, highlights };
 }
 
 /** خريطة id ← جانب حياة (بتحتفظ بالافتراضي كاحتياطي لأي هدف قديم). */

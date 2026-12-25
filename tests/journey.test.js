@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardsOf, parseCards, startRound, journeyProject } from '../js/journey.js';
+import { cardsOf, parseCards, startRound } from '../js/journey.js';
 import { dayEnergy } from '../js/state.js';
-import { lifeSummary, normalizeSettings, systemState } from '../js/logic.js';
 
 const today = '2026-12-17';
 const lines = 'one | واحد | One note.\ntwo | اتنين\nthree | تلاتة\nfour | أربعة';
@@ -45,27 +44,28 @@ test('جولة محدودة، اختيارات مختلفة فيها الإجا�
   assert.equal(project.words[0].doneOn, undefined);
 });
 
-test('اختيار مشروع تاني أو رجوع للمشروع الأساسي لو اتجمّد', () => {
-  const sys = { activeChain: { project }, extraActiveProjects: [{ project: { id: 'q' } }] };
-  assert.equal(journeyProject(sys, { journeyId: 'q' }).project.id, 'q');
-  assert.equal(journeyProject(sys, { journeyId: 'missing' }).project, project);
-});
-
-test('الأسبوعين منفصلين من غير بكرة، وأهم حاجة وهدف الشهر والخطوات من بيانات صاحبها', () => {
-  const settings = normalizeSettings({ lifeAreas: [{ id: 'work', name: 'شغل', month: '2026-12', monthGoal: ' نتيجة ' }] });
-  const goals = [{ id: 'p', p: 'work', kind: 'project', steps: [
-    { t: 'قبل', done: true, doneOn: '2026-12-10' }, { t: 'جديد', done: true, doneOn: today },
-    { t: 'قديم', done: true }, { t: 'بعد', done: true, doneOn: '2026-12-18' },
-  ] }];
-  const days = ['2026-12-03', '2026-12-04', '2026-12-10', '2026-12-11', today, '2026-12-18']
-    .map(key => ({ key, data: { hrs: { 9: { c: 'learn' } }, top: key } }));
-  const sys = systemState(goals, [], settings, { today, days });
-  const life = lifeSummary({ settings, goals, today }, sys, days);
-  assert.equal(life.areas[0].area.monthGoal, 'نتيجة');
-  assert.deepEqual(life.areas[0].weekSteps.map(s => s.t), ['جديد']);
-  assert.equal(life.time.total, 2);
-  assert.equal(life.priorTime.total, 2);
-  assert.equal(life.highlights[0].day, today);
+test('طاقة اليوم = متوسط الفترات اللي اتسجلت بس', () => {
   assert.equal(dayEnergy({ ae: 3, be: 5 }, [['a'], ['b'], ['c']]), 4);
   assert.equal(dayEnergy({}, [['a']]), null);
+});
+
+globalThis.document = globalThis.window = { addEventListener() {} };
+const { playHtml, wordsRow, wordsSheet } = await import('../js/views/journey.js');
+
+test('صف «كلمات المشروع»: من غير كلمات بيفتح الإضافة، وبكلمات بيفتح الجولة', () => {
+  assert.match(wordsRow({ id: 'p' }), /data-act="jredit" data-id="p"[\s\S]*ضيف كلمات/);
+  assert.match(wordsRow(project), /data-act="jrwords" data-id="p"[\s\S]*فاضل ٤ من ٤/);
+  assert.match(wordsRow({ ...project, words: project.words.map(c => ({ ...c, doneOn: today })) }), /راجعت الـ ٤/);
+});
+
+test('الجولة: البداية، والسؤال، والمعنى الغلط، والنهاية، والكلام اللي جاي من بره بيتأمّن', () => {
+  assert.match(playHtml(project, null), /فاضل ٤ من ٤[\s\S]*data-act="jrbegin" data-v="3"[\s\S]*كلمة واحدة بس/);
+  const round = startRound(project, 3);
+  assert.match(playHtml(project, round), /تحدّي الكلمات، ١ من ٣[\s\S]*data-act="jranswer"/);
+  assert.match(playHtml(project, { ...round, wrong: 0 }), /class="miss"[\s\S]*جرّب معنى تاني/);
+  assert.match(playHtml(project, { ...round, index: 3 }), /راجعت ٣ كلمات[\s\S]*data-act="jrstop"/);
+  // جولة مشروع تاني مابتظهرش هنا
+  assert.match(playHtml(project, { ...round, gid: 'q' }), /data-act="jrbegin"/);
+  const bad = { id: 'x', t: '<b>', words: [{ term: '<i>', meaning: '"' }] };
+  assert.doesNotMatch(playHtml(bad, startRound(bad, 1)) + playHtml(bad, null) + wordsSheet(bad).body, /<bdi><[ib]>/);
 });

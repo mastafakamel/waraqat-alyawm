@@ -15,7 +15,7 @@ import { rangePickSheet, rangeCountLine, rangeReviewSheet, rangeSizeLine, report
 import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig, saveReport, updateReport, deleteReport, restoreReport } from './journal-store.js';
 import { PROFILE_SECTIONS, TONE_SUGGESTION, computedProfileLines, profileFilled, profileText } from './profile.js';
 import { profileSheet, profileCount } from './views/profile.js';
-import { decisionStatus, followUpLine, has, journalWeek, periodDay, dayKeyAt, avgOf, daySlots, prayerSummary } from './logic.js';
+import { decisionStatus, followUpLine, has, journalWeek, periodDay, dayKeyAt, daySlots, prayerSummary } from './logic.js';
 import {
   configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
 } from './sync.js';
@@ -66,14 +66,14 @@ import { aiSheet, aiPreviewSheet, filterReportLines, updateAiSheet } from './vie
 import { renderDirection, directionHeader, syncDirection } from './views/direction.js';
 import { patchReview, cycleRule, patchRuleTick, weekStart } from './week.js';
 import {
-  newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel, dayEnergy,
+  newMoment, setMomentRes, removeMoment, dayMoments, playsFor, playsPatch, kindLabel, resLabel,
 } from './state.js';
 import { rangeKeys, rulesNow, projectsPace, experimentOf, experimentLine, shortName } from './direction.js';
 import { plansOf } from './summary.js';
 import { decideSheet, needHtml } from './views/plan.js';
 import { lifeIntroSheet, dreamSheet } from './views/life.js';
-import { wordsSheet } from './views/journey.js';
-import { cardsOf, journeyProject, parseCards, startRound } from './journey.js';
+import { wordsSheet, playSheet, playHtml } from './views/journey.js';
+import { cardsOf, parseCards, startRound } from './journey.js';
 import {
   haptic, clearOldBadge, syncPinnedTasks, getPushState, toggleTasksPin, enablePush, disablePush,
   sendLocalTest, sendRemoteTest, signOutWithNotifications, resumeLocalNotifications,
@@ -128,8 +128,6 @@ async function refreshDaysCache() {
 // ترتيب مجالات الوقت بالأكتر استخدام. آخر عدّ بيتحفظ على الجهاز، عشان أول ما التطبيق يفتح
 // (قبل ما الأيام تتحمّل) المجالات ماتتنقلش من مكانها قدامك.
 const TCAT_USE_KEY = 'waraqa.tcatUse';
-const LIFE_HIDE_KEY = 'waraqa.lifeHideMoney';
-try { ui.lifeHideMoney = localStorage.getItem(LIFE_HIDE_KEY) === '1'; } catch { ui.lifeHideMoney = false; }
 let tcatUseSaved = null;
 try { tcatUseSaved = JSON.parse(localStorage.getItem(TCAT_USE_KEY) || 'null'); } catch { tcatUseSaved = null; }
 function tcatUse() {
@@ -262,15 +260,12 @@ function winCtx() {
   const tasksNow = {
     open: sys.todayOpen?.list?.length || 0, done: (sys.todayDone || []).length, proj: sys.activeProject?.t || '',
   };
-  // السطر (line.js): حاجة واحدة في الصندوق فوق «الوقت»، ونفسها في «حياتي» وفي القفلة
+  // السطر (line.js): حاجة واحدة في الصندوق فوق «الوقت»، ونفسها في القفلة
   const chains = [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean);
   const box = state.cur === state.today && state.tab === 'time' ? line.box(chains) : null;
   let life = null;
   if (onLife && daysLoaded) {
-    const docs = allDaysSync();
-    life = lifeSummary(state, sys, docs);
-    const periods = periodsFor(state.settings.dayStart);
-    life.energy = avgOf(docs.filter(d => life.keys.includes(d.key)).map(d => dayEnergy(d.data, periods))).avg;
+    life = lifeSummary(state, sys, allDaysSync());
     life.memoryCount = memoryItems().length;
     life.profileFilled = profileFilled(journal.profile?.data);
     // اعرض عناوين اليوميات بس، والنص يفضل جوه المحرّر.
@@ -279,13 +274,10 @@ function winCtx() {
       .map(({ id, data }) => ({ id, day: data.day, title: data.title || 'كتابة في يومياتي' }))]
       .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 12);
     life.journalWeek = satWeekKeys(state.today).reduce((sum, k) => sum + (k <= state.today ? journal.counts.get(k) || 0 : 0), 0);
-    life.experiment = experimentOf(rulesNow(docs, state.today));
-    life.projects = projectsPace(state.goals, state.tasks, state.today, state.periods,
-      { days: docs, metrics: state.metrics, settings: state.settings });
   }
   return {
     days: state.tab === 'tasks' ? allDaysSync() : null,
-    box, line: onLife || onDay ? line.line(chains) : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
+    box, line: onDay ? line.line(chains) : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
     journalCount: journal.counts.get(state.cur) || 0,
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, review,
@@ -386,7 +378,7 @@ function render() {
     const days = allDaysSync();
     setHtml(view, renderDirection(state, {
       decisions: fridayDecisions(days), friday: fridayReport(days),
-      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore, lists: ui.dirLists,
+      range: ui.dirRange, today: state.today, days, loaded: daysLoaded, editing: ui.dirEdit, more: ui.dirMore, lists: ui.dirLists, pick: ui.dirPick,
     }));
     syncDirection(view, days, state.today);
     shown = 'dir';
@@ -436,6 +428,7 @@ function render() {
     updateAiSheet(sh, state);
     if (ui.month) updateMonth(sh, ui.month, state, dayDataNow, ui.weekly);
     if (ui.hf) updateHourSheet(sh, ui.hf, state, hourNames(ui.hf.c));
+    if (ui.wordsId) updateWords();
     if (ui.gdet) {
       const g = state.goals.find((x) => String(x.id) === String(ui.gdet));
       if (g) updateGoalDetail(sh, g, ctx.sys, state);
@@ -1895,12 +1888,25 @@ function saveTaskEdit() {
   toast('اتحفظ تعديل المهمة');
 }
 
+/**
+ * زرار «خلصت» في «الخطة» (.pd-btn): الخطوة بتختفي وبتيجي اللي بعدها مكانها. فدوستين ورا بعض = خطوة واحدة،
+ * وبعدها «رجّع» في التنبيه (المربع اللي في صفحة المشروع بيفضل قدامك، فمش محتاجها).
+ */
+let lastDone = 0;
+function tapTwice(el) {
+  if (!el?.matches('.pd-btn')) return false;
+  const was = lastDone;
+  lastDone = performance.now();
+  return was > 0 && lastDone - was < 700;
+}
 function toggleTask(id, el) {
   const t = state.tasks.find((x) => String(x.id) === id);
-  if (!t) return;
+  if (!t || tapTwice(el)) return;
   refreshToday();
   haptic(t.done ? 'tap' : 'done');
-  earn(el, () => patchItem('tasks', id, t.done ? { done: false, dAt: undefined, dDay: undefined } : { done: true, dAt: Date.now(), dDay: state.today }));
+  const open = { done: false, dAt: undefined, dDay: undefined };
+  earn(el, () => patchItem('tasks', id, t.done ? open : { done: true, dAt: Date.now(), dDay: state.today }));
+  if (el?.matches('.pd-btn')) toast(`خلصت «${t.t}»`, 'رجّع', () => patchItem('tasks', id, open));
 }
 function moveTask(id) {
   const t = state.tasks.find((x) => String(x.id) === id);
@@ -3491,68 +3497,56 @@ function doTaskSwapFreeze() {
 }
 
 // ---------- خريطة مجالات الحياة القابلة للتخصيص ----------
-function resetJourney() {
-  Object.assign(ui, { round: null, journeyPicker: false, journeyStarted: null, journeyWin: null, journeyWords: false });
+function openWords(id) {
+  const p = findGoal(id);
+  if (!p) return toastErr('المشروع مش موجود');
+  ui.gdet = null;
+  ui.wordsId = String(p.id);
+  if (!cardsOf(p).length) return openSheet({ ...wordsSheet(p), onClose: closeWords });
+  openSheet({ ...playSheet(), onClose: closeWords });
+  updateWords();
+}
+function closeWords() { ui.round = null; ui.wordsId = null; }
+function updateWords() {
+  const box = sheetEl()?.querySelector('[data-out="words"]');
+  const p = findGoal(ui.wordsId);
+  if (box && p) setHtml(box, playHtml(p, ui.round));
 }
 
-function journeyAction(b) {
+function wordsAction(b) {
   const act = b.dataset.act;
   const value = b.dataset.v;
   refreshToday();
-  const ch = journeyProject(sysNow(), ui);
-  const p = ch?.project;
-  if (!p) { resetJourney(); return render(); }
+  if (act === 'jrwords') return openWords(b.dataset.id);
+  const p = findGoal(b.dataset.id || ui.wordsId);
+  if (!p) return requestClose();
+  if (act === 'jredit') {
+    ui.gdet = null;
+    ui.round = null;
+    ui.wordsId = String(p.id);
+    return openSheet({ ...wordsSheet(p), onClose: closeWords });
+  }
   const deck = cardsOf(p);
   const r = ui.round;
-  switch (act) {
-    case 'jrchoose': ui.journeyPicker = !ui.journeyPicker; break;
-    case 'jrselect':
-      resetJourney();
-      ui.journeyId = value;
-      render();
-      return $('.journey')?.scrollIntoView({ block: 'nearest' });
-    case 'jrstop': resetJourney(); break;
-    case 'jrstart': ui.journeyStarted = value; ui.journeyId = String(p.id); break;
-    case 'jrfinish':
-    case 'jrundo': {
-      const done = act === 'jrundo';
-      const step = p.steps?.find(s => String(s.id) === value);
-      if (!step || !!step.done !== done || String(p.id) !== ui.journeyId ||
-          (done ? ui.journeyWin : ui.journeyStarted) !== value) {
-        resetJourney();
-        return render();
-      }
-      resetJourney();
-      if (!done) ui.journeyWin = value;
-      return toggleGoalStep(p.id, value);
-    }
-    case 'jredit': return openSheet(wordsSheet(p));
-    case 'jrwords': ui.journeyWords = true; break;
-    case 'jrbegin':
-      resetJourney();
-      ui.journeyId = String(p.id);
-      if (deck.length) ui.round = startRound(p, +value);
-      break;
-    case 'jrshow':
-      if (r) r.reveal = true;
-      break;
-    case 'jranswer': {
-      const q = r?.questions[r.index];
-      const card = deck.find(c => c.term === q?.term && c.meaning === q.meaning);
-      if (!q || !card || r.gid !== String(p.id)) {
-        resetJourney();
-        toastErr('الكلمات اتغيّرت. ابدأ جولة جديدة.');
-        return render();
-      }
-      if (q.choices[+value] !== q.meaning) { r.wrong = +value; break; }
+  if (act === 'jrstop') ui.round = null;
+  if (act === 'jrbegin' && deck.length) ui.round = startRound(p, +value);
+  if (act === 'jrshow' && r) r.reveal = true;
+  if (act === 'jranswer') {
+    const q = r?.questions[r.index];
+    const card = deck.find(c => c.term === q?.term && c.meaning === q.meaning);
+    if (!q || !card || r.gid !== String(p.id)) {
+      ui.round = null;
+      toastErr('الكلمات اتغيّرت. ابدأ جولة جديدة.');
+    } else if (q.choices[+value] !== q.meaning) r.wrong = +value;
+    else {
       r.index++;
       r.wrong = null;
       r.reveal = false;
       haptic('done');
-      return patchItem('goals', p.id, { words: deck.map(c => c === card ? { ...c, doneOn: state.today, reviewedAt: Date.now() } : c) });
+      patchItem('goals', p.id, { words: deck.map(c => c === card ? { ...c, doneOn: state.today, reviewedAt: Date.now() } : c) });
     }
   }
-  render();
+  updateWords();
 }
 
 function saveWords(id) {
@@ -3562,13 +3556,9 @@ function saveWords(id) {
   const before = cardsOf(p);
   const { cards, error } = parseCards(input.value, before);
   if (error) return toastErr(`راجع السطر ${fmtNum(error)}. اكتب كلمة | معناها، من غير تكرار.`);
-  resetJourney();
-  ui.journeyId = id;
-  ui.journeyWords = !!cards.length;
   patchItem('goals', id, { words: cards.length ? cards : undefined });
   requestClose();
   toast('اتحفظت الكلمات', 'رجّع', () => {
-    resetJourney();
     patchItem('goals', id, { words: before });
   });
 }
@@ -3725,7 +3715,7 @@ function dismissReviewBanner(pid) {
 
 function toggleGoalStep(gid, sid, el) {
   const g = findGoal(gid);
-  if (!g || !Array.isArray(g.steps)) return;
+  if (!g || !Array.isArray(g.steps) || tapTwice(el)) return;
   haptic('tap');
   refreshToday();
   // doneOn: يوم ما الخطوة خلصت، عشان «مراجعة الأسبوع» و«الحد الأدنى» و«متفوّتش مرتين» يعرفوا اتعملت إمتى. ولو اترجعت بيتشال
@@ -3736,7 +3726,9 @@ function toggleGoalStep(gid, sid, el) {
       return s.done ? { ...rest, done: false } : { ...rest, done: true, doneOn: state.today };
     }),
   }));
-  line.stepChanged(gid, sid, !!findGoal(gid)?.steps.find((s) => String(s.id) === String(sid))?.done);
+  const now = () => findGoal(gid)?.steps?.find((s) => String(s.id) === String(sid));
+  line.stepChanged(gid, sid, !!now()?.done);
+  if (el?.matches('.pd-btn') && now()?.done) toast(`خلصت «${now().t}»`, 'رجّع', () => { if (now()?.done) toggleGoalStep(gid, sid); });
 }
 
 /**
@@ -4407,9 +4399,8 @@ document.addEventListener('click', async (e) => {
     case 'idel': return deleteItem('ideas', id);
     case 'igoal': return ideaToGoal(id);
     // 2026-12-15: الاختصار بيروح لنفس صفحة «حياتي» في الخطة عشان ميبقاش ليها بيتين
-    case 'jrselect': case 'jrchoose': case 'jrstart': case 'jrstop': case 'jrfinish': case 'jrundo':
-    case 'jrwords': case 'jredit': case 'jrbegin': case 'jranswer': case 'jrshow':
-      return journeyAction(b);
+    case 'jrwords': case 'jredit': case 'jrbegin': case 'jranswer': case 'jrshow': case 'jrstop':
+      return wordsAction(b);
     case 'wordexample': {
       const input = sheetEl().querySelector('[data-role="deck"]');
       if (!input.value.trim()) input.value = 'alert | تنبيه | I received an alert.\nreview | يراجع | Please review your notes.\nevidence | دليل | We found evidence.';
@@ -4421,13 +4412,9 @@ document.addEventListener('click', async (e) => {
     case 'dreamsave': return saveDream(id);
     case 'dreamplan': {
       const idea = state.ideas.find(i => String(i.id) === id);
-      if (idea) openFilterSheet({ kind: 'goal', p: ui.lifeArea, t: idea.t, why: idea.dreamWhy });
+      if (idea) openFilterSheet({ kind: 'goal', t: idea.t, why: idea.dreamWhy });
       return;
     }
-    case 'lifearea':
-      ui.lifeArea = b.dataset.v.slice(5);
-      render();
-      return $('#life-path')?.scrollIntoView({ block: 'nearest' });
     case 'lifemoment':
       state.tab = 'day';
       await goTo(b.dataset.key);
@@ -4443,10 +4430,6 @@ document.addEventListener('click', async (e) => {
       await goTo(state.today);
       render();
       return window.scrollTo(0, 0);
-    case 'lifehide':
-      ui.lifeHideMoney = !ui.lifeHideMoney;
-      try { localStorage.setItem(LIFE_HIDE_KEY, ui.lifeHideMoney ? '1' : '0'); } catch { /* 2026-12-15: لو التخزين مقفول الاختيار بيفضل للجلسة */ }
-      return render();
     case 'profsave': return saveProfileSheet(b);
     case 'proftone': return useToneSuggestion();
     case 'lifeintro': return openSheet(lifeIntroSheet(state.settings.lifeIntro));
@@ -4473,6 +4456,7 @@ document.addEventListener('click', async (e) => {
     case 'dirmore':
       ui.dirMore = !ui.dirMore;
       return render();
+    case 'dirpick': ui.dirPick = b.dataset.v; return render();
     case 'dirlist':
       ui.dirLists = { ...ui.dirLists, [b.dataset.v]: !ui.dirLists[b.dataset.v] };
       return render();

@@ -117,7 +117,9 @@ test('مراجعة الجمعة: آخر تقرير اخترت منه إيه وح
   const { fridayHtml } = await import('../js/views/direction.js');
   const fri = '2026-12-18';
   const none = fridayHtml({ last: null }, fri);
-  assert.match(none, /لسه مفيش تقرير فترة/);
+  assert.match(none, /تقرير الأسبوع لسه/);
+  assert.doesNotMatch(none, /rropen|مااخترتش/);
+  assert.match(none, /طلبين من الـ ٦/);
   assert.match(none, /data-act="rrweek"/);
   assert.match(none, /راجع حياتك/);
   const old = fridayHtml({ last: { id: 'r1', from: '2026-12-05', to: '2026-12-11', picks: [{ text: 'نام قبل ١٢', st: 'done' }] } }, fri);

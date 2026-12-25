@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  verdictOf, toDecide, decideWhy, decideLabel, plansOf, gather, colsOf, dirSummary, moveLine, lifeLine, finishedIn, momentsIn,
-  experimentNow, planHead, axisOf, endLine, periodAhead, nextWhy, capacityOf, dueChoices, needFor, whenW, FAR,
+  verdictOf, toDecide, plansOf, gather, colsOf, dirSummary, finishedIn, momentsIn, experimentNow, capacityOf, dueChoices, needFor, whenW, FAR,
+  loadOf, loadLine, farW, dueLine, hm, hmW, dayItems, dayLine, dirHead,
 } from '../js/summary.js';
 import { rulesNow } from '../js/direction.js';
 import { addDays } from '../js/logic.js';
@@ -35,13 +35,13 @@ test('حالة المشروع: ماشي، ومحتاج يزوّد، ومعاده
   assert.deepEqual([date.st, date.decide, date.passed], ['date', true, undefined]);
   const passed = one(proj('d', [6, 1], 5, { to: D(2) }));
   assert.deepEqual([passed.st, passed.passed], ['date', true]);
-  assert.equal(decideWhy(passed, today), 'معاده ٢٢ ديس عدّى');
+  assert.equal(dueLine(passed, today).t, 'معادك ٢٢ ديس عدّى، محتاج معاد جديد');
   const none = one(proj('e', [6, 1], 5));
   assert.deepEqual([none.st, none.decide, none.own], ['none', true, false]);
-  assert.equal(decideWhy(none, today), 'ماشي من غير معاد');
+  assert.match(dueLine(none, today).t, /^من غير معاد، وعلى سرعتك /);
   const still = one(proj('f', [12, 9], 5, { to: D(-60) }));
   assert.deepEqual([still.st, still.idle, still.decide], ['still', 9, true]);
-  assert.equal(decideWhy(still, today), 'واقف من ٩ أيام');
+  assert.match(dueLine(still, today).t, /^واقف من ٩ أيام/);
   assert.equal(one(proj('g', [3, 2], 0)).st, 'done');
   const empty = one(proj('h', [], 0));
   assert.deepEqual([empty.st, empty.decide], ['empty', false], 'من غير خطوات: محتاج أول خطوة، مش قرار');
@@ -61,18 +61,15 @@ test('«واقف» بياخد أسبوع بعد أي قرار أو حد أدنى
   assert.equal(one({ ...old, min: 'نص صفحة', minDays: [D(2)] }).st, 'none', 'الحد الأدنى بيتحسب حركة');
   const min = one({ ...old, min: 'نص صفحة', minDays: [D(8)] });
   assert.deepEqual([min.st, min.idle, min.rest], ['still', 12, 8]);
-  assert.equal(decideWhy(min, today), 'واقف من ٨ أيام', 'من آخر حركة، مش من آخر خطوة');
+  assert.match(dueLine(min, today).t, /^واقف من ٨ أيام/, 'من آخر حركة، مش من آخر خطوة');
   const fresh = one(proj('n', [], 10, { from: D(2) }));
   assert.equal(fresh.st, 'none');
-  assert.equal(endLine(fresh, today), 'لسه مابدأش');
+  assert.equal(dueLine(fresh, today).t, 'من غير معاد');
 });
 
 test('محتاج قرار: الواقف الأول، وبعده اللي معاده ماينفعش، وبعده اللي من غير معاد', () => {
   const ps = [{ id: 1, st: 'none', decide: true }, { id: 2, st: 'live' }, { id: 3, st: 'date', decide: true }, { id: 4, st: 'still', decide: true }];
   assert.deepEqual(toDecide(ps).map((p) => p.id), [4, 3, 1]);
-  assert.equal(decideLabel(1), 'محتاج قرار');
-  assert.equal(decideLabel(2), 'اتنين محتاجين قرار، ابدأ بـ');
-  assert.equal(decideLabel(3), '٣ محتاجين قرار، ابدأ بـ');
 });
 
 const day = (i, { sleep = '23:00', wake = '07:00', phone = 1, work = 3, prayers = 5 } = {}) => {
@@ -98,7 +95,6 @@ test('الخلاصة: خطواتك قدام اللي قبلها، ويومك، �
   assert.equal(x.since, '');
   assert.ok(x.up >= 2 && x.up <= x.cmp);
   assert.deepEqual(x.decide, []);
-  assert.deepEqual(moveLine(d), { text: 'ضفت ٧ خطوات', name: '' });
 });
 
 test('الخلاصة: لما النصّين عكس بعض بتقول «بس»، وفرق خطوة واحدة = زي بعض', () => {
@@ -128,7 +124,6 @@ test('مشروع خلص في المدة: خطواته بتفضل محسوبة، 
   assert.deepEqual(d.ps.map((p) => p.id), ['a']);
   assert.deepEqual(d.closed.map((p) => [p.id, p.added, p.was, p.decide]), [['z', 3, 'done', false]]);
   assert.equal(dirSummary(d).added, 5);
-  assert.deepEqual(moveLine(d), { text: 'أكتر حركة في {n}', name: 'مشروع z' });
   assert.equal(finishedIn(st(goals), d.rk.keys).length, 5, 'نفس العدد اللي في الصندوق');
 });
 
@@ -141,16 +136,6 @@ test('يومك: من غير أيام كفاية في الناحيتين مفيش
   assert.equal(row('phone').series.at(-1), 9, 'بس عموده بيتعرض');
   const e = gather(st([]), [...days, day(10)], '7');
   assert.equal(e.rows.find((r) => r.id === 'phone').prev, 1);
-});
-
-test('عنوان يومك: كام حاجة اتحسنت وأبعد حاجة عن المطلوب، والتعلم عمره ما يتقال عليه ناقص', () => {
-  const r = (id, name, v, target, trend = '', extra = {}) => ({ id, name, unit: 'h', v, target, trend, ...extra });
-  assert.equal(lifeLine([r('sleep', 'النوم', 6, 7.5), r('phone', 'التلفون', 5, 2, 'better')]), 'حاجة اتحسنت، ولسه التلفون زيادة ٣ ساعات');
-  assert.equal(lifeLine([r('sleep', 'النوم', 7.5, 7.5), r('work', 'الشغل', 6, 6)]), 'النوم والشغل في المطلوب');
-  assert.equal(lifeLine([r('sleep', 'النوم', 10, 7.5, '', { max: 9 })]), 'النوم زيادة ساعة');
-  assert.equal(lifeLine([r('learn', 'التعلم', 0.5, null)]), 'زي اللي قبلها');
-  assert.equal(lifeLine([r('phone', 'التلفون', 1, 2, 'better')]), 'حاجة اتحسنت، والتلفون تحت الحد');
-  assert.equal(lifeLine([r('sleep', 'النوم', null, 7.5)]), '');
 });
 
 test('الأعمدة: يوم بيوم لحد ١٤، وبعد كده أسابيع معدودة من النهارده لورا', () => {
@@ -184,48 +169,6 @@ test('تجربة الأسبوع: الحكم بعد ٣ علامات، والأس�
   assert.equal(now([]).ex, null);
 });
 
-test('الخطة: الجملة الكبيرة بتقول المتأخر وكام واحد محتاج قرار', () => {
-  const p = (s, extra = {}) => ({ st: s, short: 'الكورس', decide: ['none', 'still', 'date'].includes(s), ...extra });
-  assert.deepEqual(planHead([p('push', { late: 5 }), p('none'), p('still')]), { text: '{n} هيخلص بعد معاده بـ ٥ أيام، واتنين محتاجين قرار', name: 'الكورس' });
-  assert.equal(planHead([p('live'), p('live'), p('live')]).text, 'الـ ٣ ماشيين في معادهم');
-  assert.equal(planHead([p('live')]).text, '{n} ماشي في معاده');
-  assert.equal(planHead([p('none'), p('none'), p('still')]).text, 'الـ ٣ محتاجين قرار');
-  assert.equal(planHead([p('still')]).text, 'واحد محتاج قرار');
-  assert.match(planHead([p('done')]).text, /^خلصت كل الخطوات/);
-  assert.match(planHead([p('empty')]).text, /^حدّد أول خطوة/);
-});
-
-test('الخطة: المحور من النهارده، والبعيد جداً مابيزقّش الباقي، والسطر بيقول «بعد أكتر من ٣ شهور»', () => {
-  const ps = [{ eta: D(-20), oneEta: null, own: true, due: D(-40) }, { eta: D(-400), own: false, due: null }];
-  const ax = axisOf(ps, today, '2026-12-31');
-  assert.equal(ax.at(today), 0);
-  assert.ok(ax.at(D(-20)) > 20 && ax.at(D(-40)) < 50);
-  assert.equal(ax.at(D(-400)), 100);
-  assert.equal(ax.pe, '2026-12-31');
-  assert.equal(axisOf(ps, today, '2027-12-31').pe, '', 'آخر الفترة بره الرسمة');
-  assert.ok(ax.months.every((k) => k.endsWith('-01')));
-  assert.equal(endLine({ st: 'none', rate: 1, eta: D(-(FAR + 1)) }, today), 'بعد أكتر من ٣ شهور');
-  assert.equal(endLine({ st: 'none', rate: 1, eta: D(-20) }, today), 'حوالي ١٣ ينا');
-  assert.equal(endLine({ st: 'live', rate: 5, eta: D(-20) }, today), '١٣ ينا');
-  assert.equal(whenW('2027-12-24', today), '٢٤ ديس ٢٠٢٧');
-});
-
-test('الخطة: الفترة هتوصّل مشروعها لفين، ومابتخمّنش مشروع تاني لو مشروعها مش شغّال', () => {
-  const ps = [{ id: 'a', kind: 'steps', left: 27, cur: 21, total: 48, rate: 5 }, { id: 'b', kind: 'steps', left: 4, cur: 1, total: 5, rate: 14 }];
-  const per = { from: '2026-12-01', to: '2026-12-31' };
-  assert.deepEqual([periodAhead(ps, per, today, 'a').left, periodAhead(ps, per, today, 'a').at], [7, 26]);
-  assert.equal(periodAhead(ps, per, today, 'b').at, 5, 'مش أكتر من كل الخطوات');
-  assert.equal(periodAhead(ps, per, today, 'zz').p, null);
-  assert.equal(periodAhead(ps, { to: today }, today), null);
-});
-
-test('الجاية: «معادها الأقرب» بتتقال بس لو صح', () => {
-  assert.equal(nextWhy([{ own: true, due: D(-9) }, { own: true, due: D(-20) }]), 'ابدأ بالأولى، معادها الأقرب');
-  assert.equal(nextWhy([{ own: true, due: D(-30), pri: true }, { own: true, due: D(-20) }]), 'ابدأ بالأولى، دي الأولوية');
-  assert.equal(nextWhy([{ own: false }, { own: true, due: D(-20) }]), 'خطوة واحدة من كل مشروع');
-  assert.equal(nextWhy([{ own: false }]), 'خطوة واحدة، والباقي بعدين');
-});
-
 test('قرّر: التحذير بقدرتك بأرقامك، والاختيارات اللي مالهاش معنى مابتتعرضش، والمعاد بيقول محتاج كام', () => {
   const p = (rate, left = 10) => ({ kind: 'steps', left, rate });
   assert.deepEqual(capacityOf([p(5), p(3), p(1)]), { n: 3, pace: 9, need: 21, tight: true });
@@ -237,4 +180,126 @@ test('قرّر: التحذير بقدرتك بأرقامك، والاختيار�
   assert.equal(needFor({ left: 30 }, D(-7), today).hard, true);
   assert.equal(needFor({ left: 10 }, today, today), null);
   assert.equal(needFor({ left: 10 }, '', today), null);
+});
+
+// ---------- الحمل والمواعيد (2026-12-25) ----------
+const lp = (id, need, rate, x = {}) => ({ id, kind: 'steps', left: 20, own: true, need, rate, st: 'push', n: 1, ...x });
+
+test('الحمل: ٣ مشاريع متأخرة = قرار واحد في الأبعد عن معاده، ومش بتاع الأولوية', () => {
+  const l = loadOf([lp('a', 7.2, 1, { pri: true }), lp('b', 5.4, 1.5), lp('c', 6.2, 0.5)], today);
+  assert.deepEqual([l.need, l.pace, l.heavy, l.pick.id, l.n], [19, 3, true, 'c', 3]);
+  assert.equal(loadLine(l), 'محتاجة ١٩ خطوة في الأسبوع، ومتوسطك ٣ في آخر ١٤ يوم');
+  // قرّرت فيه الأسبوع ده: مابيتسألش تاني، واللي بعده بييجي
+  assert.equal(loadOf([lp('b', 5.4, 1.5), lp('c', 6.2, 0.5, { decOn: D(2) })], today).pick.id, 'b');
+  assert.equal(loadOf([lp('b', 5.4, 1.5), lp('c', 6.2, 0.5, { decOn: D(9) })], today).pick.id, 'c');
+  // الواقف أو اللي من غير معاد لسه الأول
+  assert.equal(loadOf([lp('b', 5.4, 1), lp('s', null, 0, { own: false, st: 'still', decide: true })], today).pick.id, 's');
+});
+
+test('الحمل: فرق صغير مش «حمل»، واللي معاده عدّى مابيدخلش في المطلوب', () => {
+  const near = loadOf([lp('a', 4, 2)], today);
+  assert.deepEqual([near.heavy, near.pick], [false, null], 'خطوتين زيادة تتزوّد عادي');
+  const one = loadOf([lp('a', 7, 0)], today);
+  assert.deepEqual([one.heavy, one.pick.id], [true, 'a']);
+  assert.equal(loadLine(one), 'محتاج ٧ خطوات في الأسبوع، ومتوسطك أقل من واحدة في آخر ١٤ يوم');
+  assert.equal(loadOf([lp('a', 90, 1, { passed: true })], today).need, 0);
+  assert.equal(loadOf([], today).heavy, false);
+});
+
+test('سطر المعاد: القريب باليوم، والبعيد بالشهر والسنة، و«معادك» للي إنت حددته بس', () => {
+  assert.equal(farW(D(-20), today), '١٣ ينا');
+  assert.equal(farW(D(-(FAR + 1)), today), 'مارس ٢٠٢٧');
+  assert.equal(farW('2027-09-24', today), 'سبتمبر ٢٠٢٧');
+  assert.equal(whenW('2027-12-24', today), '٢٤ ديس ٢٠٢٧');
+  const p = { st: 'push', own: true, due: '2027-02-01', eta: '2027-09-24', rate: 1, more: 7 };
+  assert.equal(dueLine(p, today, true).t, 'معادك ١ فبر، وعلى سرعتك سبتمبر ٢٠٢٧');
+  assert.equal(dueLine(p, today).t, 'معادك ١ فبر: زوّد ٧ خطوات في الأسبوع وتلحق');
+  assert.match(dueLine({ ...p, rate: 0.5, rateWhy: 'recent' }, today, true, true).t, /\(محسوبة من خطوة واحدة\)$/);
+  assert.equal(dueLine({ ...p, st: 'live' }, today).t, 'معادك ١ فبر، وإنت ماشي فيه');
+  assert.doesNotMatch(dueLine({ st: 'none', own: false, eta: D(-20), rate: 2 }, today).t, /معادك/);
+  assert.deepEqual(dueLine({ st: 'still', own: false, rest: 9 }, today), { t: 'واقف من ٩ أيام', w: true });
+  assert.equal(dueLine({ st: 'date', own: true, due: D(3), passed: true }, today).w, true);
+});
+
+test('الساعات: لأقرب ٥ دقايق، وبالكلام', () => {
+  assert.deepEqual([hm(6.33), hm(0.99), hm(4.5)], [{ h: 6, m: 20 }, { h: 1, m: 0 }, { h: 4, m: 30 }]);
+  assert.deepEqual([1.5, 2, 0.5, 6.1, 11, 0.01].map(hmW), ['ساعة ونص', 'ساعتين', '٣٠ دقيقة', '٦ ساعات و٥ دقايق', '١١ ساعة', 'أقل من ٥ دقايق']);
+});
+
+const dd = (rows, extra = {}) => ({ today, rk: { keys: [D(2), D(1), D(0)], prev: [] }, days: [], cfg: { sleepWake: '07:00' }, wake: { on: 0, of: 0 }, rows, ...extra });
+const hr = (id, name, v, target, x = {}) => ({ id, name, unit: 'h', v, target, prev: null, trend: '', series: [v, v, v], ...x });
+
+test('يومك: الأبعد عن المطلوب الأول، من أي نوع، والتعلم عمره ما يتقال عليه ناقص', () => {
+  const rows = [hr('sleep', 'النوم', 6, 7.5), hr('phone', 'تشتيت', 4.5, 3, { trend: 'better' }), hr('learn', 'التعلم', 0.5, null, { prev: 1 })];
+  const a = dayItems(dd(rows));
+  assert.deepEqual(a.items.map((x) => [x.id, x.gap]), [['phone', 'زيادة ساعة ونص'], ['sleep', 'ناقص ساعة ونص'], ['learn', 'كان ساعة'], ['wake', 'مش متسجل']]);
+  assert.equal(dayLine(a), 'التشتيت اتحسن، ولسه زيادة ساعة ونص عن الحد');
+  const w = dayItems(dd(rows, { wake: { on: 2, of: 7 } }));
+  assert.equal(w.first.id, 'wake');
+  assert.equal(dayLine(w), 'صحيت في معادك يومين من ٧');
+});
+
+test('يومك: كله في المطلوب مابيطلّعش «أبعد حاجة»، والفاضي مابيقولش حاجة', () => {
+  const good = dayItems(dd([hr('sleep', 'النوم', 7.4, 7.5), hr('phone', 'تشتيت', 1, 3)]));
+  assert.equal(good.first, null);
+  assert.equal(dayLine(good), 'نومك وشغلك ووقتك في المطلوب');
+  assert.equal(dayLine(dayItems(dd([hr('sleep', 'النوم', null, 7.5)]))), '');
+  assert.equal(dayItems(dd([hr('sleep', 'النوم', 10, 7.5, { max: 9 })])).items[0].gap, 'زيادة ساعة');
+});
+
+test('يومك: الصلاة مجموع الأيام اللي خلصت، والنهارده مابيتحسبش ناقص', () => {
+  const p = { id: 'prayers', name: 'الصلاة', unit: '', v: 4, target: null, prev: null, trend: '', series: [5, 3, 1] };
+  const it = dayItems(dd([p])).items.find((x) => x.id === 'prayers');
+  assert.deepEqual([it.sumOf, it.gap], [{ n: 8, of: 10 }, 'ناقص فرضين']);
+});
+
+test('جملة الصندوق: قدام اللي قبلها، وبعدها اللي فاضل يتظبط', () => {
+  const x = { up: 5, cmp: 6, added: 4, prev: 2, title: 'خطواتك أكتر' };
+  const seven = { rk: { keys: Array(7).fill('') } };
+  const phone = { name: 'تشتيت' };
+  assert.equal(dirHead(seven, x, { heavy: true, pick: {} }, phone), 'أحسن من اللي قبله، وفاضل تظبط المواعيد والتشتيت');
+  assert.equal(dirHead(seven, { ...x, prev: null, title: 'عملت ٤ خطوات' }, {}, null), 'عملت ٤ خطوات');
+  assert.match(dirHead(seven, { ...x, up: 1, added: 1, prev: 5 }, {}, null), /^أقل من اللي قبله$/);
+});
+
+// ---------- الصفحتين نفسهم ----------
+globalThis.document = globalThis.window = { addEventListener() {} };
+const { planHtml, decideSheet } = await import('../js/views/plan.js');
+const { renderDirection } = await import('../js/views/direction.js');
+const planPage = (goals, extra = {}) => { const s = st(goals, extra); const ps = plansOf(s, []); return planHtml(ps, s, loadOf(ps, today)); };
+
+test('دلوقتي: الخطوة الجاية وفاضل كام واللي بعدها، وزرار بارز واحد، وقرار واحد', () => {
+  const html = planPage([proj('a', [2, 5], 20, { to: D(-30), pri: true }), proj('b', [4], 20, { to: D(-30) }), proj('c', [], 0)], {
+    tasks: [{ id: 't', t: 'مهمة <1>', goalId: 'a' }],
+  });
+  assert.match(html, /الخطوة الجاية في[\s\S]*a جاية 1[\s\S]*٢١<\/b><span>فاضلة، منهم مهمة[\s\S]*خلصت ٢ من ٢٣[\s\S]*وبعدها[\s\S]*a جاية 2[\s\S]*a جاية 3[\s\S]*كل الخطوات \(٢١\)/);
+  assert.equal(html.match(/class="pd-btn pri/g).length, 1);
+  assert.equal(html.match(/ابدأ بقرار واحد|محتاج قرارك/g).length, 1);
+  assert.match(html, /باقي المشاريع[\s\S]*b جاية 1[\s\S]*لسه من غير خطوات/);
+  assert.doesNotMatch(html, /undefined|NaN|<bdi>مهمة <1>/);
+});
+
+test('دلوقتي: ماشي في معاده = مفيش قسم مواعيد، وآخر خطوات بتتكتب صح', () => {
+  const html = planPage([proj('a', every, 2, { to: D(-30) })]);
+  assert.doesNotMatch(html, /المواعيد|قرّر/);
+  assert.match(html, /٢<\/b><span>فاضلين<\/span>/);
+  const task = (done) => planPage([proj('a', every, done)], { tasks: [{ id: 't', t: 'مهمة', goalId: 'a' }] });
+  assert.match(task(0), /١<\/b><span>مهمة فاضلة/);
+  assert.match(task(1), /٢<\/b><span>فاضلين، منهم مهمة/);
+  assert.match(html, /وإنت ماشي فيه/);
+  assert.match(planPage([proj('a', [3], 0)]), /خلصت كل الخطوات[\s\S]*خلّصت المشروع/);
+  assert.match(decideSheet(one(proj('a', [3], 5)), [one(proj('a', [3], 5))], today).body, /جمّده/);
+});
+
+test('اتجاهي: صف واحد مفتوح برسمة، ودوسة بتبدّله أو بتقفله، ومن غير معاد صحيان مفيش كلام غلط', () => {
+  const days = [6, 5, 4, 3, 2, 1, 0].map((i) => day(i, { phone: 4, wake: i % 3 ? '08:10' : '07:10' }));
+  const page = (pick, settings = { sleepWake: '07:00', screenLimit: 2 }) => renderDirection(st([proj('a', [2], 5)], { settings }), { range: '7', today, days, loaded: true, pick });
+  const html = page();
+  assert.equal(html.match(/class="dy-o"/g).length, 1);
+  assert.equal(html.match(/class="dy-r"/g).length, 6);
+  assert.match(page('sleep'), /class="dy-o"><button[^>]*aria-expanded="true"><span><small>النوم/);
+  assert.doesNotMatch(page(''), /class="dy-o"/);
+  assert.match(page('wake'), /معادك<\/em>/);
+  for (const h of [html, page('wake'), page('wake', {}), page('habits'), page('learn')]) assert.doesNotMatch(h, /undefined|NaN|Infinity/);
+  assert.match(html, /حصل إيه[\s\S]*تجربة الأسبوع[\s\S]*التفاصيل/);
 });

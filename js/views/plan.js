@@ -1,111 +1,123 @@
-// views/plan.js — أول «الخطة»: «هخلص إمتى؟» و«الجاية» (2026-12-25)، وشاشة «قرّر» اللي بتتفتح منها ومن «اتجاهي».
-// كل المشاريع على محور أيام واحد (النهارده يمين)، فالمقارنة بالعين من غير قراية. والحساب كله في summary.js.
-// الرموز جنب كلامها في السطر نفسه، فمفيش دليل رموز تحت الرسمة:
-// ● هيخلص إمتى بسرعتك، ⚑ معاد إنت حددته، ○ لو عملت خطوة كل يوم (بس لو السطر بيتكلم عنها)، والخط المتقطّع آخر الفترة.
+// views/plan.js — أول «الخطة» (2026-12-25)، وشاشة «قرّر» اللي بتتفتح منها ومن «اتجاهي». الحساب كله في summary.js.
+// الترتيب بيجاوب على سؤالين: أعمل إيه دلوقتي وفاضلي كام (الصندوق)، وبعدها أقرر إيه (قرار واحد بس، حتى لو كله متأخر).
+// ⚑ = معاد إنت حددته. اللي على سرعتك اسمه «على سرعتك»، وعمره ما يتقال عليه معاد.
 
-import { fmtNum, shortDate, addDays } from '../logic.js';
+import { fmtNum, addDays } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
+import { segHtml } from './direction.js';
+import { cardsOf } from '../journey.js';
 import {
-  nz, daysW, stepsW, whenW, planHead, axisOf, endLine, periodAhead, nextWhy, capacityOf, dueChoices, needFor,
+  nz, daysW, stepsW, whenW, capacityOf, dueChoices, needFor, loadLine, dueLine,
 } from '../summary.js';
 
 /** عنوان القسم = الخلاصة نفسها، وفوقه اسم القسم صغير. line وside بيوصلوا HTML جاهز. */
 export const pdHead = (label, line, side = '', id = '') => `<div class="pd-h"${id ? ` id="${id}"` : ''}><small>${label}</small><b>${line}</b>${side ? `<span>${side}</span>` : ''}</div>`;
-/** جملة فيها {n}: اسم المشروع بيتلف بـ bdi عشان الإنجليزي مايلخبطش العربي، والاسم الطويل جداً بيتقص (كامل تحت). */
+/** الاسم الطويل جداً بيتقص، وكامل في صفحة المشروع. */
 const cutName = (t) => (t.length > 40 ? `${t.slice(0, 38).trimEnd()}…` : t);
-export const fillName = ({ text, name }) => esc(text).replace('{n}', () => `<bdi>${esc(cutName(name))}</bdi>`);
-const mark = (k) => `<i class="m ${k}">${k === 'f' ? ic(P.flag) : ''}</i>`;
 const pc = (x) => `${Math.round(x * 10) / 10}%`;
 
-// ---------- «هخلص إمتى؟» ----------
-function laneWhy(p, today) {
-  const one = p.oneEta ? `${mark('o')}بخطوة كل يوم: ${whenW(p.oneEta, today)}` : '';
-  const due = p.own ? `${mark('f')}معادك ${whenW(p.due, today)}` : '';
-  if (p.st === 'still') return [p.idle == null ? 'لسه مفيش ولا خطوة' : `آخر خطوة من ${daysW(p.idle)}`, one].filter(Boolean).join('. ');
-  if (p.st === 'none') return ['من غير معاد', one].filter(Boolean).join('. ');
-  if (p.st === 'date') return `${due} ${p.passed ? 'عدّى' : 'مابقاش ينفع'}، محتاج معاد جديد`;
-  if (p.st === 'push') return p.eta ? `${due}: زوّد ${stepsW(p.more)} في الأسبوع وتلحق` : `${due}: محتاج ${stepsW(Math.ceil(p.need))} في الأسبوع`;
-  if (p.st === 'live') return p.late > 0 ? `على ${due} تقريباً` : `قبل ${due}`;
-  if (p.st === 'done') return 'كل الخطوات خلصت';
-  if (p.st === 'empty') return 'حدّد أول خطوة، والتوقّع هيبدأ منها';
-  return due || 'بيتعدّ لوحده من تسجيلك';
+// ---------- خطوات المشروع ----------
+/** كل الخطوات المفتوحة بالترتيب، وبعدها المهام المربوطة بالمشروع: نفس العدد اللي في «فاضل». */
+function openOf(goal, tasks) {
+  const gid = esc(goal?.id);
+  return [
+    ...(Array.isArray(goal?.steps) ? goal.steps : []).filter((x) => !x.done)
+      .map((x) => ({ t: x.t, attrs: `data-act="gstog" data-gid="${gid}" data-sid="${esc(x.id)}"` })),
+    ...(tasks || []).filter((t) => !t.done && String(t.goalId || '') === String(goal?.id))
+      .map((t) => ({ t: t.t, task: true, attrs: `data-act="tdone" data-id="${esc(t.id)}"` })),
+  ];
+}
+const leftW = (n) => (n === 2 ? 'فاضلين' : n > 2 && n <= 10 ? 'خطوات فاضلة' : 'خطوة فاضلة');
+/** المهام المربوطة بتتعدّ مع الخطوات، فالسطر بيقول إن فيهم مهمة: من غيرها «٣٩» كانت بتبان غلط قدام ٣٨ خطوة. */
+const leftT = (n, tasks) => {
+  if (!tasks) return leftW(n);
+  if (n === 1) return 'مهمة فاضلة';
+  const of = tasks === n ? 'كلهم مهام' : `منهم ${tasks === 1 ? 'مهمة' : tasks === 2 ? 'مهمتين' : `${fmtNum(tasks)} مهام`}`;
+  return `${n === 2 ? 'فاضلين' : 'فاضلة'}، ${of}`;
+};
+const doneBtn = (nx, cls) => `<button type="button" class="pd-btn ${cls}" ${nx.attrs} aria-label="خلّصت ${esc(nx.t)}">${ic(P.check)}خلصت</button>`;
+/** خانة لكل خطوة: بتتعدّ بالعين، وكل «خلصت» بتملا واحدة. */
+const cells = (p, rows) => segHtml({ total: p.total, cur: p.cur, added: p.cur }, { rows, label: `خلصت ${nz(p.cur)} من ${fmtNum(p.total)}` })
+  || `<span class="pd-pb"><i style="width:${pc((p.cur / p.total) * 100)}"></i></span>`;
+function dueBtn(p, today, heavy) {
+  const d = dueLine(p, today, heavy);
+  return `<button type="button" class="nx-due${d.w ? ' w' : ''}" data-act="decide" data-id="${esc(p.id)}" aria-label="${esc(d.t)}، غيّر المعاد">${p.own ? ic(P.flag) : ''}<span>${esc(d.t)}</span><em>غيّر${ic(P.chev)}</em></button>`;
+}
+/** مشروع من غير خطوة مفتوحة (خلص، أو لسه من غير خطوات، أو بيتعدّ برقم): سطر واحد وزرار بيقول تعمل إيه. */
+function quietProj(p) {
+  const id = esc(p.id);
+  const num = p.st === 'num';
+  const btn = num ? '' : p.total ? `<button type="button" class="pd-btn" data-act="garchopen" data-id="${id}">خلّصت المشروع</button>`
+    : `<button type="button" class="pd-btn" data-act="gopen" data-id="${id}">حدّد أول خطوة</button>`;
+  const line = num ? `${nz(p.cur)} من ${fmtNum(p.total)}${p.unit ? ` ${p.unit}` : ''}` : p.total ? 'خلصت كل الخطوات' : 'لسه من غير خطوات';
+  return `<div class="nx-q"><button type="button" class="nx-nm" data-act="gopen" data-id="${id}"><small><bdi>${esc(p.short)}</bdi></small><b>${esc(line)}</b></button>${btn}</div>`;
 }
 
-function laneHtml(p, ax, today) {
-  const track = p.kind === 'steps' && p.left > 0;
-  const e = track && p.eta && p.st !== 'still' ? ax.at(p.eta) : null;
-  const o = track && p.oneEta && (p.st === 'still' || p.st === 'none') ? ax.at(p.oneEta) : null;
-  const f = track && p.own ? ax.at(p.due) : null;
-  const end = endLine(p, today);
-  const line = !track ? '' : `<span class="pd-tr" aria-hidden="true">${ax.pe ? `<u style="inset-inline-start:${pc(ax.at(ax.pe))}"></u>` : ''}${
-    e != null ? `<s style="width:${pc(e)}"></s>` : ''}${o != null ? `<i class="o" style="inset-inline-start:${pc(o)}"></i>` : ''}${
-    f != null ? `<i class="f" style="inset-inline-start:${pc(f)}">${ic(P.flag)}</i>` : ''}${e != null ? `<i class="e" style="inset-inline-start:${pc(e)}"></i>` : ''}</span>`;
-  return `<div class="pd-l st-${p.st}">
-      <button type="button" class="pd-lo" data-act="gopen" data-id="${esc(p.id)}"><span class="pd-lt"><b><bdi>${esc(p.t)}</bdi></b><span>${e != null ? mark('e') : ''}${esc(end)}</span></span>${line}<span class="sr">، كل الخطوات والتفاصيل</span></button>
-      <div class="pd-lw"><span>${laneWhy(p, today)}</span>${p.decide ? `<button type="button" class="pd-lk" data-act="decide" data-id="${esc(p.id)}" aria-label="قرّر في ${esc(p.t)}">قرّر${ic(P.chev)}</button>` : ''}</div>
-    </div>`;
-}
-
-/** سطر الفترة في آخر الصندوق: فاضل فيها كام، ومشروعها هيوصل لفين. ومن غير تحدّي بيفتح اختياره. */
-function periodRow(ps, period, periodEv, today) {
-  if (!period) return '';
-  const pid = periodEv?.projectId || '';
-  const ahead = periodAhead(ps, period, today, pid);
-  const left = ahead ? `فاضل ${daysW(ahead.left)}` : 'النهارده آخر يوم';
-  let sub = '';
-  if (!periodEv) sub = 'من غير تحدّي، اختار مشروع';
-  else if (ahead?.p) sub = `<bdi>${esc(cutName(ahead.p.short))}</bdi> ${ahead.p.st !== 'still' && ahead.at > ahead.p.cur ? `هيوصل فيها حوالي ${fmtNum(ahead.at)}` : `واقف عند ${nz(ahead.p.cur)}`} من ${fmtNum(ahead.p.total)}`;
-  else if (pid && periodEv.left === 0 && periodEv.target > 0) sub = 'خلّصت تحدّيها';
-  return `<button type="button" class="pd-per" data-act="${periodEv ? 'pdetail' : 'pform'}" data-id="${esc(period.id)}"><span><i class="m p"></i><b><bdi>${esc(period.name || 'الفترة')}</bdi></b>، ${left}${sub ? `<small>${sub}</small>` : ''}</span>${ic(P.chev)}</button>`;
-}
-
-export function finishHtml(ps, { today, period = null, periodEv = null }) {
-  const dated = ps.some((p) => p.kind === 'steps' && p.left > 0);
-  const ax = axisOf(ps, today, period?.to || '');
-  const axis = dated ? `<div class="pd-ax" aria-hidden="true"><i class="now">النهارده</i>${ax.months.map((k) => `<i style="inset-inline-start:${pc(ax.at(k))}">${shortDate(k).replace(/^[^ ]+ /, '')}</i>`).join('')}</div>` : '';
-  return `<section class="pd-box" aria-label="هخلص إمتى؟">
-      <p class="pd-lb">هخلص إمتى؟${dated ? ` ${mark('e')}على سرعتك في آخر ١٤ يوم` : ''}</p>
-      <h2 class="pd-big">${fillName(planHead(ps))}</h2>
-      ${axis}${ps.map((p) => laneHtml(p, ax, today)).join('')}
-      ${periodRow(ps, period, periodEv, today)}
+// ---------- «الخطوة الجاية»: صندوق الصفحة ----------
+/**
+ * أول مشروع: الخطوة، وفاضل كام، واللي بعدها، والمعاد. الرقم الكبير هو الفاضل، مش اللي خلص:
+ * «١٢ من ٥١» كانت بتخليك تطرح بنفسك (2026-12-25).
+ */
+function nextBox(p, s, heavy) {
+  const goal = (s.goals || []).find((g) => String(g.id) === String(p.id));
+  const open = openOf(goal, s.tasks);
+  const [nx, ...rest] = open;
+  const id = esc(p.id);
+  const after = rest.slice(0, 2).map((x) => `<li><bdi>${esc(x.t)}</bdi></li>`).join('');
+  const words = cardsOf(goal).length;
+  return `<section class="pd-box nx" aria-label="الخطوة الجاية">
+      <button type="button" class="nx-nm" data-act="gopen" data-id="${id}"><small>الخطوة الجاية في <bdi>${esc(cutName(p.short))}</bdi></small><h2 class="pd-big"><bdi>${esc(nx.t)}</bdi></h2></button>
+      ${doneBtn(nx, 'pri nx-go')}
+      <div class="nx-left"><b class="pd-num">${fmtNum(p.left)}</b><span>${leftT(p.left, open.filter((x) => x.task).length)}</span><small>خلصت ${nz(p.cur)} من ${fmtNum(p.total)}</small></div>
+      ${cells(p, 0)}
+      ${after ? `<div class="nx-way"><small>وبعدها</small><ol>${after}</ol></div>` : ''}
+      ${dueBtn(p, s.today, heavy)}
+      <div class="nx-foot"><button type="button" class="pd-all" data-act="gopen" data-id="${id}">${p.left > 1 ? `كل الخطوات (${fmtNum(p.left)})` : 'افتح المشروع'}${ic(P.chev)}</button>${
+  words ? `<button type="button" class="pd-all" data-act="jrwords" data-id="${id}">تحدّي الكلمات${ic(P.chev)}</button>` : ''}</div>
     </section>`;
 }
 
-// ---------- «الجاية» ----------
-/** الخطوة الجاية: أول خطوة مفتوحة، ولو الخطوات خلصت فأول مهمة مربوطة بالمشروع. */
-function nextOf(goal, tasks) {
-  const step = (Array.isArray(goal?.steps) ? goal.steps : []).find((x) => !x.done);
-  if (step) return { t: step.t, attrs: `data-act="gstog" data-gid="${esc(goal.id)}" data-sid="${esc(step.id)}"` };
-  const task = (tasks || []).find((t) => !t.done && String(t.goalId || '') === String(goal?.id));
-  return task ? { t: task.t, attrs: `data-act="tdone" data-id="${esc(task.id)}"` } : null;
+// ---------- «المواعيد»: قرار واحد ----------
+const units = (n, cls, all) => `<span class="ld-u ${cls}" style="--n:${all}" aria-hidden="true">${'<i></i>'.repeat(Math.max(0, n))}</span>`;
+function loadHtml(l, today) {
+  const p = l.pick;
+  if (!p) return '';
+  const why = dueLine(p, today, true, true).t;
+  const act = `<div class="ld-p"><span><small>${l.heavy && l.n > 1 ? 'ابدأ بقرار واحد' : 'محتاج قرارك'}</small><b><bdi>${esc(p.short)}</bdi></b><small class="mu">${esc(why)}</small></span>
+      <button type="button" class="pd-btn" data-act="decide" data-id="${esc(p.id)}" aria-label="قرّر في ${esc(p.t)}">قرّر${ic(P.chev)}</button></div>`;
+  if (!l.heavy) return `${pdHead('المواعيد', `<bdi>${esc(cutName(p.short))}</bdi> محتاج قرار`)}<section class="pd-pan" aria-label="المواعيد">${act}</section>`;
+  const top = Math.min(28, Math.max(l.need, l.pace));
+  return `${pdHead(l.n === 1 ? 'المعاد' : 'المواعيد', esc(loadLine(l)))}<section class="pd-pan ld" aria-label="المواعيد">
+      <div class="ld-r"><small>سرعتك</small>${units(Math.min(l.pace, top), 'on', top)}<b>${nz(l.pace)}</b></div>
+      <div class="ld-r"><small>المطلوب</small>${units(Math.min(l.need, top), '', top)}<b>${fmtNum(l.need)}</b></div>
+      ${act}
+    </section>`;
 }
 
-export function nextHtml(ps, s) {
+// ---------- باقي المشاريع ----------
+function restHtml(ps, s, heavy, pick = null) {
+  if (!ps.length) return '';
   const goals = new Map((s.goals || []).map((g) => [String(g.id), g]));
-  let first = true;
   const live = [];
   const rows = ps.map((p) => {
-    if (p.st === 'num') return '';
-    const nx = nextOf(goals.get(String(p.id)), s.tasks);
-    const meta = p.total ? `<em>${nz(p.cur)} من ${fmtNum(p.total)}</em>` : '';
-    let name = nx?.t || '';
-    let btn;
-    if (nx) {
-      live.push(p);
-      btn = `<button type="button" class="pd-btn${first ? ' pri' : ' q'}" ${nx.attrs} aria-label="خلّصت ${esc(nx.t)}">${ic(P.check)}خلصت</button>`;
-      first = false;
-    } else if (p.total) {
-      name = 'كل الخطوات خلصت';
-      btn = `<button type="button" class="pd-btn" data-act="garchopen" data-id="${esc(p.id)}">خلّصت المشروع</button>`;
-    } else {
-      name = 'لسه مفيش خطوات';
-      btn = `<button type="button" class="pd-btn" data-act="gopen" data-id="${esc(p.id)}">حدّد الجاية</button>`;
-    }
-    return `<div class="pd-x"><button type="button" class="pd-xm" data-act="gopen" data-id="${esc(p.id)}"><small><bdi>${esc(p.short)}</bdi>${meta}</small><b><bdi>${esc(name)}</bdi></b>${
-      p.total ? `<span class="pd-pb"><i style="width:${pc((p.cur / p.total) * 100)}"></i></span>` : ''}</button>${btn}</div>`;
+    const [nx] = p.st === 'num' ? [] : openOf(goals.get(String(p.id)), s.tasks);
+    if (!nx) return quietProj(p);
+    live.push(p);
+    return `<div class="nx-b">
+        <button type="button" class="nx-nm" data-act="gopen" data-id="${esc(p.id)}"><span class="nx-t"><b><bdi>${esc(p.short)}</bdi></b><span><b>${fmtNum(p.left)}</b> ${leftW(p.left)}</span></span>${cells(p, 1)}</button>
+        <div class="nx-s"><span><small>الجاية</small><bdi>${esc(nx.t)}</bdi></span>${doneBtn(nx, 'q')}</div>
+        ${pick === p ? '' : dueBtn(p, s.today, heavy)}
+      </div>`;
   }).join('');
-  if (!rows) return '';
-  return `${pdHead('الجاية', esc(live.length ? nextWhy(live) : 'مفيش خطوة مفتوحة'))}<section class="pd-pan pd-xs" aria-label="الجاية">${rows}</section>`;
+  const line = live.length > 1 ? 'خطوة واحدة من كل مشروع' : live.length ? 'خطوة واحدة، والباقي بعدين' : 'مفيش خطوة مفتوحة';
+  return `${pdHead(ps.length > 1 ? 'باقي المشاريع' : 'المشروع التاني', line)}<section class="pd-pan nx-l" aria-label="باقي المشاريع">${rows}</section>`;
+}
+
+/** كل اللي فوق المهام: الخطوة الجاية، وبعدها قرار واحد لو محتاج، وبعدها باقي المشاريع. */
+export function planHtml(ps, s, load) {
+  const i = ps.findIndex((p) => p.kind === 'steps' && p.left > 0);
+  const first = i < 0 ? null : ps[i];
+  return `${first ? nextBox(first, s, load.heavy) : ''}${loadHtml(load, s.today)}${restHtml(ps.filter((p) => p !== first), s, load.heavy, load.pick)}`;
 }
 
 // ---------- «قرّر» ----------

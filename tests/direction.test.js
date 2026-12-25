@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rangeKeys, projectsPace, drivers, suggestions, rulesNow, shortName, dueDate,
+  rangeKeys, projectsPace, drivers, suggestions, rulesNow, shortName,
   chainOf, stepsNow, driverDays, stateOf, stepsDigestLines,
 } from '../js/direction.js';
 import { normalizeSettings } from '../js/logic.js';
@@ -27,8 +27,6 @@ test('اتجاهي: الاسم القصير والتاريخ بالسنة لو �
   assert.equal(shortName('خطة الإنجليزي — 35 يوم'), 'خطة الإنجليزي');
   assert.equal(shortName('كورس eCIR: فيديو كل يوم'), 'كورس eCIR');
   assert.equal(shortName('حفظ جزء كامل (صفحة كل يوم)'), 'حفظ جزء كامل');
-  assert.equal(dueDate('2026-12-20', '2026-12-04'), '٢٠ ديس');
-  assert.match(dueDate('2027-01-02', '2026-12-04'), /٢٠٢٧$/);
 });
 
 test('اتجاهي: مشروع خطوة كل يوم، ماشي ومتأخر وواقف، والتوقّع بالسرعة من الأول', () => {
