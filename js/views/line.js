@@ -5,6 +5,7 @@ import { fmtNum, fmtHalfHour, hourSlots, lastCatBefore } from '../logic.js';
 import { esc, ic, ico, P } from '../ui.js';
 import { WHEN, clock, linkWord, spanText } from '../line.js';
 import { nq, ptsUnit } from './game.js';
+import { morningRow, saidRow } from './worth.js';
 
 const catCls = (cat) => `tc-${cat.color || cat.id}`;
 const btn = (act, label, cls = '', attrs = '') => `<button type="button" class="tn-b${cls ? ` ${cls}` : ''}" data-act="line" data-do="${act}"${attrs ? ` ${attrs}` : ''}>${label}</button>`;
@@ -52,9 +53,11 @@ function pendRow(b) {
 
 const choiceList = (b) => `<div class="yb-sw">${b.choices.map((c, i) => `<button type="button" data-act="line" data-do="pick" data-v="${i}" aria-pressed="${c.t === b.tm?.t && c.g === b.tm?.g}"><b><bdi>${esc(c.t)}</bdi></b><small>${esc(c.pname)}</small></button>`).join('')}</div>${btn('write', 'اكتبه بنفسك', 'txt')}`;
 
+/** اللي قلته على يومك بيغيّر بكرة: يوم كان ممكن أحسن بيبدأ بيه قبل الموبايل، واليوم اللي ضاع بيتبعه بداية صغيرة. */
+const TOMORROW = { b: 'أول ٤٥ دقيقة بكرة ليه، قبل الموبايل.', n: 'ابدأ بكرة بـ ١٠ دقايق منه بس، قبل الموبايل.' };
 /** القفلة: سطر بكرة، وهتبدأه إمتى، وزرار واحد بيقفل. نفسها في صندوق «الوقت» بالليل وفي «آخر اليوم». */
-export const closeBox = (b) => (b.tm
-  ? `${kick('سطر بكرة')}${head(b.tm.t)}${sub(b.tm.pname ? `من «${b.tm.pname}»` : '')}${b.swap ? choiceList(b) : ''}
+export const closeBox = (b) => (b.worth ? saidRow(b.worth) : '') + (b.tm
+  ? `${kick('سطر بكرة')}${head(b.tm.t)}${sub(TOMORROW[b.worth] || (b.tm.pname ? `من «${b.tm.pname}»` : ''))}${b.swap ? choiceList(b) : ''}
       <p class="yb-l" id="yb-when">هتبدأ إمتى؟</p>
       <div class="yb-c when" role="group" aria-labelledby="yb-when">${Object.entries(WHEN).map(([k, t]) => btn('when', t, 'chip', `data-v="${k}" aria-pressed="${b.when === k}"`)).join('')}</div>
       <div class="yb-a">${btn('close', 'تمام، اقفل يومي', 'pri')}${b.swap ? '' : btn('swap', 'اختار سطر تاني', 'txt')}</div>`
@@ -100,7 +103,7 @@ const BOX = {
 export function lineBox(s, b, catMap, after = '') {
   const quiet = ['sleep', 'gap', 'load'].includes(b.state);
   return `<section class="panel yd-box" data-b="${b.state}" aria-label="السطر">
-      ${receipt(b.rc)}${BOX[b.state](b)}
+      ${b.lifeAm ? morningRow(b.lifeAm) : ''}${receipt(b.rc)}${BOX[b.state](b)}
       ${quiet ? '' : pendRow(b) + nowRow(s, b, catMap)}
       ${after}
     </section>`;

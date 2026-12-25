@@ -228,8 +228,35 @@ export function prayed(el) {
 }
 
 // ---------- القفلة ----------
+/**
+ * «يوم من عمرك»: ساعات اليوم (bar) بتتلم في آخر خانة من الـ ٣٠، والرقم بينقص واحد.
+ * بيرجّع كام مللي ثانية قبل ما اللي بعدها يبدأ، عشان الحكاية تتقال قبل النقط.
+ */
+function dayFolds(card, bar) {
+  const cell = card.querySelector('.om-30 .t');
+  if (!cell) return 0;
+  const grid = cell.parentElement;
+  const g = grid.getBoundingClientRect();
+  const c = cell.getBoundingClientRect();
+  run(grid, [{ opacity: 0 }, { opacity: 1 }], 720, 240);
+  run(card.querySelector('.om-c'), [{ opacity: 0 }, { opacity: 1 }], 760, 240);
+  run(cell, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'none' }], 980, 240, BACK);
+  const f = put(bar, { x: g.left + scrollX, y: g.top + scrollY - 8 });
+  if (f.childElementCount) {
+    f.style.width = `${g.width}px`;
+    const h = f.offsetHeight;
+    run(f, [
+      { opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none', offset: 0.3 }, { opacity: 1, transform: 'none', offset: 0.5, easing: 'cubic-bezier(.6,0,.2,1)' },
+      { opacity: 1, transform: `translate(${c.left - g.left}px, ${c.top - g.top + 8}px) scale(${c.width / g.width}, ${c.height / h})` },
+    ], 200, 820, 'ease-out', f);
+  } else { f.remove(); loose.delete(f); }
+  const num = card.querySelector('.om .num');
+  count(num, +num.dataset.n + 1, 1080);
+  rise([card.querySelector('.om-end')].filter(Boolean), 1240, 0);
+  return 1000;
+}
 /** الهلال بيتختم، واللي عملته بيطلع سطر سطر. وفي «رحلة» ختم «+٢٠» بيطير لمحطة القفلة، والمجموع بيزيد. */
-export function dayClosed(n, was) {
+export function dayClosed(n, was, bar = '') {
   const card = document.querySelector('.done-card');
   if (n > 0) say(`${fmtNum(n)} ${ptsUnit(n)}`);
   if (!card) return;
@@ -240,16 +267,17 @@ export function dayClosed(n, was) {
   run(card, [{ transform: 'none' }, { transform: 'translateY(2px)', offset: 0.4 }, { transform: 'none' }], 280, 200, 'ease-out');
   rise([card.querySelector('.dn-top p')], 340, 0);
   rise([...card.querySelectorAll('.dn-did small, .dn-did li')], 440, 70);
+  const w = bar ? dayFolds(card, bar) : 0;
   const st = document.querySelector('.gm-st[data-st="close"]');
   if (!(n > 0) || !st) return;
   const s = put(`<span class="gain seal" dir="ltr" aria-hidden="true"><span class="seal-in">${nq(72)}${plus(n)}</span></span>`, p);
-  run(s, [{ opacity: 0, transform: 'scale(1.2) rotate(-8deg)' }, { opacity: 1, transform: 'scale(.96)', offset: 0.75 }, { opacity: 1, transform: 'none' }], 420, 300, HIT);
-  run(s.querySelector('.pts'), [{ opacity: 1 }, { opacity: 0 }], 1320, 120, 'linear', null);
-  run(s.firstChild, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.22)', opacity: 1, offset: 0.98 }, { transform: 'scale(.22)', opacity: 0 }], 1340, 220, IO, s);
-  fly(p, spot(st.querySelector('.gm-ic')), { delay: 1540, dur: 420, from: 1 });
-  ink(st.querySelector('.gm-ink'), 1940);
-  press(st.querySelector('.gm-ic'), 1940);
+  run(s, [{ opacity: 0, transform: 'scale(1.2) rotate(-8deg)' }, { opacity: 1, transform: 'scale(.96)', offset: 0.75 }, { opacity: 1, transform: 'none' }], 420 + w, 300, HIT);
+  run(s.querySelector('.pts'), [{ opacity: 1 }, { opacity: 0 }], 1320 + w, 120, 'linear', null);
+  run(s.firstChild, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.22)', opacity: 1, offset: 0.98 }, { transform: 'scale(.22)', opacity: 0 }], 1340 + w, 220, IO, s);
+  fly(p, spot(st.querySelector('.gm-ic')), { delay: 1540 + w, dur: 420, from: 1 });
+  ink(st.querySelector('.gm-ink'), 1940 + w);
+  press(st.querySelector('.gm-ic'), 1940 + w);
   const road = [...document.querySelectorAll('.gm-road .went')].at(-1);
-  if (road?.classList.contains('on')) run(road, [{ clipPath: 'inset(-20px 0 -20px 100%)' }, { clipPath: 'inset(-20px 0 -20px 0)' }], 2000, 260, IO);
-  count(document.querySelector('.gm-tot .num'), was, 2020);
+  if (road?.classList.contains('on')) run(road, [{ clipPath: 'inset(-20px 0 -20px 100%)' }, { clipPath: 'inset(-20px 0 -20px 0)' }], 2000 + w, 260, IO);
+  count(document.querySelector('.gm-tot .num'), was, 2020 + w);
 }

@@ -137,3 +137,32 @@ test('مراجعة الجمعة: آخر تقرير اخترت منه إيه وح
   assert.match(renderDirection(s, dc), /id="fri-sec"/);
   assert.doesNotMatch(renderDirection(s, { ...dc, today: '2026-12-17' }), /id="fri-sec"/);
 });
+
+test('قبل القفلة: يومك، ورأي الورقة، و٣ اختيارات بنفس الوزن. وبعد كلمتك بييجي سطر بكرة', async () => {
+  const { judgeDay } = await import('../js/worth.js');
+  const hrs = { 9: { c: 'work' }, 10: { c: 'work' }, ...Object.fromEntries([11, 12, 13, 14, 15].map((h) => [h, { c: 'distract' }])) };
+  const day = { wake: '09:00', hrs };
+  const judge = judgeDay({ day, line: { t: 'فيديو <b>١٠</b>' }, settings: s.settings, now: 1290 });
+  const close = { tm: { t: 'فيديو ١١', g: 'p', pname: 'الكورس' }, when: 'wake', worth: '' };
+  const html = renderToday({ ...s, day }, { now: 1385, judge, close });
+  assert.match(html, /data-b="judge"[\s\S]*النهارده مش راجع تاني[\s\S]*ساعتين شغل[\s\S]*٥ ساعات تشتيت[\s\S]*اليوم ده ضاع منك/);
+  assert.deepEqual([...html.matchAll(/data-do="worth" data-v="(.)"/g)].map((m) => m[1]), ['y', 'b', 'n']);
+  assert.doesNotMatch(html, /تمام، اقفل يومي|<b>١٠<\/b>/);
+  const next = renderToday({ ...s, day: { ...day, worth: 'n' } }, { now: 1385, judge, close: { ...close, worth: 'n' } });
+  assert.match(next, /قلت: ضيّعته[\s\S]*data-do="unworth"[\s\S]*فيديو ١١[\s\S]*ابدأ بكرة بـ ١٠ دقايق[\s\S]*تمام، اقفل يومي/);
+  assert.doesNotMatch(next, /data-b="judge"/);
+});
+
+test('بعد القفلة: العمر وآخر ٣٠ يوم، والعدّ لليستحق بس. ومن غير تاريخ ميلاد بيسأل عنه', () => {
+  const days = [...Array(28).fill('n'), 'y', 'b'];
+  const day = { closed: '1', worth: 'b' };
+  const html = renderToday({ ...s, day }, { now: 1300, life30: { on: true, to: 30, left: 642, days } });
+  assert.match(html, /data-n="642"[\s\S]*آخر ٣٠ يوم[\s\S]*١ يستحق[\s\S]*وبكرة لسه في إيدك/);
+  assert.equal(html.match(/<i class="n"/g).length, 28);
+  assert.doesNotMatch(html, /ضيّعت|يومك كان يستحق؟/);
+  assert.match(renderToday({ ...s, day }, { now: 1300, life30: { on: true, to: 30, left: null, days } }), /فاضلك كام يوم؟/);
+  const off = renderToday({ ...s, day }, { now: 1300, life30: { on: false, to: 30, left: 642, days } });
+  assert.doesNotMatch(off, /يوم فاضل|data-act="lifesheet"/);
+  // اتقفل من التنبيه من غير كلمة: السؤال بيستنى في الكارت
+  assert.match(renderToday({ ...s, day: { closed: '1' } }, { now: 1300, life30: { on: true, to: 30, left: 642, days } }), /يومك كان يستحق؟/);
+});

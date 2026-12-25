@@ -8,6 +8,8 @@ import {
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { LOOKS, look } from '../look.js';
+import { daysLeft, daysWord } from '../worth.js';
+import { lifeFields } from './worth.js';
 
 // العدّادات: الصفر مابيظهرش (شكله نقطة)، و«من» بدل «/» (DESIGN.md: الأرقام)
 const cnt = (n) => (n ? fmtNum(n) : '');
@@ -614,10 +616,12 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
 
   const enabledStars = STAR_ITEMS.filter((st) => cfg.stars[st.k]?.on !== false).length;
   const mine = look();
+  const left = daysLeft(cfg, s.today, sx.todayClosed);
   const html = [
     accSection('look', 'الشكل', LOOKS.find(([k]) => k === mine)[1], `<div class="lks" role="radiogroup" aria-label="الشكل">${LOOKS.map(([k, t, sub]) => `<button class="lk" type="button" role="radio" data-act="look" data-v="${k}" aria-checked="${k === mine}">${lookPreview(k)}<span class="lk-t"><b>${t}</b><i class="lk-r">${ic(P.check)}</i></span><small>${sub}</small></button>`).join('')}</div>
       <p class="hint">«خريطة الورقة» وبياناتك موجودين في الاتنين. الاختيار للجهاز ده بس، والفاتح والغامق ماشيين مع الموبايل.</p>`, openSet),
     accSection('targets', 'اليوم والمطلوب', `بداية ${fmtNum(cfg.dayStart)} ص، نوم ${fmtNum(cfg.sleepTarget)}–${fmtNum(cfg.sleepMax)} س، شغل ${fmtNum(cfg.workTarget)} س${settingsConflicts(cfg).length ? '، وفيه أهداف بتناقض بعض' : ''}`, targetsHtml, openSet),
+    accSection('life', 'العمر', left ? `فاضل ${fmtNum(left)} ${daysWord(left)} لحد ما تتم ${fmtNum(cfg.lifeTo)}` : 'اكتب تاريخ ميلادك، والورقة تعدّ معاك', `<div class="blk">${lifeFields(cfg, s.today, sx.todayClosed)}</div>`, openSet),
     accSection('notify', 'التنبيهات والتفاعل', notifySub, notifyHtml, openSet),
     accSection('cats', 'التصنيفات', 'شغل، ووقت، وفلوس، وأفكار', catsHtml, openSet),
     accSection('stars', 'بنود اليوم', `${ofCnt(enabledStars, STAR_ITEMS.length)} شغّالين، منهم ٥ أساسي`, starsHtml, openSet),

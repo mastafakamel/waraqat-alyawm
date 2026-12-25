@@ -127,6 +127,10 @@ export const DEFAULT_SETTINGS = {
   deepTarget: 3,
   screenLimit: 3,
   budget: 0,
+  // «يوم من عمرك» (worth.js): تاريخ ميلادك بيتكتب بإيدك مرة واحدة، والعدّ لحد السن اللي تختارها
+  born: '',
+  lifeTo: 30,
+  lifeOn: true,
   projects: [],
   habits: DEFAULT_HABIT_LIST,
   habitGroups: DEFAULT_HABIT_GROUP_LIST,
@@ -217,6 +221,9 @@ export function normalizeSettings(raw) {
     deepTarget: +s.deepTarget > 0 ? +s.deepTarget : DEFAULT_SETTINGS.deepTarget,
     screenLimit: +s.screenLimit > 0 ? +s.screenLimit : DEFAULT_SETTINGS.screenLimit,
     budget: +s.budget >= 0 ? +s.budget : 0,
+    born: validDay(s.born) && s.born >= '1900-01-01' ? s.born : '',
+    lifeTo: Number.isInteger(+s.lifeTo) && +s.lifeTo >= 10 && +s.lifeTo <= 100 ? +s.lifeTo : DEFAULT_SETTINGS.lifeTo,
+    lifeOn: s.lifeOn !== undefined ? !!s.lifeOn : DEFAULT_SETTINGS.lifeOn,
     projects,
     habits,
     habitGroups,
@@ -2846,7 +2853,7 @@ function validBackupData(id, data) {
       (!data.moments || data.moments.every(m => m.why == null || Array.isArray(m.why))) &&
       ['hrs', 'm', 'rvw', 'run', 'ln', 'lnq'].every(k => !(k in data) || record(data[k])) &&
       (!data.hrs || Object.values(data.hrs).every(h => validHalf(h) && (h.b == null || validHalf(h.b)))) &&
-      strings(data, ['nextp', 'npWhere', 'npAt', 'npGid', 'npSid', 'npWhen']) && strings(data.ln || {}, ['t']) && strings(data.run || {}, ['t']);
+      strings(data, ['nextp', 'npWhere', 'npAt', 'npGid', 'npSid', 'npWhen', 'worth']) && strings(data.ln || {}, ['t']) && strings(data.run || {}, ['t']);
   }
   if (id === 'list/settings') {
     return ['habits', 'habitGroups', 'timeCats', 'lifeAreas'].every(k => !(k in data) || records(data[k])) &&

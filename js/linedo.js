@@ -7,12 +7,13 @@
 
 import { state, setManyOn, patchItem, getDayData } from './store.js';
 import {
-  addDays, applySpan, undoHours, sleepSlotsKey, activeTimeCats, sortTimeCats, has, hourSlots,
+  addDays, applySpan, undoHours, sleepSlotsKey, activeTimeCats, sortTimeCats, has, hourSlots, mins,
 } from './logic.js';
 import {
   minsOn, slotOn, slotsBetween, runSlots, runLong, runOpen, gapBefore, longerAway, sleepGuess, clock, spanText, wasAway,
   dayLine, projectLine, lineChoices, nextLine, isHeavy, maybeDone, runCat, boxState, lineNote, lineSub, closeInProject, reopenInProject, emptyRuns, WHEN,
 } from './line.js';
+import { WORTH, lifeLeft } from './worth.js';
 
 const AWAY_FROM = 'waraqa.awayFrom';
 const AWAY = 'waraqa.away';
@@ -21,11 +22,15 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const FRESH = 10 * 60000;
 /** غبت عن الورقة أكتر من كده: الإيصال بيتقفل. وأقل منه «رجّع» لسه قدامك. */
 const SETTLE = 5 * 60000;
-const blankUi = (key) => ({ key, just: '', rc: null, note: '', skipSleep: false, skipGap: null, edit: null, long: '', swap: false, tm: null, when: '' });
+const blankUi = (key) => ({ key, just: '', rc: null, note: '', skipSleep: false, skipGap: null, edit: null, long: '', swap: false, tm: null, when: '', pre: null });
+/** «فاضل كذا يوم، والنهارده أولهم» و«امبارح قلت…» بيبانوا أول ٣ ساعات من صحيانك بس. */
+const MORNING = 180;
+/** كلمتك على امبارح بتفتح النهارده. */
+const AFTER = { b: 'امبارح قلت كان فيه أحسن. أول ٤٥ دقيقة النهارده ليه.', n: 'امبارح راح، والنهارده لسه كله قدامك. ابدأ بـ ١٠ دقايق.' };
 
 /**
  * d: اللي بييجي من main.js: ui، وdataOf(key)، وdays()، وloaded()، وchains()، وcache(key, patch) اللي بيحدّث كاش الأيام،
- * وsyncSleep، وusage، وtoday() (بيرجع true لو اليوم المفتوح هو النهارده)، وpoints(key)، وdone(...) لحظة الإنجاز، وstarted() وclosed(زاد كام، المجموع قبلها) حركة البداية والقفلة، وtoTime() (بيفتح «الوقت» النهارده)، وclosing(undo) بعد القفلة، وtoastErr/haptic/openNamed.
+ * وsyncSleep، وusage، وtoday() (بيرجع true لو اليوم المفتوح هو النهارده)، وpoints(key)، وdone(...) لحظة الإنجاز، وstarted() وclosed(زاد كام، المجموع قبلها) حركة البداية والقفلة، وtoTime() (بيفتح «الوقت» النهارده)، وtoJudge() (بيفتح الحكم في «آخر اليوم»)، وclosing(undo) بعد القفلة، وtoastErr/haptic/openNamed.
  */
 export function createLine(d) {
   let busy = false;
@@ -76,7 +81,9 @@ export function createLine(d) {
       Object.assign(out, { sleep: g, edit: !!x.edit });
     }
     if (st === 'gap') out.cats = sortTimeCats(cats, d.usage()).filter((c) => !['sleep', 'distract'].includes(c.id)).slice(0, 3);
-    if (st === 'line') Object.assign(out, { note: x.note || lineNote(l), sub: lineSub(l, prev, state.goals) });
+    const am = !run && (has(day.wake) ? now - mins(day.wake) >= 0 && now - mins(day.wake) < MORNING : st === 'sleep');
+    if (st === 'line') Object.assign(out, { note: x.note || lineNote(l), sub: (am && !l.part && AFTER[prev.worth]) || lineSub(l, prev, state.goals) });
+    if (am && state.settings.lifeOn && ['sleep', 'line', 'heavy'].includes(st)) out.lifeAm = lifeLeft(state.settings, key) || 0;
     if (st === 'heavy') {
       // «سطر تاني» = مشروع تاني لو فيه، وإلا الخطوة اللي بعدها
       const xs = lineChoices(chains, l.s);
@@ -95,7 +102,7 @@ export function createLine(d) {
     const x = u();
     const day = d.dataOf(state.today);
     const tm = x.tm || nextLine({ day, line: l, chains, goals: state.goals });
-    const out = { tm, swap: x.swap, when: x.when || day.npWhen || lastWhen() };
+    const out = { tm, swap: x.swap, when: x.when || day.npWhen || lastWhen(), worth: WORTH[day.worth] ? day.worth : '', pre: x.pre };
     if (x.swap) {
       out.choices = lineChoices(chains, l?.done ? l.s : '');
       if (tm && !out.choices.some((c) => c.t === tm.t && c.g === tm.g)) out.choices.unshift(tm);
@@ -256,25 +263,45 @@ export function createLine(d) {
       return d.render();
     },
     write: () => d.openNamed('nextp'),
-    close() { const b = closing(); return shut(b.tm, b.tm ? b.when : ''); },
-    later: () => shut(line(), 'wake'),
+    close(el) { const b = closing(); return el ? judged(b.tm, b.tm ? b.when : '') : shut(b.tm, b.tm ? b.when : ''); },
+    later: () => judged(line(), 'wake'),
+    // ---------- كلمتك على اليوم (worth.js) ----------
+    worth(el) {
+      const v = el.dataset.v;
+      if (!WORTH[v]) return undefined;
+      fresh = performance.now() + 300;
+      d.haptic('tap');
+      const { pre } = u();
+      // سطر بكرة اتختار خلاص من «الوقت»: الكلمة هي اللي بتقفل
+      if (pre && state.cur === state.today) return shut(pre.tm, pre.when, v);
+      return write(state.cur, { worth: v });
+    },
+    unworth: () => write(state.cur, { worth: '' }),
   };
+  /** القفلة بتسأل «كان يستحق؟» مرة واحدة. من التنبيه بتقفل على طول، والسؤال بيستنى في الكارت. واليوم «الضيق» مابيتحكمش عليه. */
+  function judged(tm, when) {
+    const day = d.dataOf(state.today);
+    if (WORTH[day.worth] || day.rescue) return shut(tm, when);
+    u().pre = { tm, when };
+    return d.toJudge();
+  }
   const hhmm = (m) => { const t = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 
   /** بيقفل اليوم بدوسة: سطر بكرة، وهتبدأه إمتى، والقفلة. */
-  function shut(tm, when) {
+  function shut(tm, when, worth = '') {
     const key = state.today;
     const day = d.dataOf(key);
-    const keys = ['nextp', 'npGid', 'npSid', 'npWhen', 'npAmt', 'npAt', 'npWhere', 'closed', 'run'];
+    const keys = ['nextp', 'npGid', 'npSid', 'npWhen', 'npAmt', 'npAt', 'npWhere', 'closed', 'run', 'worth'];
     const before = Object.fromEntries(keys.map((k) => [k, day[k] ?? '']));
     const same = tm && String(day.nextp || '').trim() === tm.t;
     const patch = {
       ...(tm ? { nextp: tm.t, npGid: tm.g, npSid: tm.s, npWhen: when } : {}),
       ...(tm && !same ? { npAmt: '', npAt: '', npWhere: '' } : {}),
       closed: '1',
+      ...(worth ? { worth } : {}),
       ...(runOpen(day) ? { run: { ...day.run, end: Date.now() } } : {}),
     };
-    Object.assign(u(), { just: '', rc: null, tm: null, swap: false, when: '' });
+    Object.assign(u(), { just: '', rc: null, tm: null, swap: false, when: '', pre: null });
     d.haptic('done');
     const was = d.points(key);
     d.closing(() => write(key, before));
@@ -327,7 +354,7 @@ export function createLine(d) {
   }
 
   let fresh = 0;
-  function settle() { if (d.ui.ln) Object.assign(d.ui.ln, { just: '', rc: null, note: '', long: '', edit: null }); }
+  function settle() { if (d.ui.ln) Object.assign(d.ui.ln, { just: '', rc: null, note: '', long: '', edit: null, pre: null }); }
 
   return {
     line, box, closing,

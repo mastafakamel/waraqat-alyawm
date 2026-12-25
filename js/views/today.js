@@ -5,7 +5,7 @@ import {
   prayerSummary, dateTitle, fmtNum, fmtRemTime, habitsDone, habitsNo, habitsUnlogged, todayTasks, has, habitDetailTag, habitIcon,
   habitHasDetail,
   shortDate, dayStatus, dayProgress, satWeekKeys, weekNumber,
-  timeByCat, dayVerdict, loggedNum, coreItemsFor,
+  timeByCat, allTimeCatMap, dayVerdict, loggedNum, coreItemsFor,
   minState, minTarget, decisionText, bedtimeLeft, durAr,
   minWon, wakeLine,
 } from '../logic.js';
@@ -19,6 +19,8 @@ import { aiSection } from './ai.js';
 import { dayRoad } from './game.js';
 import { closeBox } from './line.js';
 import { WHEN, isNight } from '../line.js';
+import { WORTH } from '../worth.js';
+import { askRow, judgeBox, lifeBlock, saidRow } from './worth.js';
 
 export const HINTS = {
   sleep: 'من الساعات اللي لوّنتها نوم في «الوقت»، والمدة بتتحسب لوحدها',
@@ -456,14 +458,14 @@ function row({ sheet, t, sub, subCls = '', st }) {
     <span class="chev">${ic(P.chev)}</span></button>`;
 }
 
-/** اللي حصل فعلاً في اليوم، من اللي اتسجّل بس. مفيش سطر لحاجة ماحصلتش. */
-export function dayDid(s) {
+/** اللي حصل فعلاً في اليوم، من اللي اتسجّل بس. مفيش سطر لحاجة ماحصلتش. time: false من غير ساعات الوقت. */
+export function dayDid(s, { time = true } = {}) {
   const d = s.day;
   const steps = (s.goals || []).reduce((n, g) => n + (g.steps || []).filter((x) => x.done && x.doneOn === s.cur
     && !(d.ln?.s && String(x.id) === String(d.ln.s))).length, 0);
   const tasks = (s.tasks || []).filter((t) => t.done && t.dDay === s.cur && String(t.id) !== String(d.ln?.k || '')).length;
   const habits = habitsDone(d, s.settings);
-  const hours = timeByCat(d, s.settings).total;
+  const hours = time ? timeByCat(d, s.settings).total : 0;
   const many = (n, one, two, few, lots) => (n === 1 ? one : n === 2 ? two : `${fmtNum(n)} ${n <= 10 ? few : lots}`);
   return [
     d.ln?.t && has(d.npDone) ? `${d.ln.t}، وكان سطر اليوم` : d.ln?.part ? `حتة من ${d.ln.t}` : '',
@@ -475,13 +477,17 @@ export function dayDid(s) {
 }
 
 /** اليوم اتقفل: الختم، واللي حصل فعلاً، وبكرة هتبدأ بإيه. */
-function doneCard(s) {
+function doneCard(s, life) {
   const d = s.day;
-  const did = dayDid(s);
   const isToday = s.cur === s.today;
+  // العمر مكان «اللي عملته»: اللي فضل من اليوم اتقال في الحكم قبلها بدوسة
+  const om = isToday && life?.on ? life : null;
+  const did = om && WORTH[d.worth] ? [] : dayDid(s);
   const how = [d.npAmt, d.npAt && `الساعة ${fmtRemTime(d.npAt)}`, d.npWhere].filter(Boolean).join('، ') || WHEN[d.npWhen] || '';
   return `<section class="panel eod-card done-card" id="eod-sec" aria-label="القفلة">
-      <div class="dn-top"><span class="dn-moon" aria-hidden="true">${ico('moon')}</span><p><b>${isToday ? 'تصبح على خير' : 'اليوم ده اتقفل'}</b>${isToday ? '<span>اليوم اتقفل</span>' : ''}</p></div>
+      <div class="dn-top"><span class="dn-moon" aria-hidden="true">${ico('moon')}</span><p><b>${isToday ? 'تصبح على خير' : 'اليوم ده اتقفل'}</b>${isToday ? '<span>اليوم اتقفل</span>' : WORTH[d.worth] ? `<span>قلت: ${WORTH[d.worth]}</span>` : ''}</p></div>
+      ${isToday && life && !WORTH[d.worth] && !d.rescue ? askRow() : ''}
+      ${om ? `${lifeBlock(om)}${om.left ? '<p class="om-end">النهارده راح. وبكرة لسه في إيدك.</p>' : ''}` : ''}
       ${did.length ? `<div class="dn-row dn-did"><small>اللي عملته ${isToday ? 'النهارده' : 'اليوم ده'}</small><ul>${did.map((t) => `<li>${ic(P.check)}<span><bdi>${esc(t)}</bdi></span></li>`).join('')}</ul></div>` : ''}
       ${has(d.nextp) ? `<div class="dn-row"><small>${isToday ? 'بكرة هتبدأ بـ' : 'سطر اليوم اللي بعده'}</small><b><bdi>${esc(d.nextp)}</bdi></b>${how ? `<span>${esc(how)}</span>` : ''}</div>` : ''}
       <button class="lnk" type="button" data-act="eodclose" data-v="0">افتح القفلة تاني</button>
@@ -490,13 +496,20 @@ function doneCard(s) {
 
 /** القفلة: سطر بكرة وزرار واحد بيقفل. واليوم اللي فات بيتقفل من غير ما يسأل عن بكرة. */
 function closeCard(s, ctx) {
-  if (has(s.day.closed)) return doneCard(s);
+  if (has(s.day.closed)) return doneCard(s, ctx.life30);
   if (s.cur > s.today) return '';
+  const said = WORTH[s.day.worth] ? s.day.worth : '';
+  if (ctx.judge && !said) {
+    return judgeBox(ctx.judge, {
+      did: dayDid(s, { time: false }), catMap: allTimeCatMap(s.settings), isToday: s.cur === s.today, next: ctx.close?.pre?.tm?.t,
+    });
+  }
   if (s.cur === s.today && ctx.close) {
     return `<section class="panel eod-card yd-box qk" id="eod-sec" data-b="night" aria-label="القفلة">${closeBox(ctx.close)}</section>`;
   }
   const npTxt = decisionText(s.day);
   return `<section class="panel eod-card" id="eod-sec" aria-label="القفلة">
+      ${said ? `<div class="om-saidp">${saidRow(said)}</div>` : ''}
       ${row({ sheet: 'nextp', t: 'سطر اليوم اللي بعده', sub: npTxt ? esc(npTxt) : 'حاجة واحدة تبدأ بيها', subCls: npTxt ? 'txt' : '', st: npTxt ? 'done' : 'later' })}
       <button class="eod-done pri" type="button" data-act="eodclose" data-v="1">اقفل اليوم ده</button>
     </section>`;

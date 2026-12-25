@@ -41,6 +41,8 @@ import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom }
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
 import { isNight, minsOn, safeUrl } from './line.js';
+import { daysLeft, judgeDay, lastWorth, lifeStep, pastLine } from './worth.js';
+import { dayBar, lifeInfo, lifeSheet } from './views/worth.js';
 import { corner, dayClosed, earned, flush as endFx, habitMarked, held, lineDone, lineStarted, prayed, spot } from './fx.js';
 import { isRihla, setLook } from './look.js';
 import { pointsSheet } from './views/game.js';
@@ -275,9 +277,10 @@ function winCtx() {
       .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 12);
     life.journalWeek = satWeekKeys(state.today).reduce((sum, k) => sum + (k <= state.today ? journal.counts.get(k) || 0 : 0), 0);
   }
+  const mine = onDay ? line.line(chains) : null;
   return {
     days: state.tab === 'tasks' ? allDaysSync() : null,
-    box, line: onDay ? line.line(chains) : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
+    box, line: mine, judge: onDay && daysLoaded && state.cur <= state.today ? judgeNow(mine) : null, life30: onDay && daysLoaded ? lifeNow() : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
     journalCount: journal.counts.get(state.cur) || 0,
     status, pct, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, review,
@@ -287,6 +290,27 @@ function winCtx() {
     // «قواعدك» بتتعلّم في «اليوم» (2026-12-08)، فقواعد أسبوع اليوم المفتوح بتتحسب هنا بس وإنت على «اليوم»
     rules: state.tab === 'day' && state.cur <= state.today ? rulesNow(allDaysSync(), state.cur) : null,
   };
+}
+// ---------- «يوم من عمرك» (worth.js) ----------
+/** رأي الورقة في اليوم المفتوح، من المسجّل فيه لحد دلوقتي. */
+function judgeNow(mine) {
+  const isToday = state.cur === state.today;
+  return judgeDay({
+    day: state.day, settings: state.settings, line: isToday ? mine : pastLine(state.day, dayDataNow(addDays(state.cur, -1))),
+    now: isToday ? minsOn(Date.now(), state.cur) : null, early: isToday && !nightNow(),
+  });
+}
+const todayClosed = () => has(dayDataNow(state.today).closed);
+/** اللي فاضل بعد ما النهارده يتقفل، وكلمتك على آخر ٣٠ يوم. */
+function lifeNow() {
+  return { on: state.settings.lifeOn, to: state.settings.lifeTo, left: daysLeft(state.settings, state.today, true), days: lastWorth(dayDataNow, state.today) };
+}
+/** ساعات النهارده كشريط: بيتلم في خانة وقت القفلة. */
+const todayBar = () => dayBar(judgeDay({ day: dayDataNow(state.today), settings: state.settings, now: minsOn(Date.now(), state.today) }).strip.list, allTimeCatMap(state.settings), 'om-fly');
+/** الرقم والمربعات بيتغيّروا في مكانهم (صفحة العمر والإعدادات)، من غير ما خانة التاريخ تتقفل في وشك. */
+function drawLife() {
+  const box = sheetEl()?.querySelector('[data-out="lifeinfo"]');
+  if (box) setHtml(box, lifeInfo(state.settings, state.today, todayClosed()));
 }
 // ---------- «السطر» (linedo.js) ----------
 const chainsNow = () => { const sys = sysNow(); return [sys.activeChain, ...(sys.extraActiveProjects || [])].filter(Boolean); };
@@ -304,7 +328,7 @@ function earn(el, change) {
 const line = createLine({
   ui, dataOf: dayDataNow, days: allDaysSync, loaded: () => daysLoaded, chains: chainsNow, cache: cacheDay, usage: tcatUse,
   syncSleep: syncSleepFromTime, render, haptic, toastErr, openNamed,
-  points: pointsOn, started: lineStarted, closed: dayClosed,
+  points: pointsOn, started: lineStarted, closed: (n, was) => dayClosed(n, was, todayBar()),
   done({ el, kind, was, key }, apply) {
     haptic('done');
     if (kind !== 'done') return apply();
@@ -325,6 +349,13 @@ const line = createLine({
     if (state.cur !== state.today) return goTo(state.today);
     return render();
   },
+  toJudge() {
+    state.tab = 'day';
+    ui.room = { v: 'close', def: nightNow() ? 'close' : 'habits' };
+    render();
+    const card = $('#eod-sec'); // اليوم والاختيارات التلاتة قدامك من غير سحب
+    window.scrollTo(0, card ? card.getBoundingClientRect().top + scrollY - 12 : 0);
+  },
   closing(undo) {
     state.tab = 'day';
     ui.room = { v: 'close', def: 'habits' };
@@ -333,7 +364,7 @@ const line = createLine({
   },
 });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const sx = () => ({ configured: configured(), ...syncInfo });
+const sx = () => ({ configured: configured(), ...syncInfo, todayClosed: todayClosed() });
 const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein'];
 
 const theme = new URLSearchParams(location.search).get('theme');
@@ -4745,6 +4776,18 @@ document.addEventListener('click', async (e) => {
     case 'setdaystart':
       patchSettings({ dayStart: +b.dataset.v });
       return toast(`بداية اليوم بقت ${fmtNum(+b.dataset.v)} الفجر`);
+    case 'lifesheet': return openSheet(lifeSheet(state.settings, state.today, todayClosed()));
+    case 'lifeto': {
+      const to = lifeStep(state.settings, state.today, +b.dataset.v);
+      if (!to) return undefined;
+      patchSettings({ lifeTo: to });
+      drawLife();
+      return sheetEl()?.querySelector(`[data-act="lifeto"][data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true });
+    }
+    case 'lifeon':
+      patchSettings({ lifeOn: !state.settings.lifeOn });
+      drawLife();
+      return sheetEl()?.querySelector('[data-act="lifeon"]')?.focus({ preventScroll: true });
     case 'settoggle':
       return patchSettings({ [b.dataset.k]: !state.settings[b.dataset.k] });
     case 'hform': return openHabitForm(b.dataset.k);
@@ -5145,6 +5188,10 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   const role = el.dataset?.role;
   if (role === 'importfile') doImport(el);
+  if (role === 'born' && (!el.value || el.validity.valid)) {
+    patchSettings({ born: el.value });
+    drawLife();
+  }
   if (role === 'tdate') ui.tdate = el.value;
   if (ui.flt && role === 'fltrem') ui.flt.rem = el.value;
   if (ui.flt && role === 'fltfrom') ui.flt.from = el.value;
