@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  birthdayAt, daysBetween, daysLeft, lifeLeft, monthsLived, ageAt, lifeStep, lastWorth, dayStrip, pastLine, judgeDay, daysWord, worthCount,
+  birthdayAt, daysBetween, daysLeft, lifeLeft, monthLeft, monthsLived, ageAt, lifeStep, lastWorth, dayStrip, pastLine, judgeDay, daysWord, worthCount,
   dayLeft, dayMark, lifeEnd, nDays, nHours, spanLeft,
 } from '../js/worth.js';
 import { addDays, fmtNum, normalizeSettings, parseBackup } from '../js/logic.js';
@@ -191,4 +191,15 @@ test('آخر العدّ: مفيش لو العمر مخفي أو التاريخ �
   assert.equal(lifeEnd({ born, lifeTo: 60 }, K), '2060-01-15');
   assert.equal(lifeEnd({ born, lifeOn: false }, K), null);
   assert.equal(lifeEnd({}, K), null);
+});
+test('صفحة العمر: المليان لسه في إيدك زي التقويم، والشهر ده بيفضى', () => {
+  assert.equal(monthLeft(born, '2026-12-15'), 100);
+  assert.equal(monthLeft(born, '2026-12-30'), 52); // ١٦ يوم من ٣١
+  assert.equal(monthLeft(born, '2027-01-14'), 12); // آخر يوم: لسه باين
+  assert.equal(monthLeft('2000-01-31', '2026-02-28'), 12); // شهر من غير يوم ٣١: بيخلص آخر يوم فيه، ومايطلعش بالسالب
+  const html = lifeInfo({ born }, '2026-12-30', false);
+  assert.match(html, /المليان لسه في إيدك، والفاضي راح/);
+  assert.equal(html.match(/<i class="p">/g).length, monthsLived(born, '2026-12-30'));
+  assert.equal(html.match(/<i class="t" style="--p:52%">/g).length, 1);
+  assert.equal(html.match(/<i><\/i>/g).length - 1, 360 - monthsLived(born, '2026-12-30') - 1); // -1: زرار الإظهار فيه <i> كمان
 });

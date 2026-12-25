@@ -4,7 +4,7 @@
 import { fmtNum, normalizeSettings } from '../logic.js';
 import { esc, ic, P } from '../ui.js';
 import { clock } from '../line.js';
-import { WORTH, ageAt, daysBetween, daysLeft, daysWord, lifeStep, monthsLived, spanOf, unlogged, worthCount, yearsWord } from '../worth.js';
+import { WORTH, ageAt, daysBetween, daysLeft, daysWord, lifeStep, monthLeft, monthsLived, spanOf, unlogged, worthCount, yearsWord } from '../worth.js';
 import { digits } from './game.js';
 
 const kick = (t) => `<small class="yb-k">${esc(t)}</small>`;
@@ -62,11 +62,11 @@ export function lifeBlock({ left, to, days }) {
 /** أول الصبح: الرقم بيرجع كحاجة لسه في إيدك. */
 export const morningRow = (left) => `<div class="om-am"><span>فاضل <b>${fmtNum(left)}</b> ${daysWord(left)}، والنهارده أولهم</span></div>`;
 
-/** شهور العمر: كل عمود سنة. المليان راح، والكهرماني الشهر ده، والفاضي لسه في إيدك. */
+/** شهور العمر: كل عمود سنة. زي الهيدر والتقويم: المليان لسه في إيدك، والكهرماني الشهر ده وبيفضى، والفاضي راح. */
 function months(born, to, today) {
   const at = monthsLived(born, today);
-  return `<div class="om-yr" style="--cols:${to}" role="img" aria-label="عدّى ${fmtNum(at)} شهر من ${fmtNum(to * 12)}">${Array.from({ length: to * 12 }, (_, i) => `<i${i < at ? ' class="p"' : i === at ? ' class="t"' : ''}></i>`).join('')}</div>
-    <p class="yb-s">كل مربع شهر. المليان راح، والفاضي لسه في إيدك.</p>`;
+  return `<div class="om-yr" style="--cols:${to}" role="img" aria-label="عدّى ${fmtNum(at)} شهر من ${fmtNum(to * 12)}">${Array.from({ length: to * 12 }, (_, i) => `<i${i < at ? ' class="p"' : i === at ? ` class="t" style="--p:${monthLeft(born, today)}%"` : ''}></i>`).join('')}</div>
+    <p class="yb-s">كل مربع شهر. المليان لسه في إيدك، والفاضي راح.</p>`;
 }
 /** الجزء اللي بيتغيّر مع كل اختيار. نفسه في صفحة العمر وفي الإعدادات. closed: النهارده اتقفل. */
 export function lifeInfo(settings, today, closed) {

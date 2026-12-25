@@ -63,6 +63,12 @@ function plusMonths(key, n) {
   const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 }
+/** فاضل كام ٪ من شهر العمر اللي إنت فيه (من يوم ميلادك لنفس اليوم في الشهر اللي بعده). */
+export function monthLeft(born, key) {
+  const n = monthsLived(born, key);
+  const end = plusMonths(born, n + 1);
+  return Math.max(12, Math.min(100, Math.round(daysBetween(key, end) / daysBetween(plusMonths(born, n), end) * 100)));
+}
 /** المدة الحقيقية من from (محسوب) لحد end: شهور كاملة وأيام، أو أسابيع كاملة وأيام. */
 export function spanLeft(from, end, weekly = false) {
   const all = daysBetween(from, end);
