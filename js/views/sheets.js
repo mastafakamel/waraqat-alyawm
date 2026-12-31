@@ -154,11 +154,12 @@ function habitDetailHtml(h, s, ui) {
 function habitDetSheet(k, s, ui) {
   const h = activeHabitGroups(s.settings).flatMap((g) => g.items).find((x) => x.k === k);
   if (!h || !habitHasDetail(h)) return null;
+  const ok = +s.day[k] === 2; // الدوسة الطويلة بتفتح الشاشة من غير ما تعلّم
   const what = h.workout ? 'نوع التمرين ووقته' : h.numU ? `كام ${esc(h.numU)}` : 'الرقم';
   return {
     label: h.n,
-    head: head(`${esc(h.n)}: اتسجلت ✓`),
-    body: `<p class="note" style="margin:0">سجّل ${what} بالمرة، أو اقفل لو مش عايز. والعادة متسجلة «تم» في الحالتين.</p>
+    head: head(ok ? `${esc(h.n)}: اتسجلت ✓` : esc(h.n)),
+    body: `<p class="note" style="margin:0">سجّل ${what}${ok ? ' بالمرة، أو اقفل لو مش عايز. والعادة متسجلة «تم» في الحالتين.' : '. ولو عملتها، علّم عليها «تم» من «اليوم».'}</p>
       ${habitDetailHtml(h, s, ui)}`,
     foot: done,
   };

@@ -232,7 +232,7 @@ export function renderTime(s, ui, ctx = {}) {
       </section>`;
   }).join('');
 
-  const now = ctx.now ?? Date.now();
+  const now = ctx.at ?? Date.now(); // وقت حقيقي: ctx.now دقايق اليوم، فكان السؤال ده مابيظهرش أبداً
   const fu = isToday ? pendingFollowUp(s.day, now) : null;
   return `${isToday && box ? lineBox(s, box, catMap, followUp(fu, now)) : ''}
     ${brushBar}${periodsHtml}

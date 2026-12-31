@@ -1,7 +1,7 @@
 // main.js — تشغيل ورقة اليوم. كل الدوسات والكتابة بتتسمع هنا من مكان واحد (event delegation).
 
 import {
-  state, subscribe, loadDay, setK, setMany, setKOn, setManyOn, saveCategoryHours, flush, loadLists, refreshToday, addIdea, addTask, getDayData,
+  state, subscribe, loadDay, setK, setMany, setManyOn, saveCategoryHours, flush, loadLists, refreshToday, addIdea, addTask, getDayData,
   patchItem, removeItem, restoreItem, allDays, setMetric, addItem, patchSettings, hooks,
 } from './store.js';
 import { exportFile, importFile } from './backup.js';
@@ -10,14 +10,14 @@ import { journalEditor, journalChoice, journalArchiveSheet, journalRows, storage
 import { analysisPanel, memoryEditSheet, memoryNotes, previewLine, journalOmissionLine, safetyCard } from './views/journal-ai.js';
 import { buildJournalDigest, journalPlanProject, riskCheck, approvedSummaries, journalId } from './journal.js';
 import { rangePresets, validRange, firstLogged, countLogged, evidenceIds, estTokens } from './insight.js';
-import { LIMITS, digestBudget, buildRangeDigest, newReportData, runRangeReport, reportStage, lastReportOf } from './report.js';
+import { LIMITS, digestBudget, buildRangeDigest, carryEdits, newReportData, runRangeReport, reportStage, lastReportOf } from './report.js';
 import { rangePickSheet, rangeCountLine, rangeReviewSheet, rangeSizeLine, reportSheet, reportsListSheet } from './views/report.js';
 import { changeMemory, memoryItems, saveAnalysis, saveProfile, updateAnalysis, updateJournalConfig, saveReport, updateReport, deleteReport, restoreReport } from './journal-store.js';
 import { PROFILE_SECTIONS, TONE_SUGGESTION, computedProfileLines, profileFilled, profileText } from './profile.js';
 import { profileSheet, profileCount } from './views/profile.js';
-import { decisionStatus, followUpLine, has, journalWeek, periodDay, dayKeyAt, daySlots, prayerSummary } from './logic.js';
+import { dayMovedOn, decisionStatus, followUpLine, has, journalWeek, periodDay, dayKeyAt, daySlots, prayerSummary } from './logic.js';
 import {
-  configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
+  QUOTA, configured, info as syncInfo, initSync, schedule, syncNow, signIn, signUp, resolveConflict, callFunction,
 } from './sync.js';
 import { askPersist, getDoc, changeDocs } from './db.js';
 import {
@@ -28,8 +28,8 @@ import {
   activeLifeAreas, lifeRoles, lifeSummary, isBacklogGoal, periodReviewState,
   TODAY_TASK_LIMIT, projectToFreeze, itemKind, itemStatus, shortDate, hasGoalTarget, canAddTodayTask, systemState,
   HABIT_NUMS, goalRange, goalsSummary, evalPeriodGoal,
-  minTarget, withMinDay, splitTaskTitle, lateTasks, reportNext, periodsFor, periodIndex,
-  currentExpenseIndex, canTransfer, rcState, debtPaid, debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, canDeleteAccount, fmtMoney,
+  minTarget, putBack, splitTaskTitle, lateTasks, reportNext, periodsFor, periodIndex,
+  currentExpenseIndex, periodOverlap, canTransfer, rcState, debtPaid, debtLeft, addDebtPay, addSvMove, svSaved, svPlan, acDefault, acNew, acReconcile, acDay, canDeleteAccount, fmtMoney,
 } from './logic.js';
 import { debtNewSheet, debtSheet, debtInfo, dirSeg } from './views/debts.js';
 import { rcSheet, rcFormHtml } from './views/recurring.js';
@@ -40,7 +40,7 @@ import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncF
 import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom } from './views/today.js';
 import { gameState, dayTotal } from './game.js';
 import { createLine } from './linedo.js';
-import { isNight, minsOn, safeUrl } from './line.js';
+import { isNight, minsOn, safeUrl, closeInProject, reopenInProject } from './line.js';
 import { dayLeft, daysLeft, judgeDay, lastWorth, lifeStep, pastLine } from './worth.js';
 import { dayBar, lifeInfo, lifeSheet } from './views/worth.js';
 import { corner, dayClosed, dayEnds, dayOpens, earned, flush as endFx, habitMarked, held, lineDone, lineStarted, prayed, spot } from './fx.js';
@@ -162,8 +162,10 @@ function cacheDay(key, patch) {
 /** يكتب مفتاح في أي يوم. */
 function writeDayKey(key, k, v) {
   if (key === state.cur) return setK(k, v);
+  const was = dayDataNow(key)[k];
   cacheDay(key, { [k]: v });
-  return setKOn(key, k, v);
+  // القيمة مبنية على الكاش: لو اليوم اتغيّر من تبويب تاني بنتجمع معاه، مش بنكتب فوقه
+  return setManyOn(key, { [k]: v }, undefined, { [k]: was });
 }
 // «كان المفروض» والـ ٣ حاجات: بتتحفظ بعد ٤٠٠ms من آخر حرف، أو أول ما تسيب الخانة
 const rvQueue = new Map(); // el → timer
@@ -213,6 +215,14 @@ function gameFor(chains) {
     today: state.today, cur: state.cur, active: ch.map((c) => c.project),
   });
 }
+/** فيه كلام في الخانة بس مش رقم: بتتعلّم حمرا، والرقم اللي كان محفوظ بيفضل (كان بيتمسح). */
+function badNumber(el, v) {
+  const bad = v === '' && !!el.value.trim();
+  el.toggleAttribute('aria-invalid', bad);
+  if (bad) el.setAttribute('aria-invalid', 'true');
+  return bad;
+}
+
 function sysNow() {
   return systemState(state.goals, state.tasks, state.settings, {
     days: allDaysSync(), metrics: state.metrics, today: state.today,
@@ -381,7 +391,7 @@ const line = createLine({
   },
 });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const sx = () => ({ configured: configured(), ...syncInfo, todayClosed: todayClosed() });
+const sx = () => ({ configured: configured(), quota: QUOTA, ...syncInfo, todayClosed: todayClosed() });
 const DRAFTS = ['taskin', 'ideain', 'iq', 'mamt', 'mdesc', 'iamt', 'idesc', 'linein'];
 
 const theme = new URLSearchParams(location.search).get('theme');
@@ -390,7 +400,7 @@ if (theme === 'light' || theme === 'dark') document.documentElement.dataset.them
 // ---------- الرسم ----------
 const TABS = {
   ideas: { shell: ideasShell, update: (v) => updateIdeas(v, state, ui) },
-  money: { shell: moneyShell, update: (v) => updateMoney(v, state, ui, allDays) },
+  money: { shell: moneyShell, update: (v) => updateMoney(v, state, ui, () => allDays({ checked: true })) },
 };
 let shown = null;
 
@@ -882,8 +892,10 @@ function journalError(error) {
 }
 
 // 2026-12-21: الشاشة دي بتاخد مكان «ملفي»، فمسودة الأقسام بتتحفظ لوحدها وبترجع لما «ملفي» يتفتح تاني
+let memOpen = null; // نص الملاحظة وهي بتتفتح: لو اتغيّرت من جهاز تاني وإنت بتعدّل، مابنكتبش فوقها
 function showMemoryEdit(id) {
   const item = memoryItems().find(x => x.id === id);
+  memOpen = item ? { id, text: item.text } : null;
   if (item) openSheet(memoryEditSheet(item));
 }
 
@@ -897,6 +909,10 @@ async function editMemory(b, action, id) {
   if (action === 'memedit' && !value) {
     keepDraft();
     return toastErr('اكتب اللي تحب تفتكره');
+  }
+  if (action === 'memedit' && memOpen?.id === id && memOpen.text !== item.text) {
+    keepDraft();
+    return toastErr('الملاحظة دي اتعدّلت من جهاز تاني وإنت فاتحها. اقفلها وافتحها تاني');
   }
   try { await changeMemory(item, value); } catch (err) {
     keepDraft();
@@ -1336,7 +1352,7 @@ function setDebtDir(dir) {
   ui.dbt.dir = dir === 'owed' ? 'owed' : 'owe';
   const who = sheetEl()?.querySelector('[data-role="dbwho"]');
   if (who) who.placeholder = ui.dbt.dir === 'owed' ? 'عند مين؟' : 'لمين؟';
-  updateView();
+  render(); // الاختيار نفسه جوه الشاشة، وupdateView بيرسم التاب اللي وراها بس
 }
 function saveDebtNew() {
   if (!ui.dbt || ui.dbt.id) return undefined;
@@ -1470,7 +1486,9 @@ function setAcName(v) {
   inp.value = v;
   sh.querySelector('[data-role="acbal"]')?.focus();
 }
+let acSaving = false;
 async function saveAcNew(form) {
+  if (acSaving) return undefined; // دوسة تانية والأولى لسه بتقرا الأيام: كانت بتعمل حسابين
   const nEl = form.querySelector('[data-role="acn"]');
   const n = (nEl?.value || '').trim();
   if (!n) {
@@ -1481,8 +1499,11 @@ async function saveAcNew(form) {
   const raw = (form.querySelector('[data-role="acbal"]')?.value || '').trim();
   const real = raw ? readMoney(raw) : 0;
   if (raw && real === '') return toastErr('اكتب الرصيد بمبلغ صحيح لحد قرشين');
-  const days = await daysForBalance();
-  if (!days) return;
+  acSaving = true;
+  let days;
+  try { days = await daysForBalance(); } finally { acSaving = false; }
+  if (!days || !form.isConnected) return undefined;
+  if (state.accounts.some((x) => x.n === n)) return toastErr(`فيه حساب اسمه «${n}» قبل كده`);
   const acc = acNew({ id: uid(), n, at: Date.now() }, real, acCtx(state, days), state.today);
   addItem('accounts', acc);
   requestClose();
@@ -1511,7 +1532,7 @@ async function reconcileAc(form) {
   inp.value = '';
   if (!r.diff) {
     // مظبوط: بنسجّل إنه اتطابق النهارده (حركة صفر مابتغيّرش الرصيد)
-    patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { id: uid(), d: state.today, a: 0 }] });
+    patchItem('accounts', acc.id, { adj: [...(acc.adj || []), { id: uid(), d: acDay(acc, state.today), a: 0 }] });
     return toast(`مظبوط ✓ ${acc.n} فيه ${fmtMoney(real)} ج`);
   }
   r.acc.adj.at(-1).id = uid();
@@ -1597,7 +1618,7 @@ function pickTr(side, id) {
   if (!ui.tr) return;
   ui.tr[side] = id;
   if (String(ui.tr.f) === String(ui.tr.t)) ui.tr.t = state.accounts.find((x) => String(x.id) !== String(ui.tr.f))?.id;
-  updateView();
+  render(); // updateView كان بيسيب الشاشة على «من/لـ» القديم، والتحويل بيتحفظ بالعكس
 }
 function saveTr(form) {
   if (!ui.tr) return undefined;
@@ -1816,8 +1837,9 @@ function doRc(b) {
     return inp?.focus();
   }
   const got = 'get' in b.dataset;
+  const st = rcState(it, allDaysSync(), state.today);
+  if (it.k !== 'inst' && !(got ? st.get : st.need)) return undefined; // اتسجّل خلاص، والزرار لسه ماتشالش
   if (it.k === 'inst') {
-    const st = rcState(it, allDaysSync(), state.today);
     if (!st.need || a > st.a) return toastErr(`المستحق للقسط ده ${fmtMoney(st.need ? st.a : 0)} ج`);
   }
   const field = RC_FIELD[it.k];
@@ -1894,6 +1916,7 @@ function openTaskEdit(id, { postpone = false } = {}) {
   else if (t.due === tom) when = 'tomorrow';
   else if (t.due) when = 'date';
   ui.te = { id: t.id, t: t.t, when, date: postpone ? tom : t.due || tom, pri: !!t.pri, cat: t.cat || '', goalId: t.goalId || '', postpone };
+  ui.te.was = { t: t.t, due: t.due || '', pri: !!t.pri, cat: t.cat || '', goalId: t.goalId || '' };
   openSheet({ ...taskEditSheet(t, ui.te, state), draft: `task:${t.id}`, onClose: () => { ui.te = null; } });
 }
 
@@ -1908,8 +1931,12 @@ function refreshTaskEditSheet() {
   for (const b of sh.querySelectorAll('[data-act="tegoal"]')) b.setAttribute('aria-pressed', String(b.dataset.id) === String(ui.te.goalId));
 }
 
+/** الخانات اللي غيّرتها إنت بس. الباقي بيفضل زي ما هو دلوقتي، حتى لو اتعدّل من جهاز تاني والشاشة مفتوحة. */
+const changedOnly = (was, now) => Object.fromEntries(Object.entries(now).filter(([k, v]) => (v || '') !== (was?.[k] || '')));
+
 function saveTaskEdit() {
   if (!ui.te) return;
+  if (!state.tasks.some((x) => String(x.id) === String(ui.te.id))) return toastErr('المهمة دي اتمسحت من جهاز تاني');
   const sh = sheetEl();
   const txt = (sh?.querySelector('[data-role="tetxt"]')?.value || '').trim();
   if (!txt) {
@@ -1922,17 +1949,17 @@ function saveTaskEdit() {
   const chk = due && due <= state.today ? canAddTodayTask(state.tasks, state.today, ui.te.id) : { ok: true };
   if (!chk.ok) {
     const tid = ui.te.id;
-    patchItem('tasks', tid, { t: txt, pri: !!ui.te.pri, cat: ui.te.cat || undefined, goalId: ui.te.goalId || undefined });
+    patchItem('tasks', tid, changedOnly(ui.te.was, { t: txt, pri: !!ui.te.pri, cat: ui.te.cat || undefined, goalId: ui.te.goalId || undefined }));
     ui.te = null;
     ui.tswap = { id: tid, t: txt };
     openSheet({ ...taskLimitSheet(ui.tswap, chk.open), onClose: () => { ui.tswap = null; } });
     return;
   }
-  patchItem('tasks', ui.te.id, {
+  patchItem('tasks', ui.te.id, changedOnly(ui.te.was, {
     t: txt, due, pri: !!ui.te.pri,
     cat: ui.te.cat || undefined,
     goalId: ui.te.goalId || undefined,
-  });
+  }));
   requestClose();
   toast('اتحفظ تعديل المهمة');
 }
@@ -1984,11 +2011,12 @@ function addIdeaFromForm(form, text) {
 function openIdeaEdit(id) {
   const it = state.ideas.find((x) => String(x.id) === String(id));
   if (!it) return;
-  ui.ie = { id: it.id, t: it.t, c: it.c };
+  ui.ie = { id: it.id, t: it.t, c: it.c, was: { t: it.t, c: it.c } };
   openSheet({ ...ideaEditSheet(it, ui.ie, state), draft: `idea:${it.id}`, onClose: () => { ui.ie = null; } });
 }
 function saveIdeaEdit() {
   if (!ui.ie) return;
+  if (!state.ideas.some((x) => String(x.id) === String(ui.ie.id))) return toastErr('الفكرة دي اتمسحت من جهاز تاني');
   const sh = sheetEl();
   const txt = (sh?.querySelector('[data-role="ietxt"]')?.value || '').trim();
   if (!txt) {
@@ -1996,7 +2024,7 @@ function saveIdeaEdit() {
     sh?.querySelector('[data-role="ietxt"]')?.focus();
     return;
   }
-  patchItem('ideas', ui.ie.id, { t: txt, c: ui.ie.c });
+  patchItem('ideas', ui.ie.id, changedOnly(ui.ie.was, { t: txt, c: ui.ie.c }));
   requestClose();
   toast('اتحفظ تعديل الفكرة');
 }
@@ -2194,6 +2222,7 @@ async function mergeTimeCatForm() {
   try {
     if (!await saveCategoryHours(changes, catsBefore.filter(x => x.id !== from))) return;
   } catch { return toastErr('فيه تعديلات جديدة. جرّب الدمج تاني.'); }
+  if (ui.tbrush === from) ui.tbrush = target.id; // الفرشاة مابتفضلش على مجال اتمسح
   openSettings('cats');
   refreshDaysCache();
   const hrsTxt = n ? `${fmtHours(n / 2)} في ${fmtDays(changes.length)}` : 'مفيش ساعات';
@@ -2217,6 +2246,7 @@ function deleteTimeCatForm() {
   if (!ui.tcf?.origId) return;
   const before = structuredClone(state.settings.timeCats);
   patchSettings({ timeCats: before.filter((x) => x.id !== ui.tcf.origId) });
+  if (ui.tbrush === ui.tcf?.origId) ui.tbrush = activeTimeCats(state.settings)[1]?.id || 'work';
   openSettings('cats');
   toast('اتمسح المجال', 'رجّع', () => patchSettings({ timeCats: before }));
 }
@@ -2307,6 +2337,15 @@ function savePeriodForm() {
   const to = (sh?.querySelector('[data-role="pfto"]')?.value || f.to || '').trim();
   if (!from || !to || from > to) {
     toastErr('تاريخ البداية لازم يبقى قبل النهاية');
+    return;
+  }
+  // فترتين على نفس اليوم: واحدة منهم بس بتبان. الفترة الشغّالة اللي بدأت قبلها بتتقفل لوحدها تحت
+  const old = f.id ? findPeriod(f.id) : null;
+  const closing = f.id ? null : periodOf(state.periods, from);
+  const clash = old && old.from === from && old.to === to ? null
+    : periodOverlap(state.periods.filter((x) => !(closing && x.id === closing.id && x.from < from)), { id: f.id, from, to });
+  if (clash) {
+    toastErr(`الأيام دي داخلة في فترة تانية (${periodLabel(clash)}). غيّر التاريخ، أو عدّل الفترة دي نفسها`);
     return;
   }
   const name = (sh?.querySelector('[data-role="pfname"]')?.value ?? f.name ?? '').trim();
@@ -2409,10 +2448,14 @@ function togglePeriodStep(pid, sid) {
 function deletePeriodStep(pid, sid) {
   const p = findPeriod(pid);
   if (!p?.goal || !Array.isArray(p.goal.steps)) return;
-  const before = structuredClone(p.goal.steps);
-  const steps = p.goal.steps.filter((x) => String(x.id) !== String(sid));
-  patchItem('periods', pid, { goal: { ...p.goal, steps } });
-  toast('اتمسحت الخطوة', 'رجّع', () => patchItem('periods', pid, { goal: { ...p.goal, steps: before } }));
+  const i = p.goal.steps.findIndex((x) => String(x.id) === String(sid));
+  if (i < 0) return;
+  const gone = p.goal.steps[i];
+  patchItem('periods', pid, { goal: { ...p.goal, steps: p.goal.steps.filter((x) => x !== gone) } });
+  toast('اتمسحت الخطوة', 'رجّع', () => {
+    const goal = findPeriod(pid)?.goal;
+    if (goal) patchItem('periods', pid, { goal: { ...goal, steps: putBack(goal.steps, gone, i) } });
+  });
 }
 
 function addPeriodStep(form) {
@@ -2586,6 +2629,7 @@ let rrPick = null; // { from, to, days, firstDay }
 let rrReview = null; // { from, to, n, built }
 let rrBusy = null; // { id, stage, until }
 let rrTimer = 0;
+let rrSeq = 0; // آخر مرة النص اتبنى: القديم اللي يوصل متأخر بيترمي
 
 const rrDoc = (id) => journal.reports.find(d => d.id === id) || null;
 const rrOpenId = () => sheetEl()?.querySelector('[data-rrdoc]')?.dataset.rrdoc || '';
@@ -2607,13 +2651,24 @@ async function rrReady() {
   if (state.sync === 'signedout') return toastErr(aiError({ signedOut: true })), false;
   if (!journal.ready && !(await refreshJournal())) return false;
   refreshToday();
-  await flush();
+  if (await flush() === false) return toastErr(aiError({ code: 'storage' })), false;
   return true;
+}
+
+/** كل الأيام للتقرير، أو null (ورسالة) لو التخزين مش بيتقري: أحسن من تقرير عن أيام ناقصة. */
+async function rrDays() {
+  try {
+    return await allDays({ checked: true });
+  } catch {
+    toastErr(aiError({ code: 'storage' }));
+    return null;
+  }
 }
 
 async function openRangePick(from = '', to = '') {
   if (!await rrReady()) return;
-  const days = await allDays();
+  const days = await rrDays();
+  if (!days) return;
   const presets = rangePresets(state.today);
   const last3 = presets.find(p => p.id === 'last3');
   rrPick = { from: from || rrPick?.from || last3.from, to: to || rrPick?.to || last3.to, days, firstDay: firstLogged(days) };
@@ -2648,22 +2703,30 @@ function rangeDigest(from, to, days, include) {
   });
 }
 
-async function openRangeReview(from, to, include = {}) {
+/** carry: { box, built } لما بتغيّر مربع: تعديلاتك بتتنقل للنص الجديد، ولو الشاشة اتقفلت أو غيّرت تاني النتيجة دي بتترمي. */
+async function openRangeReview(from, to, include = {}, carry = null) {
+  const seq = ++rrSeq;
+  const stale = () => seq !== rrSeq || (carry && sheetEl()?.querySelector('[data-role="rrtext"]') !== carry.box);
   if (!await rrReady()) return;
-  const days = await allDays();
+  const days = await rrDays();
+  if (!days || stale()) return;
   const check = validRange(from, to, { today: state.today, firstDay: firstLogged(days) });
   if (!check.ok) return toastErr(rangeCountLine(check, 0));
   const built = rangeDigest(check.from, check.to, days, include);
   rrPick = { ...rrPick, from: check.from, to: check.to, days, firstDay: firstLogged(days) };
   rrReview = { from: check.from, to: check.to, n: check.n, built };
-  openSheet(rangeReviewSheet({ from: check.from, to: check.to, n: check.n, text: built.text, meta: built.meta }));
+  const text = carry ? carryEdits(carry.built, carry.box.value, built.text) : built.text;
+  openSheet(rangeReviewSheet({ from: check.from, to: check.to, n: check.n, text, meta: { ...built.meta, chars: text.length, tokens: estTokens(text) } }));
 }
 
-function rangeIncludeChanged() {
+async function rangeIncludeChanged() {
   const sh = sheetEl();
   if (!sh || !rrReview) return;
   const include = Object.fromEntries([...sh.querySelectorAll('[data-role="rrinc"]')].map(el => [el.value, el.checked]));
-  return openRangeReview(rrReview.from, rrReview.to, include);
+  // الإرسال مقفول لحد ما النص الجديد يجهز، عشان اللي قفلته دلوقتي مايتبعتش من النص القديم
+  const send = sh.querySelector('[data-act="rrsend"]');
+  if (send) send.disabled = true;
+  await openRangeReview(rrReview.from, rrReview.to, include, { box: sh.querySelector('[data-role="rrtext"]'), built: rrReview.built.text });
 }
 
 function rangeTextInput(el) {
@@ -2685,8 +2748,9 @@ function startRrTimer() {
   }, 1000);
 }
 
-/** بيشغّل التقرير من مكانه (جديد، أو «كمّل الجزء التاني»). كل جزء بيتحفظ أول ما يوصل. */
-async function runRange(data, doc = null) {
+/** بيشغّل التقرير من مكانه (جديد، أو «كمّل الجزء التاني»). كل جزء بيتحفظ أول ما يوصل.
+ *  back: بيرجّع شاشة المراجعة بنفس النص لو مفيش أي جزء وصل. */
+async function runRange(data, doc = null, back = requestClose) {
   if (rrBusy) return;
   let cur = doc;
   // التقرير بيتحفظ زي «اللي في بالي». ولو لسه مااخترتش، على الجهاز بس لحد ما تختار
@@ -2721,7 +2785,7 @@ async function runRange(data, doc = null) {
   } catch (e) {
     if (e?.message === 'journal-conflict' || e?.message === 'journal-id') journalError(e);
     else toastErr(cur?.data.parts?.a ? `الجزء الأول اتحفظ، والتاني ماكملش: ${rangeError(e)}` : rangeError(e));
-    if (!cur && sheetEl()?.querySelector('[data-rrwaiting]')) requestClose();
+    if (!cur && sheetEl()?.querySelector('[data-rrwaiting]')) back();
   } finally {
     clearInterval(rrTimer);
     rrBusy = null;
@@ -2731,7 +2795,7 @@ async function runRange(data, doc = null) {
 }
 
 async function sendRange() {
-  if (rrBusy || !rrReview) return undefined;
+  if (rrBusy || !rrReview || sheetEl()?.querySelector('[data-act="rrsend"]')?.disabled) return undefined;
   const text = sheetEl()?.querySelector('[data-role="rrtext"]')?.value ?? '';
   if (text.trim().length < 10 || text.length > LIMITS.maxDigest) return toastErr('النص اللي هيتبعت لازم يكون من ١٠ لـ ١٦٠٠٠ حرف');
   if (!evidenceIds(text).size) return toastErr('النص مافيهوش أدلة [E1]…، فالتقرير مش هيقدر يشاور على حاجة');
@@ -2742,8 +2806,13 @@ async function sendRange() {
   const { from, to, n, built } = rrReview;
   const m = built.meta;
   const data = newReportData({ from, to, n, text, include: m.include, omitted: m.omitted.map(o => o.id), compressed: m.compressed });
+  const review = rrReview;
   rrReview = null;
-  return runRange(data);
+  rrSeq += 1;
+  return runRange(data, null, () => {
+    rrReview = review;
+    openSheet(rangeReviewSheet({ from, to, n, text, meta: { ...m, chars: text.length, tokens: estTokens(text) } }));
+  });
 }
 
 /** اللي اخترته من التقرير بيتسجّل فيه، عشان التقرير الجاي يعرف حصل فيه إيه (decisionStatus). */
@@ -2863,6 +2932,7 @@ async function rangeClick(b) {
 }
 
 // ---------- التنقل ----------
+let liveDay = ''; // اليوم المفتوح لما كان هو «النهارده» (مش يوم فات فتحته بإيدك)
 async function goTo(key) {
   if (!key || key === state.cur) return !!key;
   try {
@@ -2871,6 +2941,7 @@ async function goTo(key) {
     toastErr('ماقدرتش أفتح اليوم ده. جرّب تاني.');
     return false;
   }
+  liveDay = key === state.today ? key : '';
   refreshDaysCache();
   window.scrollTo(0, 0);
   return true;
@@ -3206,6 +3277,7 @@ function openFilterEdit(id) {
     p,
     kind,
     st: itemStatus(g) === 'frozen' ? 'frozen' : 'active',
+    done: !!g.done, // خلصان: التعديل مايفتحوش تاني غير لو اخترت «شغّال» أو «مجمّد» بنفسك
     t: g.t || '',
     why: g.why || '',
     outcome: g.outcome || '',
@@ -3315,7 +3387,7 @@ function saveFilterSheet() {
   // ٣. هدف (ليه؟) — اختيارياً بقياس تقدّم تلقائي أو عدّاد يدوي
   if (f.kind === 'goal') {
     const why = (sh?.querySelector('[data-role="fltwhy"]')?.value ?? f.why ?? '').trim();
-    const payload = { kind: 'goal', p: f.p, t, why: why || undefined, st: f.st, done: false };
+    const payload = { kind: 'goal', p: f.p, t, why: why || undefined, ...(f.done ? {} : { st: f.st, done: false }) };
     if (f.track && f.track !== 'none') {
       const target = readNumber(sh?.querySelector('[data-role="flttarget"]')?.value ?? f.target);
       if (!target || target <= 0) {
@@ -3368,18 +3440,18 @@ function saveFilterSheet() {
   }
 
   let frozenOld = null;
-  if (f.st === 'active') frozenOld = makeRoomForProject(f.id || '');
+  if (f.st === 'active' && !f.done) frozenOld = makeRoomForProject(f.id || '');
 
   if (f.id) {
     const old = findGoal(f.id);
     patchItem('goals', f.id, {
       kind: 'project', p: f.p, parentId: parentId || undefined, t,
-      outcome: outcome || undefined, min: min || undefined, url: url || undefined, pri: !!f.pri, st: f.st, f: f.st === 'active',
-      m: old?.m || 'steps', done: false,
-      ...(f.st === 'active' && itemStatus(old) !== 'active' ? { decOn: state.today } : {}),
+      outcome: outcome || undefined, min: min || undefined, url: url || undefined, pri: !!f.pri, m: old?.m || 'steps',
+      ...(f.done ? {} : { st: f.st, f: f.st === 'active', done: false }),
+      ...(!f.done && f.st === 'active' && itemStatus(old) !== 'active' ? { decOn: state.today, dAt: undefined } : {}),
     });
     requestClose();
-    if (f.st === 'active') {
+    if (f.st === 'active' && !f.done) {
       state.tab = 'tasks';
       ui.planView = 'now';
       render();
@@ -3446,6 +3518,9 @@ function freezeGoal(id) {
   toast(`اتجمّد «${g.t}» (مش ممسوح)`, 'رجّع', () => patchItem('goals', id, prev));
 }
 
+/** مشروع بيبدأ أو بيرجع دلوقتي: decOn بيديله أسبوع قبل ما «الخطة» تسأل عليه «قرّر». */
+const startedNow = () => ({ st: 'active', f: true, done: false, dAt: undefined, decOn: state.today });
+
 function unfreezeGoal(id) {
   const g = findGoal(id);
   if (!g) return;
@@ -3459,7 +3534,7 @@ function unfreezeGoal(id) {
     openSheet(projectSwapSheet(g, victim));
     return;
   }
-  patchItem('goals', id, { st: 'active', f: true, done: false, dAt: undefined, decOn: state.today });
+  patchItem('goals', id, startedNow());
   if (isSheetOpen()) requestClose();
   state.tab = 'tasks';
   ui.planView = 'now';
@@ -3471,7 +3546,7 @@ function doProjectSwap(incomingId) {
   const g = findGoal(incomingId);
   if (!g) return;
   const oldTitle = makeRoomForProject(incomingId);
-  patchItem('goals', incomingId, { st: 'active', f: true, done: false, dAt: undefined, decOn: state.today });
+  patchItem('goals', incomingId, startedNow());
   requestClose();
   state.tab = 'tasks';
   ui.planView = 'now';
@@ -3726,7 +3801,7 @@ function reviewActivate(id) {
   if (!g) return;
   if (itemKind(g) === 'project') {
     makeRoomForProject(id);
-    patchItem('goals', id, { st: 'active', f: true, done: false });
+    patchItem('goals', id, startedNow());
     toast(`بدأ مشروع «${g.t}» دلوقتي ✓`);
   } else {
     patchItem('goals', id, { st: 'active', done: false });
@@ -3793,14 +3868,12 @@ function doMinimum(gid) {
   const sys = sysNow();
   const ch = [sys.activeChain, ...(sys.extraActiveProjects || [])].find((x) => x && String(x.project.id) === String(gid));
   const tg = minTarget(g, ch?.openTasks || []);
-  const before = { steps: structuredClone(g.steps), minDays: g.minDays ? [...g.minDays] : undefined };
-  const patch = { minDays: withMinDay(g.minDays, day) };
+  const step = !tg.custom && tg.step ? tg.step : null;
+  const { patch, had } = closeInProject(g, step?.id, day, { step: !!step });
   let marked = '';
   let taskUndo = null;
-  if (!tg.custom && tg.step) {
-    patch.steps = g.steps.map((s) => (String(s.id) === String(tg.step.id) ? { ...s, done: true, doneOn: day } : s));
-    marked = tg.step.t;
-  } else if (!tg.custom && tg.task) {
+  if (step) marked = step.t;
+  else if (!tg.custom && tg.task) {
     patchItem('tasks', tg.task.id, { done: true, dAt: Date.now(), dDay: day });
     taskUndo = tg.task.id;
     marked = tg.task.t;
@@ -3810,7 +3883,8 @@ function doMinimum(gid) {
   const sid = patch.steps && day === state.today ? tg.step.id : null;
   if (sid) line.stepChanged(gid, sid, true);
   toast(marked ? `اتعلّمت «${marked}» في الخطة ✓` : 'الحد الأدنى اتعمل ✓', 'رجّع', () => {
-    patchItem('goals', gid, before);
+    const now = findGoal(gid);
+    if (now) patchItem('goals', gid, reopenInProject(now, step?.id, day, had));
     if (sid) line.stepChanged(gid, sid, false);
     if (taskUndo) patchItem('tasks', taskUndo, { done: false, dAt: undefined, dDay: undefined });
   });
@@ -3840,8 +3914,9 @@ function applyTomorrow(nx, { after = null, quiet = false } = {}) {
   return writeTomorrow({ ...nx, after }, quiet);
 }
 function writeTomorrow(nx, quiet = false) {
-  const next = { nextp: nx.what, npAmt: nx.amt || '', npAt: nx.at || '', npWhere: nx.where || '', npGid: '', npSid: '' };
+  const next = { nextp: nx.what, npAmt: nx.amt || '', npAt: nx.at || '', npWhere: nx.where || '', npWhen: '', npGid: '', npSid: '' };
   const before = Object.fromEntries(Object.keys(next).map((k) => [k, state.day[k] ?? '']));
+  if (state.cur === state.today) line.typed();
   setMany(next);
   haptic('done');
   nx.after?.();
@@ -3912,9 +3987,11 @@ function splitTask(id) {
 function deleteGoalStep(gid, sid) {
   const g = findGoal(gid);
   if (!g || !Array.isArray(g.steps)) return;
-  const before = structuredClone(g.steps);
-  patchItem('goals', gid, { steps: g.steps.filter((s) => String(s.id) !== String(sid)) });
-  toast('اتمسحت الخطوة', 'رجّع', () => patchItem('goals', gid, { steps: before }));
+  const i = g.steps.findIndex((s) => String(s.id) === String(sid));
+  if (i < 0) return;
+  const gone = g.steps[i];
+  patchItem('goals', gid, { steps: g.steps.filter((s) => s !== gone) });
+  toast('اتمسحت الخطوة', 'رجّع', () => patchItem('goals', gid, { steps: putBack(findGoal(gid)?.steps, gone, i) }));
 }
 function addGoalStep(form) {
   const gid = form.dataset.gid;
@@ -3993,12 +4070,12 @@ function ideaToGoal(id) {
 
 // ---------- الدوسات ----------
 document.addEventListener('click', async (e) => {
-  if (e.target.id === 'ov') return requestClose();
+  if (e.target.id === 'ov') return requestClose({ dismiss: true });
   const b = e.target.closest('button');
   if (!b) return;
   if (b.closest('.yd-box') && line.justSwapped()) return;
   if (!b.matches('.ht')) endFx(); // دوسة جديدة: أي حركة شغّالة بتخلص في لحظتها
-  if ('close' in b.dataset) return requestClose();
+  if ('close' in b.dataset) return requestClose({ dismiss: true });
 
   const rg = b.closest('[data-rate]');
   if (rg && b.dataset.v) {
@@ -4313,7 +4390,7 @@ document.addEventListener('click', async (e) => {
     case 'mnext': return moveMonth(1);
     case 'mnow': ui.month = state.today; return moveMonth(0);
     case 'calstart':
-      requestClose();
+      requestClose({ dismiss: true });
       refreshToday();
       return line.act(b);
     case 'wprev': return goTo(addDays(state.cur, -7));
@@ -4582,6 +4659,7 @@ document.addEventListener('click', async (e) => {
     case 'fltst':
       if (ui.flt) {
         ui.flt.st = b.dataset.v === 'frozen' ? 'frozen' : 'active';
+        ui.flt.done = false;
         ui.flt.swapTaskId = '';
         updateFilterSheet(sheetEl(), ui.flt, sysNow(), state, false);
       }
@@ -4936,7 +5014,8 @@ document.addEventListener('click', async (e) => {
     case 'nremotetest':
       try {
         const r = await sendRemoteTest();
-        return toast(r?.sent ? 'اتبعَت إشعار من السيرفر ✓' : 'مفيش اشتراك متسجّل على السيرفر، فعّله تاني');
+        return r?.sent ? toast('اتبعَت إشعار من السيرفر ✓')
+          : toastErr(r?.total ? 'خدمة الإشعارات رفضت الإرسال. اقفل إشعارات الخلفية وافتحها تاني' : 'مفيش اشتراك متسجّل على السيرفر، فعّله تاني');
       } catch (err) {
         return toastErr(err.message || 'فشل اختبار السيرفر');
       }
@@ -5013,10 +5092,16 @@ const FORMS = {
   addideacat: (f) => addSettingChip(f, 'newideacat', 'ideaCats', 'التصنيف'),
   playadd: addPlay,
 };
+let lastSubmit = { act: '', at: -1e9 };
 document.addEventListener('submit', (e) => {
-  const fn = FORMS[e.target.dataset.act];
+  const { act } = e.target.dataset;
+  const fn = FORMS[act];
   if (!fn) return;
   e.preventDefault();
+  // دوستين ورا بعض: بعد الأولى الخانة بتفضى، و«سدّد» الفاضية معناها «سدّد الباقي كله»
+  const at = performance.now();
+  if (act === lastSubmit.act && at - lastSubmit.at < 500) return;
+  lastSubmit = { act, at };
   fn(e.target);
 });
 
@@ -5169,6 +5254,7 @@ document.addEventListener('input', (e) => {
   }
   if (el.dataset.m) {
     const v = el.dataset.type === 'num' ? readNumber(el.value) : el.value;
+    if (badNumber(el, v)) return undefined;
     return setMetric(el.dataset.m, typeof v === 'string' && !v.trim() ? '' : v);
   }
   if (ui.mo && role === 'mooth') { ui.mo.other = el.value; return undefined; }
@@ -5193,14 +5279,20 @@ document.addEventListener('input', (e) => {
   if (!k) return undefined;
   const t = el.dataset.type;
   let v = el.value;
-  if (t === 'num') v = readNumber(v);
+  if (t === 'num') {
+    v = readNumber(v);
+    if (badNumber(el, v)) return undefined;
+  }
   else if (t === 'hrs' || t === 'dig') v = toEn(v).trim();
   else if (t === 'dur') {
     const d = readDuration(v);
     if (v.trim() && !d) return updateOutputs(sheetEl(), state);
     v = d;
   }
-  if (k === 'nextp') setMany({ nextp: v, npGid: '', npSid: '' });
+  if (k === 'nextp') {
+    if (state.cur === state.today) line.typed();
+    setMany({ nextp: v, npGid: '', npSid: '' });
+  }
   else setK(k, v);
   return undefined;
 });
@@ -5227,7 +5319,7 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && isSheetOpen()) requestClose();
+  if (e.key === 'Escape' && isSheetOpen()) requestClose({ dismiss: true });
   const el = e.target;
   if (e.key !== 'Enter' || e.isComposing || !el.matches?.('input.fld') || el.form || !el.closest('.sheet')) return;
   e.preventDefault();
@@ -5239,7 +5331,7 @@ document.addEventListener('keydown', (e) => {
   else if (ui.laf) saveLifeAreaForm();
   else if (ui.pf) savePeriodForm();
   else if (ui.te) saveTaskEdit();
-  else { el.blur(); requestClose(); }
+  else { el.blur(); requestClose({ dismiss: true }); }
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -5249,23 +5341,29 @@ document.addEventListener('visibilitychange', () => {
     line.hidden();
   }
   else {
-    const was = state.today;
     refreshToday();
     line.shown();
     drainDay();
     // صحيت والتطبيق لسه مفتوح من امبارح: بيفتحلك صفحة النهارده، إلا لو كنت بتكتب حاجة
-    if (state.today !== was && state.cur === was && !writing && !isSheetOpen()) goTo(state.today);
-    else if (state.tab === 'time') render();
+    // مقارنة بـ liveDay مش بـ state.today: مؤقّت النص ساعة بيحدّث «النهارده» والتطبيق في الخلفية
+    if (!rollDay() && state.tab === 'time') render();
     scheduleNotifSync();
   }
 });
+/** اليوم قلب والشاشة مفتوحة على امبارح: بتنقل لصفحة النهارده، إلا وإنت بتكتب (وبتتجرّب تاني كل ٥ دقايق). */
+function rollDay() {
+  const el = document.activeElement;
+  if (!dayMovedOn(state.cur, liveDay, state.today) || writing || isSheetOpen() || el?.dataset?.k || el?.dataset?.m) return false;
+  goTo(state.today);
+  return true;
+}
 function refreshAtHalfHour() {
   const now = new Date();
   const wait = (30 - now.getMinutes() % 30) * 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 100;
-  setTimeout(() => { refreshToday(); if (state.tab === 'time') render(); refreshAtHalfHour(); }, wait);
+  setTimeout(() => { refreshToday(); if ((document.hidden || !rollDay()) && state.tab === 'time') render(); refreshAtHalfHour(); }, wait);
 }
 refreshAtHalfHour();
-setInterval(() => { if (!document.hidden) drainDay(); }, 3e5);
+setInterval(() => { if (!document.hidden) { drainDay(); rollDay(); } }, 3e5);
 window.addEventListener('beforeunload', e => {
   if (writing?.busy || ['failed', 'conflict', 'saving', 'memory'].includes(state.status)) {
     e.preventDefault();
@@ -5314,6 +5412,7 @@ initBidi(document.body);
     ui.icat = state.settings.ideaCats.at(-1) || 'تاني';
     ui.tbrush = activeTimeCats(state.settings)[1]?.id || 'work';
     await loadDay(state.today);
+    liveDay = state.cur;
   } catch {
     $('#view').innerHTML = '<section class="card pad" role="alert"><p>مش قادر أقرأ بياناتك. جرّب تفتح التطبيق تاني من غير ما تمسح بيانات المتصفح.</p><button type="button">إعادة المحاولة</button></section>';
     $('#view button').onclick = () => location.reload();
@@ -5330,7 +5429,7 @@ initBidi(document.body);
   hooks.saved = () => schedule();
   hooks.journalChanged = refreshJournal;
   await refreshJournal();
-  hooks.daysPulled = () => refreshDaysCache();
+  hooks.daysPulled = () => { loadWindow(); return refreshDaysCache(); };
   await initSync();
   await refreshDaysCache();
 })();

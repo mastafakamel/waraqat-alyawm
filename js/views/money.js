@@ -73,6 +73,9 @@ function incListHtml(day) {
   return `<div class="explist" style="margin-top:4px">${rows}${legRow}</div>`;
 }
 
+/** قراية الأيام فشلت: من غير أرقام أحسن من رصيد محسوب على النهارده بس. */
+const UNREAD = '<p class="empty-s" role="alert">ماقدرتش أقرا الأيام اللي فاتت، فالأرقام هنا متوقفة. اقفل التطبيق وافتحه تاني، وبياناتك زي ما هي.</p>';
+
 export function updateMoney(root, s, ui, loadDays) {
   const spent = root.querySelector('[data-out="spent"]');
   if (!spent) return;
@@ -89,6 +92,10 @@ export function updateMoney(root, s, ui, loadDays) {
       if (myAll !== sumToken) return;
       setHtml(root.querySelector('[data-out="macct"]'), accountsSection(s, days));
       setHtml(root.querySelector('[data-out="mrc"]'), rcSection(s, days));
+    }).catch(() => {
+      if (myAll !== sumToken) return;
+      setHtml(root.querySelector('[data-out="macct"]'), UNREAD);
+      setHtml(root.querySelector('[data-out="mrc"]'), '');
     });
     return;
   }
@@ -168,23 +175,29 @@ export function updateMoney(root, s, ui, loadDays) {
       today: s.today,
       end: periodEnd || monthEnd(s.today),
     }) : null;
+    const bigEl = spent.querySelector('.mv-big');
+    const subEl = root.querySelector('[data-out="mavg"]');
+    subEl?.classList.remove('warn', 'ok');
     if (allow) {
-      const big = {
+      const bigAllow = {
         ok: varTotal ? `مسموحلك <b>${fmtNum(allow.left)} ج</b> كمان النهارده` : `مسموحلك <b>${fmtNum(allow.allow)} ج</b> النهارده`,
         full: `صرفت <b>${fmtNum(varTotal)} ج</b>، ده مسموح النهارده بالظبط`,
         over: `صرفت <b>${fmtNum(varTotal)} ج</b>، أكتر من مسموح النهارده بـ ${fmtNum(-allow.left)} ج`,
         cap: varTotal ? `صرفت <b>${fmtNum(varTotal)} ج</b> النهارده، والسقف كان خلص` : 'السقف خلص، فأي صرف النهارده زيادة',
       }[allow.state];
-      const bigEl = spent.querySelector('.mv-big');
-      if (bigEl) bigEl.innerHTML = big;
-      const subEl = root.querySelector('[data-out="mavg"]');
+      if (bigEl) bigEl.innerHTML = bigAllow;
       if (subEl) {
         const dTxt = allow.dLeft === 1 ? 'آخر يوم' : `${fmtNum(allow.dLeft)} يوم`;
-        subEl.textContent = allow.state === 'cap' ? `السقف ${fmtNum(budget)} ج، وعدّيته بـ ${fmtNum(-allow.rem)} ج`
+        subEl.textContent = allow.state === 'cap' ? `السقف ${fmtNum(budget)} ج، ${sum.remaining < 0 ? `وعدّيته بـ ${fmtNum(-sum.remaining)} ج` : 'وخلص بالظبط'}`
           : varTotal ? `${cats.join('، ')}، من ${fmtNum(allow.allow)} ج مسموح النهارده`
             : `فاضل ${fmtNum(allow.rem)} ج لـ ${dTxt}، والمسموح بيتحسب كل يوم من اللي فاضل`;
       }
+    } else if (bigEl?.dataset.allow) {
+      // السقف اتشال: الجملة ترجع لأصلها. setHtml فوق مابيعملهاش، لأن نصه هو ماتغيّرش
+      bigEl.innerHTML = big;
+      if (subEl) subEl.textContent = [...expByCat(s.day)].map(([c, v]) => `${c} ${fmtNum(v)}`).join('، ');
     }
+    if (bigEl) bigEl.dataset.allow = allow ? '1' : '';
 
     // ترتيب التصنيفات في الفورم بعدد مرات التسجيل في آخر ٣٠ يوم (مش بالمبلغ، ومش بيبدأ من الصفر أول الشهر)
     const order = expCatsByUse(days, addDays(s.today, -29), s.today);
@@ -245,7 +258,7 @@ export function updateMoney(root, s, ui, loadDays) {
       ${sum.cats.length
         ? `<div class="sum-bars">${sum.cats.map(([c, v]) => `<div class="br"><span>${esc(c)}</span><span class="br-t"><i style="width:${Math.max(3, Math.round((v / max) * 100))}%"></i></span><span class="br-v">${fmtShort(v)}</span></div>`).join('')}</div>`
         : '<p class="empty-s" style="padding:0;text-align:right">لسه مفيش مصاريف.</p>'}`);
-  });
+  }).catch(() => { if (my === sumToken) setHtml(root.querySelector('[data-out="sum"]'), UNREAD); });
 }
 
 export { addDays };

@@ -15,7 +15,11 @@ import { checkSyncData, sameData, uploadDocs } from './sync-docs.js';
 import { isJournalId } from './journal.js';
 import { state, emit, flush, loadLists, loadDay, hooks } from './store.js';
 
-const QUOTA = 400; // طلبات في اليوم
+// طلبات في اليوم: حماية من لفّة بتكرر نفسها، مش حصة. كل حفظة حوالي ٣ طلبات، فـ ٤٠٠ كانت بتخلص في يوم تسجيل عادي.
+// نفس الرقم مكتوب في sw.js (tests/connection.test.js بيتأكد).
+export const QUOTA = 2000;
+// 2026-12-31: طلب مابيردش كان بيسيب المزامنة «بيزامن» لحد ما تقفل التطبيق. الدالة نفسها بتاخد لحد دقيقتين
+export const TIMEOUT = { sync: 60_000, fn: 160_000 };
 const isData = id => /^day\/\d{4}-\d{2}-\d{2}$/.test(id) ||
   (id.startsWith('list/') && (id === 'list/settings' || LIST_NAMES.includes(id.slice(5)) || isJournalId(id)));
 let URL_ = SUPABASE_URL;
@@ -82,7 +86,8 @@ async function api(path, { method = 'GET', body, auth = true, headers: extra = {
     retryAtMidnight();
     throw err('quota', { capped: true });
   }
-  const res = await fetch(`${URL_}${path}`, { method, headers, signal, body: body ? JSON.stringify(body) : undefined });
+  const limit = signal || AbortSignal.timeout(path.startsWith('/functions/') ? TIMEOUT.fn : TIMEOUT.sync);
+  const res = await fetch(`${URL_}${path}`, { method, headers, signal: limit, body: body ? JSON.stringify(body) : undefined });
   if (!res.ok) {
     let msg = `${res.status}`;
     let code = '';
@@ -111,22 +116,41 @@ function toSession(r, email) {
   };
 }
 
+/** الجلسة خلصت بجد: الشاشة كلها تعرف، مش بس اللي طلب. */
+function ended() {
+  info.email = '';
+  set('signedout');
+  return err('signed out', { signedOut: true });
+}
+
+// الخلفية (sw.js) أو طلب تاني ممكن يكون جدّد الجلسة قبلنا: نكمّل بالجديدة بدل ما نخرّجك
+async function newerToken(previous) {
+  const cur = await meta('session');
+  return cur && cur.access_token !== previous && cur.expires_at - 60_000 > Date.now() ? cur.access_token : '';
+}
+
 async function accessToken(signal) {
   let s = await meta('session');
-  if (!s) throw err('signed out', { signedOut: true });
+  if (!s) throw ended();
   if (Date.now() > s.expires_at - 60_000) {
+    const previous = s.access_token;
     try {
       const r = await api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token }, auth: false, signal });
-      const previous = s.access_token;
       s = toSession(r, s.email);
       const saved = await putDoc({ id: 'local/session', data: s, updatedAt: Date.now(), dirty: 0 },
         { accept: current => current?.data?.access_token === previous });
-      if (!saved) throw err('session changed', { signedOut: true });
+      if (!saved) {
+        const token = await newerToken(previous);
+        if (token) return token;
+        throw ended();
+      }
     } catch (e) {
       if (e.status === 400 || e.status === 401) {
+        const token = await newerToken(previous);
+        if (token) return token;
         await putDoc({ id: 'local/session', data: null, updatedAt: Date.now(), dirty: 0 },
-          { accept: current => current?.data?.access_token === s.access_token });
-        throw err('signed out', { signedOut: true });
+          { accept: current => current?.data?.access_token === previous });
+        throw ended();
       }
       throw e;
     }
@@ -217,12 +241,25 @@ function clean(r) {
 const matches = (current, d) => current?.updatedAt === d.updatedAt && current.syncedAt === d.syncedAt
   && current.dirty === d.dirty && sameData(current.data, d.data);
 
+/**
+ * اتعدّل على الجهاز والرد لسه في السكة: التعديل الجديد مبني على اللي اترفع (d)، مش على الأصل القديم.
+ * من غير كده، مسح حاجة في اللحظة دي كان بيتفهم «ماتغيّرتش»، والمزامنة الجاية ترجّعها.
+ */
+function rebase(d, r) {
+  return changeDocs([d.id], docs => {
+    const cur = docs.get(d.id);
+    if (!cur?.dirty || cur.syncedAt !== d.syncedAt || !sameData(cur.base, d.base)) return [];
+    return [{ ...cur, ...(isJournalId(d.id) ? {} : { base: d.data }), ...(sameData(d.data, r.data) ? { syncedAt: r.synced_at } : {}) }];
+  }, { durable: false });
+}
+
 async function push(changed) {
   const dirty = (await allDocs('', { checked: true })).filter(d => d.dirty && isData(d.id));
   info.remaining = dirty.length;
   await uploadDocs(api, dirty, async (d, r) => {
     const saved = await putDoc(clean(r), { accept: current => matches(current, d) });
     if (saved) info.remaining--;
+    else await rebase(d, r);
     if (saved && (!sameData(d.data, r.data) || +r.updated_at !== d.updatedAt)) changed.push(d.id);
   }, noteConflict);
 }
@@ -321,7 +358,7 @@ function retryAtMidnight() {
 export async function syncNow() {
   if (!configured()) { set('off'); return state.sync; }
   const s = await meta('session');
-  if (!s) { set('signedout'); return state.sync; }
+  if (!s) { info.email = ''; set('signedout'); return state.sync; }
   info.email = s.email;
   if (!navigator.onLine) { set('offline'); return state.sync; }
   if (running) {
@@ -351,7 +388,7 @@ export async function syncNow() {
       if (!await meta('session')) set('signedout');
       else if (e.capped) set('capped');
       else if (e.signedOut) set('signedout');
-      else if (!navigator.onLine || e instanceof TypeError) set('offline'); // TypeError = fetch مقدرش يوصل
+      else if (!navigator.onLine || e instanceof TypeError || e?.name === 'TimeoutError') set('offline'); // TypeError = fetch مقدرش يوصل
       else set('error', e.message);
     } finally {
       running = null;

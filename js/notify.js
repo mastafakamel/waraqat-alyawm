@@ -76,7 +76,6 @@ export async function syncPinnedTasks(tasks = state.tasks, today = state.today, 
     }
     const sig = `${today}|${built.firstDue}|${built.count}|${built.firstId}|${built.body}`;
     if (!force && sig === lastPinSig) return true;
-    lastPinSig = sig;
     await reg.showNotification(built.title, {
       body: built.body,
       icon: 'icons/icon-192.png',
@@ -90,6 +89,7 @@ export async function syncPinnedTasks(tasks = state.tasks, today = state.today, 
       actions: built.actions,
       data: taskAction(built, today),
     });
+    lastPinSig = sig; // بعد ما ظهر فعلاً: اللي فشل بيتجرّب تاني
     return true;
   } catch {
     return false;
@@ -150,7 +150,8 @@ export async function toggleTasksPin() {
     await setLocalPrefs({ paused: false });
   }
   patchSettings({ notify: { ...state.settings.notify, tasksPin: next } });
-  await syncPinnedTasks(state.tasks, state.today, state.settings, { force: true });
+  const shown = await syncPinnedTasks(state.tasks, state.today, state.settings, { force: true });
+  if (next && !shown) throw new Error('اتفعّلت، بس الإشعار ماظهرش دلوقتي. هنجرّب تاني مع أول تغيير في المهام');
   return next;
 }
 

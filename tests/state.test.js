@@ -135,7 +135,7 @@ test('حالتي: الأنماط بتطلع بترتيب أسئلتك ولما �
   const by = Object.fromEntries(lines.map((l) => [l.id, l]));
   assert.match(by.lowWhen.lead, /بعد الضهر/);
   assert.match(by.lowWhen.text, /٢ من ٥/);
-  assert.match(by.sleep.lead, /أقل من ٧ ساعات/);
+  assert.match(by.sleep.lead, /أقل من ٦:٣٠/);
   assert.match(by.lowWhy.lead, /نوم قليل/);
   assert.match(by.distWhen.lead, /من ٩ م لـ ١١ م/);
   assert.match(by.distWhy.lead, /الموبايل|مماطلة/);

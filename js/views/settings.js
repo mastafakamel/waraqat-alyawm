@@ -4,7 +4,7 @@
 import {
   STAR_ITEMS, CORE_KEYS, PERIOD_GOAL_KINDS, TIME_CAT_COLORS, periodsFor, activeHabits, activeLifeAreas, isBacklogGoal,
   periodOf, periodDay, periodLabel, evalPeriodGoal, groupMetrics, metricDesc,
-  fmtNum, fmt12, fmtDays, fmtRemTime, settingsConflicts,
+  fmtNum, fmtMoney, fmt12, fmtDays, fmtRemTime, settingsConflicts,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { LOOKS, look } from '../look.js';
@@ -16,6 +16,8 @@ const cnt = (n) => (n ? fmtNum(n) : '');
 const ofCnt = (a, b) => `${a ? fmtNum(a) : 'لسه'} من ${fmtNum(b)}`;
 
 const TIME_ICONS = [['moon', 'قمر'], ['brief', 'شغل'], ['book', 'كتاب'], ['move', 'طريق'], ['heart', 'قلب'], ['star', 'نجمة'], ['rest', 'راحة'], ['distract', 'تشتيت'], ['home', 'بيت'], ['target', 'هدف']];
+
+const COLOR_NAMES = { sleep: 'أزرق', work: 'بني', learn: 'لبني', move: 'رمادي', health: 'أخضر', deen: 'تركواز', rest: 'رملي', distract: 'أحمر' };
 
 // ---------- كارت «تحدّي الفترة» في «الخطة» ----------
 export function periodCardToday(p, ev, s) {
@@ -50,8 +52,8 @@ export function periodCardToday(p, ev, s) {
   // تحدّي مشروع (خطوات الفترة القديمة، أو مشروع من «الخطة»): «X من Y خطوة» والجاية
   const stepsLike = ev.kind === 'project' && (ev.source === 'steps' || !!ev.projectId);
   const valHtml = stepsLike
-    ? `${fmtNum(ev.cur)} <small>من ${fmtNum(ev.target)} خطوة</small>`
-    : `${fmtNum(ev.cur)} <small>/ ${fmtNum(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}</small>`;
+    ? `${fmtMoney(ev.cur)} <small>من ${fmtMoney(ev.target)} خطوة</small>`
+    : `${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}</small>`;
 
   const footText = stepsLike && ev.nextStep
     ? `الجاية: <b>${esc(ev.nextStep)}</b>`
@@ -103,7 +105,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
   let goalHtml = '';
   if (ev) {
     const showTick = !ev.ended && ev.timePct > 0 && ev.timePct < 100;
-    const valStr = `${fmtNum(ev.cur)} / ${fmtNum(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}`;
+    const valStr = `${fmtMoney(ev.cur)} / ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}`;
 
     let controls = '';
     if (!ev.ended) {
@@ -121,7 +123,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
         controls = `<div class="g-manrow"><span>التقدّم الحالي</span>
           <div class="g-manbtns">
             <button type="button" class="wk-nav" data-act="pgdec" data-id="${id}" aria-label="نقص واحد">−</button>
-            <b>${fmtNum(ev.cur)} ${esc(ev.unit)}</b>
+            <b>${fmtMoney(ev.cur)} ${esc(ev.unit)}</b>
             <button type="button" class="wk-nav" data-act="pginc" data-id="${id}" aria-label="زوّد واحد">${ic(P.plus)}</button>
           </div></div>`;
       }
@@ -133,7 +135,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
     }
 
     const stepsBox = ev.kind === 'project' && ev.source === 'steps' ? `<div class="blk">
-        <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(ev.cur)} من ${fmtNum(ev.target)}</span></div>
+        <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtMoney(ev.cur)} من ${fmtMoney(ev.target)}</span></div>
         ${ev.steps?.length ? `<div class="list">${ev.steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
           <button class="tk-c" type="button" data-act="pgstep" data-id="${id}" data-sid="${esc(st.id)}" aria-pressed="${!!st.done}" aria-label="${esc(st.t)}"><i>${st.done ? ic(P.check) : ''}</i></button>
           <div class="tk-m"><span class="tk-t"><bdi>${esc(st.t)}</bdi></span></div>
@@ -336,7 +338,8 @@ export function habitFormSheet(hf, s) {
 export function timeCatFormSheet(tcf, cats = []) {
   const editing = !!tcf.origId;
   // الدمج للمجالات اللي إنت عاملها بس: الأساسية (نوم، شغل، تشتيت…) الأحكام مبنية عليها
-  const others = editing && tcf.custom ? cats.filter((c) => c.id !== tcf.origId && c.on !== false) : [];
+  // ومش في النوم: النوم بيتحسب من «نمت وصحيت»، فالساعات المنقولة مش هتدخل في رقمه
+  const others = editing && tcf.custom ? cats.filter((c) => c.id !== tcf.origId && c.id !== 'sleep' && c.on !== false) : [];
   return {
     label: editing ? 'تعديل مجال وقت' : 'مجال وقت جديد',
     head: `<h2>${editing ? 'تعديل مجال وقت' : 'مجال وقت جديد'}</h2>`,
@@ -347,7 +350,7 @@ export function timeCatFormSheet(tcf, cats = []) {
         <div class="picks">${TIME_ICONS.map(([id, l]) => `<button class="bchip" type="button" data-act="tcfico" data-v="${id}" data-keep aria-pressed="${tcf.icon === id}"><span class="bic">${ico(id)}</span><span>${l}</span></button>`).join('')}</div>
       </div>
       <div><span class="lbl">اللون</span>
-        <div class="picks">${TIME_CAT_COLORS.map((c) => `<button class="bchip tc-${c}" type="button" data-act="tcfcol" data-v="${c}" data-keep aria-pressed="${tcf.color === c}"><i class="cdot"></i><span>${c}</span></button>`).join('')}</div>
+        <div class="picks">${TIME_CAT_COLORS.map((c) => `<button class="bchip tc-${c}" type="button" data-act="tcfcol" data-v="${c}" data-keep aria-pressed="${tcf.color === c}"><i class="cdot"></i><span>${COLOR_NAMES[c]}</span></button>`).join('')}</div>
       </div>${others.length ? `
       <div class="tc-merge"><span class="lbl">ادمجه في مجال تاني</span>
         <p class="hint">لو هو نفس حاجة مجال تاني: ساعاته في كل الأيام هتتنقل للمجال اللي تختاره، وبعدها «${esc(tcf.name)}» يتمسح.</p>
@@ -366,7 +369,7 @@ export function pastPeriodsSheet(s, days = []) {
   const past = (s.periods || []).filter((p) => p.id !== curP?.id).sort((a, b) => b.from.localeCompare(a.from));
   const rows = past.map((p) => {
     const ev = evalPeriodGoal(p, { days, metrics: s.metrics, goals: s.goals, tasks: s.tasks, today: s.today, settings: s.settings });
-    const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : `${fmtNum(ev.pct)}٪`}</span>` : '';
+    const badge = ev ? `<span class="g-pct ${ev.status}">${ev.succeeded ? 'نجحت ✓' : ev.isCap && ev.cur > ev.target ? 'عدّى السقف' : `${fmtNum(ev.pct)}٪`}</span>` : '';
     return `<button class="srow srow-b" type="button" data-act="pdetail" data-id="${esc(p.id)}" style="width:100%;padding-inline:14px">
         <span class="m"><b>${esc(p.name || periodLabel(p))}</b><span>${periodLabel(p)}${ev ? `، ${esc(ev.title)}` : ''}</span></span>
         ${badge}
@@ -408,7 +411,7 @@ function syncCard(s, sx) {
     ok: at ? `آخر مزامنة الساعة ${at}.` : 'متزامن.',
     busy: 'بيزامن دلوقتي…',
     offline: 'مستني النت. كل حاجة محفوظة على الجهاز، وهتترفع لوحدها أول ما النت يرجع.',
-    capped: `وصلت لحد ٤٠٠ طلب النهارده في المتصفح ده. ${sx.remaining ? `باقي ${fmtNum(sx.remaining)} مستند للرفع. ` : ''}بياناتك على الجهاز، وهنحاول تاني بعد نص الليل أو أول ما تفتح التطبيق.`,
+    capped: `وصلت لحد ${fmtNum(sx.quota)} طلب النهارده في المتصفح ده. ${sx.remaining ? `باقي ${fmtNum(sx.remaining)} مستند للرفع. ` : ''}بياناتك على الجهاز، وهنحاول تاني بعد نص الليل أو أول ما تفتح التطبيق.`,
     error: sx.conflict ? 'في تعديلين مختلفين على نفس المستند. اختار النسخة المناسبة بعد المراجعة.'
       : `المزامنة ماكملتش (${esc(sx.error)}). جرّب «زامن دلوقتي» بعد مراجعة الاتصال أو حالة Supabase.`,
   }[s.sync] || '';
@@ -444,11 +447,11 @@ function pushCard(s, ps) {
   }
   if (ps.subscribed) {
     return `<div class="pad"><b>إشعارات الخلفية شغالة على الجهاز ده ✓</b>
-      <span>هتوصلك في ميعاد كل عادة (لو لسه ماعملتهاش) + ملخص الصبح وقفلة اليوم، وتقدر تعلّم منها من برّه التطبيق.</span>
+      <span>هتوصلك في ميعاد كل عادة (لو لسه ماعملتهاش)، ومعاها سطر النهارده ونص اليوم والقفلة، وتقدر تعلّم منها من برّه التطبيق.</span>
       <div class="btns"><button class="pri" type="button" data-act="nremotetest">جرّب إشعار من السيرفر</button><button type="button" data-act="npushoff">وقف على الجهاز ده</button></div></div>`;
   }
-  return `<div class="pad"><b>إشعارات أوقات العادات والملخص</b>
-    <span>فعّلها على موبايلك عشان التطبيق ينبّهك في وقت كل عادة حتى وهو مقفول، ومعاها زرار «✓ عملتها» من برّه التطبيق، وملخص الصبح وقفلة اليوم.</span>
+  return `<div class="pad"><b>إشعارات العادات والسطر والقفلة</b>
+    <span>فعّلها على موبايلك عشان التطبيق ينبّهك في وقت كل عادة حتى وهو مقفول، ومعاها زرار «✓ عملتها» من برّه التطبيق، وسطر النهارده ونص اليوم والقفلة.</span>
     <div class="btns"><button class="pri" type="button" data-act="npushon">فعّل إشعارات الموبايل</button><button type="button" data-act="nlocaltest">جرّب محلي</button></div></div>`;
 }
 
@@ -556,7 +559,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
       <div class="blk-h"><span>مقاييسك المخصصة</span><button class="addb" type="button" data-act="mform">${ic(P.plus)}مقياس</button></div>
       ${mGroups.map(([a, ms]) => `<div class="grp"><span>${esc(a)}</span><span>${cnt(ms.length)}</span></div>
         <div class="card">${ms.map((m) => `<div class="srow${m.on ? '' : ' off'}">
-          <button class="srow-b" type="button" data-act="mform" data-id="${esc(m.id)}"><span class="m"><b>${esc(m.n)}</b><span>${metricDesc(m)}</span></span></button>
+          <button class="srow-b" type="button" data-act="mform" data-id="${esc(m.id)}"><span class="m"><b>${esc(m.n)}</b><span>${esc(metricDesc(m))}</span></span></button>
           <button class="sw" type="button" role="switch" data-act="mtoggle" data-id="${esc(m.id)}" aria-checked="${!!m.on}" aria-label="${esc(m.n)}: يبان في اليوم"><i></i></button>
         </div>`).join('')}</div>`).join('')}
       ${mGroups.length ? '' : '<p class="hint">لسه مفيش مقاييس. دوس "+ مقياس" فوق.</p>'}

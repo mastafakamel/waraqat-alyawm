@@ -614,7 +614,7 @@ export function renderToday(s, ctx = {}) {
   });
   const tasks = verdict.tasks ? `<section class="v-list" aria-label="مهام النهارده">${vRow(verdict.tasks, ready)}</section>` : '';
   // خريطة اليوم أول حاجة في «اليوم»: فوق الغرف، وفي «وقتك ضيق؟» كمان. وبعد غياب بتبقى محطتين بس
-  const map = dayRoad(ctx.game, { isToday, back: isToday && ctx.line?.src === 'back' });
+  const map = dayRoad(ctx.game, { isToday, back: isToday && ctx.line?.src === 'back', rescue: isToday && !!s.day.rescue });
   if (isToday && s.day.rescue) return `${map}${rescueView(s, ctx, minItems, `${tasks}${prayersSection(s, ctx.prayPick)}`)}`;
   const night = isNight(s.day, s.cur, { today: s.today, now: ctx.now ?? 720 });
   const room = dayRoom(ctx.room, night);

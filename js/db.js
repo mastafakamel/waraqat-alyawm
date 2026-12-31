@@ -4,6 +4,7 @@
 const DB_NAME = 'waraqa';
 const STORE = 'docs';
 let dbPromise = null;
+let opened = false;
 let memory = null; // لو IndexedDB مش متاح (وضع خاص قديم مثلاً) بنحفظ في الذاكرة وبنقول ده
 
 function open() {
@@ -12,16 +13,34 @@ function open() {
     if (!('indexedDB' in globalThis)) return reject(new Error('no-idb'));
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      opened = true;
+      // 2026-12-31: المتصفح ممكن يقفل القاعدة والتطبيق مفتوح. ننسى الاتصال القديم، والعملية الجاية تفتح واحد جديد
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => { dbPromise = null; db.close(); };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   }).catch((e) => {
-    memory = new Map();
+    // اشتغلت قبل كده في الجلسة دي: يبقى عطل مؤقت، ومانحوّلش للذاكرة (كانت هتبان فاضية)
+    if (opened) dbPromise = null;
+    else memory = new Map();
     throw e;
   });
   return dbPromise;
 }
 
-function tx(mode, fn) {
+function tx(mode, fn, again = true) {
+  return run(mode, fn).catch((e) => {
+    // الاتصال مقفول من غير ما يقول: المعاملة مابدأتش أصلاً، فإعادتها مرة واحدة آمنة
+    if (!again || e?.name !== 'InvalidStateError') throw e;
+    dbPromise = null;
+    return tx(mode, fn, false);
+  });
+}
+
+function run(mode, fn) {
   return open().then(
     (db) => new Promise((resolve, reject) => {
       const t = db.transaction(STORE, mode);

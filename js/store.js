@@ -2,7 +2,7 @@
 // والكتابة في IndexedDB بتحصل بعد 600ms من آخر تعديل (ومفيش زرار حفظ).
 
 import { getDoc, changeDocs, allDocs, isMemoryOnly } from './db.js';
-import { dayKeyAt, uid, normalizeSettings, LIST_NAMES, normalizeSpending, validFinancialData } from './logic.js';
+import { dayKeyAt, uid, normalizeSettings, LIST_NAMES, normalizeSpending, validFinancialData, hourSlots, packHour } from './logic.js';
 
 // "النهارده" = اليوم المنطقي (بيبدأ من ساعة بداية اليوم في الإعدادات، افتراضياً ٤ الفجر)
 export const state = {
@@ -43,7 +43,11 @@ const SAVE_DELAY = 600;
 const pending = new Map();
 // آخر حالة قراها التبويب. بنقارن المحتوى كمان لأن تبويبين ممكن يكتبوا في نفس المللي ثانية.
 const loaded = new Map();
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Postgres (jsonb) بيرجّع مفاتيح الـ JSON بترتيب تاني، فالمقارنة من غير ترتيب المفاتيح. من غيرها كل حاجة اتزامنت كانت بتبان «متغيّرة»
+const canonical = (data) => JSON.stringify(data, (_key, v) => v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+export const sameData = (a, b) => a === b || canonical(a) === canonical(b);
+const equal = sameData;
 const object = x => x && typeof x === 'object' && !Array.isArray(x);
 const keyed = xs => Array.isArray(xs) && xs.every(x => x?.id != null)
   && new Set(xs.map(x => String(x.id))).size === xs.length;
@@ -69,6 +73,21 @@ export function reconcile(base, mine, disk) {
   throw new Error('edit-conflict');
 }
 
+// الساعة اللي نصّيها زي بعض بتتخزن من غير b، فالدمج كان بيفهم «نص اتغيّر» على إنه «b اتمسح». بنفردها نصّين، ندمج، ونرجّعها
+function reconcileDay(base, mine, disk) {
+  if (equal(base, disk) || equal(mine, disk)) return mine;
+  if (equal(base, mine)) return disk;
+  const split = (d) => d?.hrs ? { ...d, hrs: Object.fromEntries(Object.entries(d.hrs).map(([h, e]) => {
+    const [a, b] = hourSlots(e);
+    return [h, { a, b }];
+  })) } : d;
+  const day = reconcile(split(base), split(mine), split(disk));
+  if (!day.hrs) return day;
+  const hrs = Object.entries(day.hrs).map(([h, x]) => [h, packHour(x.a, x.b)]).filter(([, e]) => e);
+  const { hrs: _split, ...rest } = day;
+  return hrs.length ? { ...rest, hrs: Object.fromEntries(hrs) } : rest;
+}
+
 // دفعتان لنفس البند في نفس اليوم قد تكونان تسجيلًا واحدًا من جهازين.
 // لو كل طرف أضاف حركة لا توجد عند الطرف الآخر نحتاج مراجعة قبل الجمع.
 export function reconcileDoc(id, base, mine, disk) {
@@ -82,7 +101,7 @@ export function reconcileDoc(id, base, mine, disk) {
       if (additions(mine[k], remote).some(key => incoming.has(key))) throw new Error('edit-conflict');
     }
   }
-  const data = normalizeSpending(id, reconcile(base, mine, disk));
+  const data = normalizeSpending(id, id.startsWith('day/') ? reconcileDay(base, mine, disk) : reconcile(base, mine, disk));
   if (!validFinancialData(id, data)) throw new Error('edit-conflict');
   return data;
 }
@@ -110,8 +129,8 @@ function setStatus(s) {
   }
 }
 
-function mark(id, data, patch = false, expected) {
-  pending.set(id, { data, patch, expected });
+function mark(id, data, patch = false, expected, base) {
+  pending.set(id, { data, patch, expected, base });
   if (!['failed', 'conflict'].includes(state.status)) setStatus('saving');
   clearTimeout(timer);
   timer = setTimeout(flush, SAVE_DELAY);
@@ -136,7 +155,7 @@ async function savePending() {
     const saved = await changeDocs([...batch.keys()], current => snapshot.map(([id, item]) => {
       const old = current.get(id);
       if (item.expected && !matches(old?.data, item.expected)) throw new Error('edit-conflict');
-      const data = item.patch ? normalizeSpending(id, applyPatch(old?.data, item.data))
+      const data = item.patch ? normalizeSpending(id, applyPatch(old?.data, rebaseKeys(item.data, item.base, old?.data)))
         : reconcileDoc(id, loaded.get(id) ?? viewOf(id), item.data, viewOf(id, old?.data));
       if (item.patch && !validFinancialData(id, data)) throw new Error('edit-conflict');
       return { id, data, ...syncOrigin(old), updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1), dirty: 1 };
@@ -223,7 +242,23 @@ function matches(data, expected) {
   return Object.entries(expected).every(([k, v]) => equal(data?.[k], v));
 }
 
-export async function setManyOn(key, patch, expected) {
+// rvw.next قايمة بالترتيب (٣ قواعد): بنفردها بأرقامها عشان قاعدتين اتكتبوا من تبويبين يتجمعوا
+const spreadRules = (r) => (object(r) && Array.isArray(r.next) ? { ...r, next: { ...r.next } } : r);
+const gatherRules = (r) => (object(r) && object(r.next)
+  ? { ...r, next: Array.from({ length: Math.max(0, ...Object.keys(r.next).map((i) => +i + 1)) }, (_, i) => r.next[i] ?? '') } : r);
+
+/** قيمة بُنيت على نسخة قديمة (base) من مفتاح: بتتدمج على اللي على الجهاز. ولو نفس الخانة اتغيّرت في الاتنين، اللي كتبته دلوقتي. */
+function rebaseKeys(patch, base, disk) {
+  const out = { ...patch };
+  for (const [k, was] of Object.entries(base || {})) {
+    if (!object(patch[k]) || !object(disk?.[k])) continue;
+    try { out[k] = gatherRules(reconcile(spreadRules(was), spreadRules(patch[k]), spreadRules(disk[k]))); } catch { /* نفس الخانة */ }
+  }
+  return out;
+}
+
+/** base: قيم المفاتيح اللي التعديل اتبنى عليها (لو جاية من كاش ممكن يكون قديم). */
+export async function setManyOn(key, patch, expected, base) {
   if (key === state.cur) {
     if (expected && !matches(state.day, expected)) return false;
     setMany(patch);
@@ -231,7 +266,7 @@ export async function setManyOn(key, patch, expected) {
   }
   const id = `day/${key}`;
   const previous = pending.get(id);
-  mark(id, { ...previous?.data, ...patch }, true, { ...expected, ...previous?.expected });
+  mark(id, { ...previous?.data, ...patch }, true, { ...expected, ...previous?.expected }, { ...base, ...previous?.base });
   return flush();
 }
 

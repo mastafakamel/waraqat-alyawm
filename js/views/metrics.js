@@ -30,7 +30,7 @@ function cell(m, v) {
     const st = +v || 0;
     return `<button class="mc tri-c v${st}" type="button" data-act="mtri" data-id="${id}" aria-label="${esc(m.n)}: ${val || 'فاضي'}"><span class="m">${name}<span class="v${st ? '' : ' none'}">${val || '—'}</span></span><i class="tbox" aria-hidden="true"></i></button>`;
   }
-  return `<button class="mc" type="button" data-act="medit" data-id="${id}" aria-label="${esc(m.n)}: ${val || 'فاضي'}"><span class="m">${name}<span class="v${val ? '' : ' none'}">${val ? `${esc(val)}${unit}` : '—'}</span></span></button>`;
+  return `<button class="mc" type="button" data-act="medit" data-id="${id}" aria-label="${esc(m.n)}: ${esc(val || 'فاضي')}"><span class="m">${name}<span class="v${val ? '' : ' none'}">${val ? `${esc(val)}${unit}` : '—'}</span></span></button>`;
 }
 
 /**
@@ -69,7 +69,7 @@ export function metricSheet(m) {
   return {
     label: m.n,
     head: `<h2>${esc(m.n)}</h2>`,
-    body: `<p class="note" style="margin:0">${metricDesc(m)}</p>${field}`,
+    body: `<p class="note" style="margin:0">${esc(metricDesc(m))}</p>${field}`,
     foot: '<button class="b-pri" type="button" data-close>تمام</button>',
   };
 }

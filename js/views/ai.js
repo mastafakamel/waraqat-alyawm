@@ -71,7 +71,7 @@ export function aiPreviewSheet(kind, digest) {
 }
 
 export function filterReportLines(digest, category) {
-  const pattern = category === 'money' ? /الفلوس|المصاريف|مصروف|صرف |دخل|صافي|ميزاني|جنيه|سقف المصروف|تحويش|ادخار|\bexp_cap\b/
+  const pattern = category === 'money' ? /الفلوس|البنود:|المصاريف|مصروف|صرف |دخل|صافي|ميزاني|جنيه|سقف المصروف|تحويش|ادخار|\bexp_cap\b/
     : /أهم حاجة|أولوية بكرة|تفاصيل الساعات|رفع طاقته|وطّى طاقته|اتعلم:|توتر:|قرار:|أجّل:|الناتج:|لحظات|أنماط محسوبة/;
   return String(digest).split('\n').filter(line => !pattern.test(line)).join('\n');
 }

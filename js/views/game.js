@@ -60,16 +60,19 @@ const GO = {
 };
 
 /** الطريق فوق «اليوم». بعد غياب يومين بيبقى محطتين بس: إنت هنا، و١٠ دقايق. */
-export function dayRoad(g, { isToday = true, back = false } = {}) {
+export function dayRoad(g, { isToday = true, back = false, rescue = false } = {}) {
   if (!g) return '';
   if (back) {
     return `<section class="gm gm-back" aria-label="الرجوع">${topo}<div class="gm-tr">${road(['here', 'now'], false)}
       <ol class="gm-path" style="--n:2"><li class="gm-st here"><span class="gm-ic">${ico('sun')}</span><span class="gm-n">إنت هنا</span></li>
       <li class="gm-st now dn"><button type="button" ${GO.next}><span class="gm-ic">${ic(P.flag)}</span><span class="gm-n">١٠ دقايق</span></button></li></ol></div></section>`;
   }
+  // من غير مشروع مفيش «الحد الأدنى» ينزله: «الخطة». و«وقتك ضيق؟» مالهاش غرفة قفلة: النوم
+  const go = (s) => (s.id === 'min' && s.state === 'none' ? 'data-act="tab" data-tab="tasks"'
+    : s.id === 'close' && rescue ? 'data-act="scroll" data-to="rescue-sleep"' : GO[s.id]);
   const mark = (s) => (s.id === 'close' ? ico('moon') : ic(P[s.icon]));
   const li = g.stations.map((s, i) => `<li class="gm-st ${s.state}${i % 2 ? ' dn' : ''}" data-st="${s.id}">
-      <button type="button" ${GO[s.id]} aria-label="${esc(`${s.name}: ${ST_WORD[s.state]}`)}">
+      <button type="button" ${go(s)} aria-label="${esc(`${s.name}: ${ST_WORD[s.state]}`)}">
         <span class="gm-ic" aria-hidden="true">${mark(s)}<span class="gm-ink">${s.id === 'close' ? ico('moon') : ic(P.check)}</span></span><span class="gm-n" aria-hidden="true">${esc(s.name)}</span>
       </button></li>`).join('');
   const n = g.day?.total || 0;
@@ -104,7 +107,7 @@ export function pointsSheet(g, { isToday = true } = {}) {
   const total = g.day?.total || 0;
   const got = g.badges.filter((b) => b.got).length;
   const week = `<div class="wk7"><p>حرّكت مشاريعك <b>${g.week.n ? `${fmtNum(g.week.n)} من آخر ٧ أيام` : 'آخر ٧ أيام'}</b></p>
-      <ol>${g.week.days.map((d) => `<li class="${d.on ? 'on' : ''}"><i aria-hidden="true">${d.on ? ic(P.check) : ''}</i><span>${WD[new Date(`${d.key}T12:00:00`).getDay()]}</span><span class="sr">${esc(longDate(d.key))}: ${d.on ? 'اتحرّكت' : 'من غير تسجيل'}</span></li>`).join('')}</ol>
+      <ol>${g.week.days.map((d) => `<li class="${d.on ? 'on' : ''}"><i aria-hidden="true">${d.on ? ic(P.check) : ''}</i><span>${WD[new Date(`${d.key}T12:00:00`).getDay()]}</span><span class="sr">${esc(longDate(d.key))}: ${d.on ? 'اتحرّكت' : 'من غير حركة'}</span></li>`).join('')}</ol>
       <small>اليوم اللي يفوت مابيصفّرش حاجة.</small></div>`;
   const list = parts.length
     ? `<section class="v-list gm-parts">${parts.map((x) => `<div class="v-row"><span class="v-n">${esc(x.label)}</span>${plus(x.xp, 'li')}</div>`).join('')}</section>`

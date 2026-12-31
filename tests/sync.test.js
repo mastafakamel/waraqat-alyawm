@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
 
-const { configure, signUp, signIn, syncNow, signOut, info, resolveConflict } = await import('../js/sync.js');
+const { configure, signUp, signIn, syncNow, signOut, info, resolveConflict, QUOTA } = await import('../js/sync.js');
 const { state, setK, flush, loadDay, hooks } = await import('../js/store.js');
 const { allDocs, getDoc, putDoc } = await import('../js/db.js');
 
@@ -144,7 +144,7 @@ test('حد الاستخدام بيوقف المزامنة وبيستأنف بع�
   await putDoc({ id: 'local/session', data: { access_token: 'acc', refresh_token: 'ref', expires_at: Date.UTC(2100, 0, 1), email: 'me@example.com' }, updatedAt: 1, dirty: 0 });
   const today = new Date();
   const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  await putDoc({ id: 'local/quota', data: { day: key, n: 400 }, updatedAt: 1, dirty: 0 });
+  await putDoc({ id: 'local/quota', data: { day: key, n: QUOTA }, updatedAt: 1, dirty: 0 });
   const pending = 'day/2026-12-16';
   await putDoc({ id: pending, data: { top: 'بانتظار الرفع' }, dirty: 1, updatedAt: 5 });
   const before = server.calls.length;

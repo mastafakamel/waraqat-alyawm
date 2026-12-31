@@ -22,6 +22,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const FRESH = 10 * 60000;
 /** غبت عن الورقة أكتر من كده: الإيصال بيتقفل. وأقل منه «رجّع» لسه قدامك. */
 const SETTLE = 5 * 60000;
+const sameHours = (a, b) => { const ks = new Set([...Object.keys(a), ...Object.keys(b)]); return [...ks].every((k) => JSON.stringify(hourSlots(a[k])) === JSON.stringify(hourSlots(b[k]))); };
 const blankUi = (key) => ({ key, just: '', rc: null, note: '', skipSleep: false, skipGap: null, edit: null, long: '', swap: false, tm: null, when: '', pre: null });
 /** «فاضل كذا يوم، والنهارده أولهم» و«امبارح قلت…» بيبانوا أول ٣ ساعات من صحيانك بس. */
 const MORNING = 180;
@@ -128,11 +129,21 @@ export function createLine(d) {
       ? slots.filter((x) => !hourSlots(d.dataOf(x.key)?.hrs?.[String(x.h)])[x.half].c).map((x) => ({ key: x.key, list: [[x.h, x.half]] }))
       : emptyRuns(slots, d.dataOf);
     for (const r of runs) {
-      const page = pages.get(r.key) || { key: r.key, before: structuredClone(d.dataOf(r.key)?.hrs || {}) };
+      const page = pages.get(r.key) || { key: r.key, c, note, runs: [], before: structuredClone(d.dataOf(r.key)?.hrs || {}) };
       page.after = applySpan(page.after || page.before, r.list, c, note, ds());
+      page.runs.push(r.list);
       pages.set(r.key, page);
     }
     return [...pages.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }
+  /** ساعات الصفحة وقت الكتابة نفسها. لو لوّنت حاجة بين الدوسة والكتابة، بتفضل، والتسجيل بياخد الفاضي بس. */
+  function hoursNow(p) {
+    const cur = d.dataOf(p.key)?.hrs || {};
+    if (!sameHours(cur, p.before)) {
+      p.before = structuredClone(cur);
+      p.after = p.runs.reduce((hrs, list) => applySpan(hrs, list.filter(([h, half]) => !hourSlots(hrs[String(h)])[half].c), p.c, p.note, ds()), p.before);
+    }
+    return packed(p.after);
   }
   const packed = (hrs) => (Object.keys(hrs).length ? hrs : '');
   async function sleepSync(p, from, to) {
@@ -165,14 +176,19 @@ export function createLine(d) {
       if (b.state === 'gap') x.skipGap = b.gap.from;
       Object.assign(x, { just: '', rc: null, note: '', long: '' });
       d.haptic('tap');
-      d.toTime();
-      const day = d.dataOf(state.today);
-      const saved = write(state.today, {
-        run: { at: Date.now(), t: l.t, g: l.g, s: l.s, ...(l.k ? { k: l.k } : {}) },
-        ...(b.state === 'heavy' ? { lnq: { ...day.lnq, heavy: 1 } } : {}),
-      });
-      d.started?.();
-      return saved;
+      const opened = d.toTime();
+      const at = Date.now();
+      const go = () => {
+        const day = d.dataOf(state.today);
+        const saved = write(state.today, {
+          run: { at, t: l.t, g: l.g, s: l.s, ...(l.k ? { k: l.k } : {}) },
+          ...(b.state === 'heavy' ? { lnq: { ...day.lnq, heavy: 1 } } : {}),
+        });
+        d.started?.();
+        return saved;
+      };
+      // من التقويم على يوم فات: صفحة النهارده تتفتح الأول، وإلا الكتابة بتمنع فتحها
+      return opened?.then ? opened.then(go) : go();
     },
     done: (el) => finish('done', null, el),
     part: (el) => finish('part', null, el),
@@ -224,8 +240,9 @@ export function createLine(d) {
         text: `نومك اتسجّل: ${spanText((g.w - g.s) / 30)}`,
         undo: async () => { await unpaint(pages); await write(key, was); },
       };
-      if (line()?.done) x.just = '';
-      for (const p of pages) { await write(p.key, { hrs: packed(p.after) }); await sleepSync(p, p.before, p.after); }
+      const l = line();
+      if (!l || l.done) x.just = '';
+      for (const p of pages) { await write(p.key, { hrs: hoursNow(p) }); await sleepSync(p, p.before, p.after); }
       // النوم اللي ساعاته كانت متلوّنة بحاجة تانية: المواعيد بتتكتب بإيدنا، فالورقة ماتسألش تاني
       if (!has(d.dataOf(key).wake)) await write(key, { sleep: hhmm(g.s), wake: hhmm(g.w) });
       return d.render();
@@ -240,7 +257,7 @@ export function createLine(d) {
         just: l && !l.done ? 'line' : '', note: 'فاضي دلوقتي؟',
         rc: { text: `${spanText(gap.n)} ${cat.name}، اتسجّلت`, undo: () => unpaint(pages) },
       });
-      for (const p of pages) await write(p.key, { hrs: packed(p.after) });
+      for (const p of pages) await write(p.key, { hrs: hoursNow(p) });
       return undefined;
     },
     split() {
@@ -273,7 +290,7 @@ export function createLine(d) {
       d.haptic('tap');
       const { pre } = u();
       // سطر بكرة اتختار خلاص من «الوقت»: الكلمة هي اللي بتقفل
-      if (pre && state.cur === state.today) return shut(pre.tm, pre.when, v);
+      if (pre && state.cur === state.today) return shut('tm' in pre ? pre.tm : closing().tm, pre.when, v);
       return write(state.cur, { worth: v });
     },
     unworth: () => write(state.cur, { worth: '' }),
@@ -293,7 +310,8 @@ export function createLine(d) {
     const day = d.dataOf(key);
     const keys = ['nextp', 'npGid', 'npSid', 'npWhen', 'npAmt', 'npAt', 'npWhere', 'closed', 'run', 'worth'];
     const before = Object.fromEntries(keys.map((k) => [k, day[k] ?? '']));
-    const same = tm && String(day.nextp || '').trim() === tm.t;
+    const wrote = String(day.nextp || '').trim();
+    const same = tm && (!wrote || wrote === tm.t); // «قد إيه وفين» من غير سطر مكتوب: تبع اللي اخترته
     const patch = {
       ...(tm ? { nextp: tm.t, npGid: tm.g, npSid: tm.s, npWhen: when } : {}),
       ...(tm && !same ? { npAmt: '', npAt: '', npWhere: '' } : {}),
@@ -337,18 +355,20 @@ export function createLine(d) {
       d.render();
     };
     const today = key === state.today;
+    // حتة من مشروع تاني بعد ما سطر اليوم خلص: السطر اللي خلص بيفضل هو سطر اليوم
+    const keep = kind === 'part' && has(day.npDone);
     Object.assign(x, {
-      just: !today ? '' : kind === 'done' ? 'done' : 'line', long: '', note: '',
+      just: !today ? '' : kind === 'done' ? 'done' : keep ? '' : 'line', long: '', note: '',
       rc: { text: kind === 'done' ? `خلّصت ${t.t}` : `عملت حتة${g ? '، والحد الأدنى اتحسب' : ''}`, undo },
     });
-    if (kind === 'part') x.note = 'مكانك محفوظ';
+    if (kind === 'part' && !keep) x.note = 'مكانك محفوظ';
     d.done({ el, kind, was, key, t }, () => {
       if (closed && Object.keys(closed.patch).length) patchItem('goals', t.g, closed.patch);
       if (task) patchItem('tasks', task.id, { done: true, dAt: now, dDay: key });
-      const fields = { ln, ...(kind === 'done' ? { npDone: '1' } : {}), ...(run ? { run: { ...day.run, end: now } } : {}) };
+      const fields = { ...(keep ? {} : { ln }), ...(kind === 'done' ? { npDone: '1' } : {}), ...(run ? { run: { ...day.run, end: now } } : {}) };
       const page = pages.find((p) => p.key === key);
-      write(key, { ...fields, ...(page ? { hrs: packed(page.after) } : {}) });
-      for (const p of pages) if (p.key !== key) write(p.key, { hrs: packed(p.after) });
+      write(key, { ...fields, ...(page ? { hrs: hoursNow(page) } : {}) });
+      for (const p of pages) if (p.key !== key) write(p.key, { hrs: hoursNow(p) });
     });
     return undefined;
   }
@@ -358,6 +378,12 @@ export function createLine(d) {
 
   return {
     line, box, closing,
+    /** كتبت سطر بكرة بإيدك (أو من تقرير): اللي كنت اخترته قبله مابيغلبوش. */
+    typed() {
+      const x = u();
+      Object.assign(x, { tm: null, swap: false });
+      if (x.pre) x.pre = { when: x.pre.when }; // السطر بيتقرا وقت القفلة
+    },
     async act(el) {
       if (busy) return;
       busy = true;

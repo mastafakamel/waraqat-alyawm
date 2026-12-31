@@ -2,7 +2,7 @@
 // كل كلام الموديل وكلامك بيعدّي من esc، فمفيش HTML بيتنفّذ. والقواعد من DESIGN.md: زرار أساسي واحد، و«امسح» لينك رمادي.
 
 import { esc } from '../ui.js';
-import { fmtNum, shortDate } from '../logic.js';
+import { fmtNum, fmtRemTime, shortDate } from '../logic.js';
 import { RANGE_SECTIONS, evidenceMap, reportStage, reportUsage, verdictWord } from '../report.js';
 import { safetyCard } from './journal-ai.js';
 
@@ -71,7 +71,7 @@ export function rangeReviewSheet(r) {
       <label class="f"><span class="lbl">ده اللي هيتبعت بالظبط<small class="lbl-h">تقدر تشيل أي سطر</small></span>
         <textarea class="fld" data-role="rrtext" rows="14" maxlength="16000" dir="auto" data-nobidi>${esc(r.text)}</textarea></label>
       <small data-rrsize aria-live="polite">${rangeSizeLine(m.chars, m.tokens, m.max)}</small>
-      <p class="note">التقرير على جزئين، بينهم حوالي دقيقة، وبياخد ٢ من حد النهارده.</p>`,
+      <p class="note">التقرير على جزئين، بينهم حوالي دقيقة، وبياخد ٢ من حد النهارده. ولو Groq كان مشغول بنعيد المحاولة مرة لوحدنا، وبتتحسب كمان.</p>`,
     foot: `<div class="foot2"><button class="b-sec" type="button" data-act="rrpick">رجوع</button>
       <button class="b-pri" type="button" data-act="rrsend">ابعت وحلّل</button></div>`,
   };
@@ -104,7 +104,7 @@ function partA(a, map, dropped) {
   const wins = a.wins.map((w) => cardHtml(`<b>${esc(w.title)}</b>${p('', w.detail)}${p('ليه نفع', w.why)}`, w.evidence, map)).join('');
   const misses = a.misses.map((w) => cardHtml(`<b>${esc(w.title)}</b>${p('', w.detail)}${p('السبب المحتمل', w.cause)}<small>متأكد: ${LEVEL[w.confidence]}</small>`, w.evidence, map)).join('');
   const pats = a.patterns.map((w) => cardHtml(`<b>${esc(w.name)}</b>${p('', w.chain)}
-    <small>${w.times >= 2 ? `اتكرر ${fmtNum(w.times)} مرات` : 'مرة واحدة، لسه مش نمط'}، ومتأكد: ${LEVEL[w.confidence]}</small>
+    <small>${w.times >= 2 ? `اتكرر ${w.times === 2 ? 'مرتين' : `${fmtNum(w.times)} ${w.times <= 10 ? 'مرات' : 'مرة'}`}` : 'مرة واحدة، لسه مش نمط'}، ومتأكد: ${LEVEL[w.confidence]}</small>
     ${p('ليه', w.why)}${p('مربوط بـ', w.trait)}`, w.evidence, map)).join('');
   const cmp = a.compare.length ? cardHtml(`<ul>${a.compare.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>`, [...new Set(a.compare.flatMap((x) => x.evidence))], map) : '';
   return `${head}${sec('نجحت في إيه', wins)}${sec('فشلت في إيه', misses)}${sec('أنماط بتتكرر', pats)}
@@ -126,7 +126,7 @@ function partB(b, map, s, data) {
   let tm = '';
   if (b.tomorrow) {
     const x = b.tomorrow;
-    const meta = [x.amt, x.at, x.where].filter(Boolean).join('، ');
+    const meta = [x.amt, x.at && fmtRemTime(x.at), x.where].filter(Boolean).join('، ');
     const set = (data.actions || []).some((a) => a.action?.kind === 'tomorrow');
     const btn = set ? '<p class="ai-next-ok">دي سطر بكرة ✓</p>'
       : s.canTomorrow ? '<button class="b-sec full" type="button" data-act="rract" data-v="tomorrow">خليها سطر بكرة</button>' : '';

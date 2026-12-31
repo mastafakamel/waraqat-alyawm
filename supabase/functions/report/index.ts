@@ -429,13 +429,16 @@ Deno.serve(async (req) => {
   }
   if (!g.ok) {
     const t = (await g.text()).slice(0, 300);
+    if (g.status === 413 || /request too large/i.test(t)) return fail(413, 'ai_too_big', 'الطلب أكبر من حد Groq في الدقيقة: شيل سطور وجرّب تاني');
     if (g.status === 429) return fail(429, 'ai_busy', 'Groq: وصلت حد الخطة المجانية دلوقتي');
     if (g.status === 401 || g.status === 403) return fail(500, 'ai_key', 'مفتاح Groq مش شغال');
-    if (g.status === 404 || /model/i.test(t)) return fail(500, 'ai_model', `الموديل ${MODEL} مش متاح: ${t}`);
+    if (g.status === 404 || /model_not_found|model_decommissioned|does not exist|decommissioned/i.test(t)) return fail(500, 'ai_model', `الموديل ${MODEL} مش متاح: ${t}`);
     return fail(502, 'ai_error', `Groq ${g.status}: ${t}`);
   }
   const data = await g.json();
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
+  // رد مقصوص مايتحفظش مكان تقرير كامل
+  if (data?.choices?.[0]?.finish_reason === 'length') return fail(502, 'ai_cut', 'الرد اتقص قبل ما يخلص');
   if (!text) return fail(502, 'ai_empty', 'Groq رجّع رد فاضي');
   if (kind === 'journal') return reply({ text, left, model: MODEL, promptVersion: JOURNAL_PROMPT_VERSION });
   return reply({ text, left, model: MODEL });

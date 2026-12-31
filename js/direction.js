@@ -13,8 +13,8 @@
 
 import {
   normalizeSettings, allTimeCatMap, timeByCat, activeHabits, sleepTotal, prayerSummary, has,
-  itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, addDays, fmtNum, fmtHour, periodOf, durAr,
-  dayKeyAt, DAY_START, projectMinDays,
+  itemKind, itemStatus, evalGoal, goalTimeProgress, addDays, fmtNum, fmtHour, periodOf, durAr,
+  dayKeyAt, DAY_START, projectMinDays, taskDay,
 } from './logic.js';
 import { weekStart, weekNotes, timeGroup, groupNames, NEXT_RULES } from './week.js';
 
@@ -82,7 +82,7 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
     .sort(projOrder)
     .map((p) => {
       const parent = all.find((g) => String(g.id) === String(p.parentId || ''));
-      const start = p.from || (p.at ? keyOf(new Date(p.at)) : today);
+      const start = p.from || (p.at ? dayKeyAt(p.at, opts.settings?.dayStart ?? DAY_START) : today);
       const base = { id: p.id, t: p.t, short: shortName(p.t), goal: parent?.t || '', start, pri: !!p.pri, decOn: p.decOn || '' };
       if (p.m && p.m !== 'steps') {
         const ev = evalGoal(p, { days: opts.days || [], tasks, metrics: opts.metrics || [], today, settings: opts.settings });
@@ -117,11 +117,13 @@ export function projectsPace(goals, tasks, today, periods = [], opts = {}) {
       // السرعة: آخر ١٤ يوم لو فيه تواريخ كفاية، وإلا من الأول
       const winFrom = [addDays(today, 1 - RECENT_DAYS), start, DONE_ON_FROM].sort().pop();
       const winDays = daysBetween(winFrom, today) + 1;
-      const dated = steps.some((s) => s.doneOn);
+      const ds = opts.settings?.dayStart ?? DAY_START;
+      const doneDays = [...steps.filter((s) => s.done && s.doneOn).map((s) => s.doneOn), ...linked.filter((t) => t.done).map((t) => taskDay(t, ds)).filter(Boolean)];
+      const dated = doneDays.length > 0;
       let rate;
       let rateWhy;
       if (dated && winDays >= RECENT_MIN) {
-        rate = steps.filter((s) => s.done && s.doneOn && s.doneOn >= winFrom && s.doneOn <= today).length / winDays;
+        rate = doneDays.filter((k) => k >= winFrom && k <= today).length / winDays;
         rateWhy = 'recent';
       } else {
         rate = cur / elapsed;
@@ -159,7 +161,7 @@ function moves(p, steps, linked, tasks, today, opts) {
   const dayStart = opts.settings?.dayStart ?? DAY_START;
   const on = [
     ...steps.filter((s) => s.done && s.doneOn).map((s) => s.doneOn),
-    ...linked.filter((t) => t.done && t.dAt).map((t) => dayKeyAt(t.dAt, dayStart)),
+    ...linked.filter((t) => t.done).map((t) => taskDay(t, dayStart)).filter(Boolean),
   ].filter((k) => k <= today);
   const counted = on.filter((k) => k >= DONE_ON_FROM);
   const inKeys = (ks) => {
@@ -221,7 +223,7 @@ export function stepsNow(p, tasks = [], day, dayStart = DAY_START) {
   if (!total) return null;
   const done = [
     ...steps.filter((s) => s.done).map((s) => s.doneOn || ''),
-    ...linked.filter((t) => t.done).map((t) => (t.dAt ? dayKeyAt(t.dAt, dayStart) : '')),
+    ...linked.filter((t) => t.done).map((t) => taskDay(t, dayStart)),
   ].filter((k) => !k || k <= day);
   const from = weekStart(day);
   return { total, cur: done.length, week: done.filter((k) => k && k >= from).length };
@@ -442,7 +444,7 @@ export function rulesNow(days, today) {
   const src = addDays(sat, -7);
   // اختار أحدث تغيير صريح، حتى لو كان من شهور. الإيقاف الصريح يمنع رجوع تجربة أقدم.
   const latest = (days || []).filter(d => d.key <= src &&
-    (d.data?.rvw?.stop || d.data?.rvw?.next?.some(x => String(x || '').trim())))
+    (d.data?.rvw?.stop || (Array.isArray(d.data?.rvw?.next) && d.data.rvw.next.some(x => String(x || '').trim()))))
     .sort((a, b) => b.key.localeCompare(a.key))[0];
   const from = latest?.key || src;
   const next = latest?.data.rvw.stop ? Array.from({ length: NEXT_RULES }, () => '')

@@ -70,7 +70,7 @@ export function rcFormHtml(f, s) {
       ${multi ? num('rccnt', 'كام شهر كله؟', f.cnt, 'مثلاً ١٢') : ''}
     </div>
     ${multi ? `<div class="g2">
-      ${num('rcpre', k === 'gam' ? 'دفعت كام شهر لحد دلوقتي؟' : 'اتدفع كام قسط لحد دلوقتي؟', f.pre ?? 0)}
+      ${num('rcpre', k === 'gam' ? 'دفعت كام شهر قبل ما تضيفها هنا؟' : 'اتدفع كام قسط قبل ما تضيفه هنا؟', f.pre ?? 0)}
       ${k === 'gam' ? num('rcturn', 'دورك تقبض في الشهر كام؟', f.turn, 'مثلاً ٣') : ''}
     </div>` : ''}
     ${catHtml}
@@ -110,7 +110,7 @@ export function dueSection(s, due, todayDone) {
       <button class="lnk2" type="button" data-act="rcundo"${id == null ? '' : ` data-movement="${esc(id)}"`} data-id="${esc(it.id)}"${got ? ' data-get' : ''}>رجّع</button>
     </div>`).join('');
   const soon = due.soon.length
-    ? `<p class="note due-soon">جاي: ${due.soon.map((st) => `${esc(st.it.n)} ${st.a ? `${fmtNum(st.a)} ج ` : ''}يوم ${fmtNum(+st.due.slice(8))}`).join('، ')}</p>` : '';
+    ? `<p class="note due-soon">جاي: ${due.soon.map((st) => `${st.getting ? 'قبض ' : ''}${esc(st.it.n)} ${(st.getting ? st.getA : st.a) ? `${fmtNum(st.getting ? st.getA : st.a)} ج ` : ''}يوم ${fmtNum(+st.due.slice(8))}`).join('، ')}</p>` : '';
   return `<div class="sec"><b>${due.now.length ? 'مستحق النهارده' : 'الثابت'}</b></div>
     ${rows || done ? `<div class="due-list">${rows}${done}</div>` : ''}${soon}`;
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { keyOf, HABIT_NO } from '../js/logic.js';
+import { QUOTA } from '../js/sync.js';
 
 // شغّل نفس معالجات عامل الخدمة مع تخزين وإشعارات محلية للاختبار.
 function worker(respond) {
@@ -118,15 +119,15 @@ test('الخلفية ترفع بشرط النسخة وتتوقف لو سبقها
 });
 
 test('الخلفية تحترم الحصة المشتركة وتحتفظ بالتعديل عند فشل تأكيد الرفع', async () => {
-  for (const n of [398, 399, 400]) {
+  for (const n of [QUOTA - 2, QUOTA - 1, QUOTA]) {
     const { put, click, today, uploads, docs } = worker();
     put('local/quota', { day: keyOf(new Date()), n });
     put('local/session', { access_token: 'test', expires_at: Date.now() + 300000 });
     put('local/supa', { url: 'https://example.test', key: 'test' });
     put('list/tasks', { items: [{ id: 'a', due: today, t: 'A' }] });
     await click({ kind: 'tasks', firstId: 'a', today, firstDue: today, firstTitle: 'A' });
-    assert.equal(uploads.length, 400 - n);
-    assert.equal(docs.get('local/quota').data.n, 400);
+    assert.equal(uploads.length, QUOTA - n);
+    assert.equal(docs.get('local/quota').data.n, QUOTA);
     assert.equal(docs.get('list/tasks').dirty, 1);
   }
 });

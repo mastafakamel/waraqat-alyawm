@@ -2,7 +2,7 @@
 // الملف فيه الأيام والقوايم بس (day/ و list/)، ومفيهوش أي حاجة من local/ زي جلسة المزامنة.
 
 import { allDocs, changeDocs, isMemoryOnly } from './db.js';
-import { BACKUP_APP, validFinancialData, normalizeSpending, canTransfer, acBalance, mergeDoc, parseBackup, keyOf } from './logic.js';
+import { BACKUP_APP, validFinancialData, normalizeSpending, knownTransfer, acBalance, mergeDoc, parseBackup, keyOf } from './logic.js';
 import { isJournalId, isJournalProfile, isJournalReport } from './journal.js';
 import { state, flush, pendingDocs, loadLists, loadDay, hooks, syncOrigin } from './store.js';
 
@@ -118,7 +118,7 @@ function planImport(docs, current) {
   }
   const accounts = (rows.find(d => d.id === 'list/accounts') || current.get('list/accounts'))?.data.items || [];
   for (const { id, data } of rows) {
-    if (id.startsWith('day/') && data.tr?.some(t => !canTransfer(accounts, t.f, t.t, id.slice(4)))) {
+    if (id.startsWith('day/') && data.tr?.some(t => !knownTransfer(accounts, t.f, t.t, id.slice(4)))) {
       throw new Error(`تحويل في ${id} قبل فتح الحساب أو لحساب مفقود. مفيش حاجة اتغيرت`);
     }
   }

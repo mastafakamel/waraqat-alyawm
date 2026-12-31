@@ -43,8 +43,17 @@ export function slotsBetween(from, to, key, dayStart = DAY_START) {
 /** وقت البلوك بعد «خلصته» أو «عملت حتة»: أقرب عدد أنصاص ساعات، وأقل حاجة نص ساعة. minutes لو قلت قد إيه بإيدك. */
 export function runSlots(run, now, key, { minutes = null, dayStart = DAY_START } = {}) {
   const len = minutes ?? (now - run.at) / 60000;
-  const from = round30(minsOn(run.at, key));
-  return slotsBetween(from, from + Math.max(1, Math.round(len / 30)) * 30, key, dayStart);
+  const HALF = 30 * 60000;
+  const from = Math.round(run.at / HALF) * HALF;
+  // كل نص ساعة من اللحظة نفسها: ليلة تغيير الساعة فيها ساعة ناقصة أو مكررة، والعدّ بالدقايق كان بيلوّن ساعة ماعدّتش
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < Math.max(1, Math.round(len / 30)); i += 1) {
+    const s = slotOn(minsOn(from + i * HALF, key), key, dayStart);
+    const k = `${s.key}|${s.h}|${s.half}`;
+    if (!seen.has(k)) { seen.add(k); out.push(s); }
+  }
+  return out;
 }
 export const RUN_LONG = 120;
 /** بدأت من أكتر من ساعتين: الورقة بتسألك خد قد إيه، ومابتكتبش ٥ ساعات من دماغها. */
@@ -246,7 +255,7 @@ export function runCat(days, pname, ids) {
 /** الصندوق بيقول إيه دلوقتي. حاجة واحدة بس، والترتيب هو الأولوية. just: اللي لسه حاصل قدامك. */
 export function boxState({ day = {}, line, run, now, gap, heavy, maybe, skip = {}, just = '' }) {
   if (run) return 'ask';
-  if (just === 'done' || just === 'line') return just;
+  if (just === 'done' || (just === 'line' && line)) return just;
   if (has(day.closed)) return 'shut';
   if (now >= nightAt(day.wake)) return line && !line.done && !text(day.nextp) ? 'nodo' : 'night';
   if (!has(day.wake) && !skip.sleep) return 'sleep';
@@ -293,21 +302,25 @@ export function linkWord(l) {
 }
 
 // ---------- قفل السطر في المشروع ورجوعه ----------
+const MIN_KEEP = 120;
 /** «خلصته»: الخطوة والحد الأدنى مع بعض. had بيفتكر إيه اللي اتغيّر، عشان «رجّع» يلمس اللي اتلمس بس. */
 export function closeInProject(g, sid, day, { step = true } = {}) {
   const s = step ? stepOf(g, sid) : null;
+  const days = [...new Set([...(g?.minDays || []), day])].sort();
+  const gone = days.slice(0, -MIN_KEEP); // اللي هيقع من أول القايمة: «رجّع» بيرجّعه
   const had = { step: !!s && !s.done, min: !(g?.minDays || []).includes(day) };
+  if (had.min && gone.length) had.gone = gone;
   return {
     had,
     patch: {
       ...(had.step ? { steps: g.steps.map((x) => (x === s ? { ...x, done: true, doneOn: day } : x)) } : {}),
-      ...(had.min ? { minDays: [...new Set([...(g?.minDays || []), day])].sort().slice(-120) } : {}),
+      ...(had.min ? { minDays: days.slice(-MIN_KEEP) } : {}),
     },
   };
 }
 /** بيتحسب على المشروع زي ما هو وقت الدوسة: أي خطوة تانية اتعلّمت بعدها بتفضل. */
 export function reopenInProject(g, sid, day, had) {
-  const left = (g?.minDays || []).filter((k) => k !== day);
+  const left = [...new Set([...(had.gone || []), ...(g?.minDays || [])])].filter((k) => k !== day).sort();
   return {
     ...(had.step ? { steps: (g?.steps || []).map((x) => { if (id(x.id) !== id(sid)) return x; const { doneOn, ...rest } = x; return { ...rest, done: false }; }) } : {}),
     ...(had.min ? { minDays: left.length ? left : undefined } : {}),

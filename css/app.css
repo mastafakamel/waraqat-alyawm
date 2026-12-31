@@ -719,6 +719,7 @@ html.typing-page .app { padding-bottom: 24px; }
 .fld { width: 100%; font-size: 16px; line-height: 1.6; background: var(--surf); border: 1.5px solid var(--line); border-radius: var(--r-ctl); padding: 8px 12px; min-height: 48px; outline: none; resize: none; }
 .fld::placeholder { color: var(--muted); }
 .fld:focus { border-color: var(--pri); }
+.fld[aria-invalid="true"] { border-color: var(--attn); }
 input[type="time"].fld, input[type="date"].fld { direction: ltr; text-align: right; }
 .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .note { margin: -6px 2px 0; font-size: 14px; color: var(--muted); }

@@ -56,8 +56,9 @@ function withSteps(kind, key, digest, days) {
 
 /** الملخص اللي هيتبعت لليوم المفتوح، أو لآخر ٧ أيام لحد اليوم المفتوح. */
 export async function buildDigest(kind, key = state.cur) {
-  await flush();
-  const days = await allDays();
+  // تخزين مش بيتقري = مفيش تقرير، بدل تقرير عن أسبوع ناقص
+  if (await flush() === false) throw Object.assign(new Error('save-failed'), { code: 'storage' });
+  const days = await allDays({ checked: true }).catch(() => { throw Object.assign(new Error('read-failed'), { code: 'storage' }); });
   const opts = { tasks: state.tasks, metrics: state.metrics, goals: state.goals, periods: state.periods, settings: state.settings };
   if (kind === 'week') return withState(kind, key, withSteps(kind, key, weekDigest(key, days, opts), days), days, state.settings);
   const data = days.find((d) => d.key === key)?.data || {};
@@ -83,8 +84,12 @@ export function aiError(e, kind = '') {
   if (e?.signedOut || e?.code === 'signed_out') return 'ادخل بحسابك الأول: الإعدادات ← المزامنة';
   if (e?.code === 'off') return 'المزامنة مش متظبطة، والتقرير محتاجها';
   if (e?.capped) return 'المزامنة وصلت حد النهارده، جرّب بكرة';
+  if (e?.name === 'TimeoutError') return 'الرد اتأخر، جرّب تاني';
   if (e instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'مفيش نت';
   switch (e?.code) {
+    case 'storage': return 'التطبيق مش قادر يقرا بياناتك من الجهاز دلوقتي. اقفله وافتحه، وجرّب تاني';
+    case 'ai_cut': return 'الرد اتقص قبل ما يخلص، والتقرير القديم زي ما هو. جرّب تاني';
+    case 'ai_too_big': return 'النص كبير على حد Groq في الدقيقة: شيل شوية سطور وجرّب تاني';
     case 'ai_quota': return 'خلصت تقارير النهارده، جرّب بكرة';
     case 'ai_busy': return 'Groq مشغول أو وصلت حده المجاني، جرّب كمان دقيقة';
     case 'ai_timeout': return 'Groq اتأخر في الرد، جرّب تاني';

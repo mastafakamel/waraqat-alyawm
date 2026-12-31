@@ -162,10 +162,11 @@ function dayBefore(ymd: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function timeWindowMatch(target: string, nowHHMM: string, windowMin = WINDOW_MIN): boolean {
+/** نفس timeWindowMatch في js/logic.js: الدقايق من أول اليوم المنطقي، عشان ميعاد آخر اليوم مايتبعتش مرتين. */
+function timeWindowMatch(target: string, nowHHMM: string, windowMin = WINDOW_MIN, dayStart = 4): boolean {
   if (!HHMM_RE.test(target || '') || !HHMM_RE.test(nowHHMM || '')) return false;
-  const toM = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
-  const diff = (toM(nowHHMM) - toM(target) + 1440) % 1440;
+  const pos = (s: string) => (Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)) - dayStart * 60 + 1440) % 1440;
+  const diff = pos(nowHHMM) - Math.min(pos(target), 1435);
   return diff >= 0 && diff < windowMin;
 }
 
@@ -305,9 +306,10 @@ export function buildDueForUser(args: any): Array<{ key: string; payload: Record
     mid: rn.mid !== undefined ? !!rn.mid : true,
     close: rn.close !== undefined ? !!rn.close : rn.evening !== '',
   };
+  const dayStart = [3, 4, 5].includes(Number(settings.dayStart)) ? Number(settings.dayStart) : 4;
   const out: Array<{ key: string; payload: Record<string, unknown> }> = [];
   for (const h of habits.filter((x) => x.on !== false)) {
-    if (!h.rem || !timeWindowMatch(h.rem, hhmm)) continue;
+    if (!h.rem || !timeWindowMatch(h.rem, hhmm, WINDOW_MIN, dayStart)) continue;
     const key = `habit:${h.k}`;
     if (sent.has(key) || has(day[h.k])) continue; // تم أو جزئي أو «لأ»: خلاص اتجاوبت
     out.push({
@@ -328,8 +330,17 @@ export function buildDueForUser(args: any): Array<{ key: string; payload: Record
       },
     });
   }
-  const dayStart = [3, 4, 5].includes(Number(settings.dayStart)) ? Number(settings.dayStart) : 4;
   return [...out, ...lineNudges({ notify, day, prev, goals, today, hhmm, dayStart, nowMs, touched, sent })];
+}
+
+/** اللي الجهاز ده استلمه النهارده من غير بصمته: 'line:<بصمة>' ← 'line'. اللي اترفض مابيتحسبش، والقديم من غير بصمة بيفضل زي ما هو. */
+export function sentFor(kinds: Set<string>, hash: string): Set<string> {
+  const out = new Set(kinds);
+  for (const k of kinds) {
+    const i = k.indexOf(`:${hash}`);
+    if (i > 0 && !k.endsWith(':rejected') && !kinds.has(`${k}:rejected`)) out.add(k.slice(0, i));
+  }
+  return out;
 }
 
 interface PushSub { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string }
@@ -406,6 +417,7 @@ Deno.serve(async (req) => {
     const subs: PushSub[] = await srvGet(`/rest/v1/push_subs?select=user_id,endpoint,p256dh,auth&user_id=eq.${encodeURIComponent(user.id)}`);
     let sent = 0;
     for (const sub of subs) {
+      // اشتراك بايظ أو جهاز مابيردش مايوقفش الباقي
       const st = await sendWebPush(sub, {
         kind: 'test',
         title: 'ورقة اليوم · شغّال ✓',
@@ -413,7 +425,7 @@ Deno.serve(async (req) => {
         tag: 'waraqa-test',
         url: './?open=day',
         actions: [{ action: 'open-tasks', title: 'افتح المهام' }],
-      }, VAPID_PUB, VAPID_PRIV, VAPID_SUBJECT);
+      }, VAPID_PUB, VAPID_PRIV, VAPID_SUBJECT).catch(() => 0);
       if (st >= 200 && st < 300) sent += 1;
       else if (st === 404 || st === 410) await delGone(sub.endpoint);
     }
@@ -461,12 +473,15 @@ Deno.serve(async (req) => {
     const sentSet = new Set<string>((logRows || []).map((r: { kind: string }) => r.kind));
 
     // سجلات الإصدار السابق (بدون بصمة) تظل سارية حتى نهاية اليوم.
-    const due = buildDueForUser({ settings, day, prev, goals, today, hhmm, nowMs: now.getTime(), touched: Number(row(today)?.updated_at) || 0, sent: sentSet });
-    for (const item of due) {
-      for (const sub of subs) {
+    for (const sub of subs) {
+      // المستحق لكل جهاز لوحده: لو سطر اليوم وصله خلاص، «نص اليوم» ياخد دوره
+      const hash = b64UrlEncode(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(sub.endpoint))));
+      const due = buildDueForUser({
+        settings, day, prev, goals, today, hhmm, nowMs: now.getTime(), touched: Number(row(today)?.updated_at) || 0, sent: sentFor(sentSet, hash),
+      });
+      for (const item of due) {
         try {
-          const hash = await crypto.subtle.digest('SHA-256', enc.encode(sub.endpoint));
-          const base = `${item.key}:${b64UrlEncode(new Uint8Array(hash))}`;
+          const base = `${item.key}:${hash}`;
           // السجل للإضافة فقط. لا نفتح محاولة جديدة إلا لو السابقة اتسجل رفضها صراحة.
           let kind = base;
           let attempt = 1;

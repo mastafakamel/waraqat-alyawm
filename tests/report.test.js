@@ -80,6 +80,16 @@ test('أخطاء Groq: الحد، والموديل اللي اتشال', async (
   assert.equal((await (await h(req(ok))).json()).code, 'ai_model');
 });
 
+test('تقرير اليوم: الرد المقصوص غلط (فالقديم مايتمسحش)، والطلب الكبير مايتقالش عليه «غيّر الموديل»', async () => {
+  const h = await load('cut');
+  net.groq = { status: 200, json: { choices: [{ message: { content: 'نص تقري' }, finish_reason: 'length' }] } };
+  const cut = await h(req(ok));
+  assert.equal(cut.status, 502);
+  assert.equal((await cut.json()).code, 'ai_cut');
+  net.groq = { status: 413, json: { error: { message: 'Request too large for model `x`' } } };
+  assert.equal((await (await h(req(ok))).json()).code, 'ai_too_big');
+});
+
 test('الموديل من GROQ_MODEL، ومن غير مفتاح الدالة بتقول كده', async () => {
   env.GROQ_MODEL = 'llama-x';
   net.groq = { status: 200, json: { choices: [{ message: { content: 'تمام' } }] } };

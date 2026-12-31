@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  laterCut, dayHoursFor, allowanceToday, monthEnd, reportNext, nextAt, sleepDoubt, dayLine, dayDigest,
+  dayMovedOn, laterCut, dayHoursFor, allowanceToday, monthEnd, reportNext, nextAt, sleepDoubt, dayLine, dayDigest,
 } from '../js/logic.js';
 
 test('الباقي: الفترة اللي إنت فيها بتبان لحد الساعة الجاية، والباقي يتقفل', () => {
@@ -68,4 +68,18 @@ test('الباقي: رقم النوم المشكوك فيه بيتكتب جنب�
   assert.match(dayLine('2026-12-04', { sleep: '23:00', wake: '12:30' }), /مش متأكد/);
   assert.doesNotMatch(dayLine('2026-12-04', { sleep: '23:30', wake: '07:00' }), /مش متأكد/);
   assert.match(dayDigest('2026-12-04', { sleep: '23:00', wake: '12:30' }), /المدة 13:30 \(مش متأكد/);
+});
+
+test('الباقي: «١٢ بالليل» يعني نص الليل، و«١ الضهر» يعني ١٣', () => {
+  const at = {
+    '١٢ بالليل': '00:00', '12 ص': '00:00', '١٢:٣٠ بعد نص الليل': '00:30', '١ بالليل': '01:00', '٣ الفجر': '03:00', '٩ بالليل': '21:00', '١١ بالليل': '23:00',
+    '١٢ الضهر': '12:00', '١ الضهر': '13:00', '١١ الضهر': '11:00', '٢ بعد الضهر': '14:00', '٣ العصر': '15:00', '٨ العشا': '20:00', '١٢ م': '12:00', '21:00': '21:00', '00:30': '00:30',
+  };
+  for (const [txt, want] of Object.entries(at)) assert.equal(nextAt(txt), want, txt);
+});
+
+test('الباقي: اليوم اتقلب والتطبيق في الخلفية: يرجع على النهارده، ويوم فات فتحته بإيدك يفضل', () => {
+  assert.equal(dayMovedOn('2026-12-31', '2026-12-31', '2027-01-01'), true);
+  assert.equal(dayMovedOn('2027-01-01', '2027-01-01', '2027-01-01'), false);
+  assert.equal(dayMovedOn('2026-12-20', '', '2027-01-01'), false);
 });

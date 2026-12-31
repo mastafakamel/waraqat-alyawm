@@ -61,7 +61,7 @@ export function segHtml({ total, cur, added = 0, expected = null }, { cls = '', 
 
 // ---------- الصندوق: الخلاصة ----------
 /** المدة: الرقم كبير والوحدة صغيرة جنبه. */
-const dur = (v) => { const { h, m } = hm(v); return `${h ? `${fmtNum(h)}<u>س</u>` : ''}${m ? `${h ? ' ' : ''}${fmtNum(m)}<u>د</u>` : ''}` || '٥<u>د</u>'; };
+const dur = (v) => { if (!v) return 'صفر'; const { h, m } = hm(v); return `${h ? `${fmtNum(h)}<u>س</u>` : ''}${m ? `${h ? ' ' : ''}${fmtNum(m)}<u>د</u>` : ''}` || '٥<u>د</u>'; };
 const trendIc = (r) => (!r.trend || r.trend === 'same' || r.prev == null ? '' : `<i class="tr ${r.trend === 'better' ? 'ok' : ''}">${ic(r.v > r.prev ? P.up : P.down)}</i>`);
 
 /** القرار: نفس الجملة ونفس المشروع اللي في «الخطة». الأخضر بيظهر بس لما مفيش حد متأخر. */
@@ -115,7 +115,8 @@ function doneHtml(d, s, open) {
   const { keys } = d.rk;
   const cols = colsOf(keys);
   const x = dirSummary(d);
-  const line = !x.added ? 'مفيش خطوات في المدة دي' : `${stepsW(x.added)}${x.of && x.on ? ` في ${daysW(x.on)}` : ''}`;
+  const stepDays = keys.filter((k, i) => rows.some((p) => p.perDay[i])).length; // أيام الخطوات نفسها، والنهارده معاهم
+  const line = !x.added ? 'مفيش خطوات في المدة دي' : `${stepsW(x.added)}${stepDays ? ` في ${daysW(stepDays)}` : ''}`;
   let half = false; // يوم فيه حد أدنى من غير خطوة: نص خانة، وسطر يشرحها لو موجودة بس
   const body = rows.map((p) => {
     const said = [];

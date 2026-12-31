@@ -74,7 +74,7 @@ export function analysisCard(doc, revision, ui = {}) {
 
 export function analysisPanel(w, docs) {
   const ai = w.ai || {};
-  const quota = Number.isFinite(ai.left) ? `<small>فاضل ${ai.left ? fmtNum(ai.left) : 'صفر'} تحليلات النهارده</small>` : '';
+  const quota = Number.isFinite(ai.left) ? `<small>${!ai.left ? 'خلصت تحليلات النهارده' : `فاضل ${ai.left === 1 ? 'تحليل واحد' : ai.left === 2 ? 'تحليلين' : `${fmtNum(ai.left)} تحليلات`} النهارده`}</small>` : '';
   if (ai.risk || (docs.length && riskCheck([w.fields.title, w.fields.text].join(' '))) ||
       (docs[0]?.data.result.safety === 'risk' && w.doc.data.revision === docs[0].data.entryRevision)) return safetyCard + quota;
   // The invalid response still consumes quota; keep previous analyses and a retry action visible.

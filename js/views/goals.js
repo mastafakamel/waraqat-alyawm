@@ -5,7 +5,7 @@
 import {
   TODAY_TASK_LIMIT, ACTIVE_PROJECT_LIMIT, projectToFreeze, activeLifeAreas, activeTimeCats, itemKind, itemStatus,
   isBacklogGoal, backlogAgeText, hasGoalTarget, fmtRemTime,
-  fmtNum, isOverdue, shortDate, periodOf, periodDay, lateTasks, lateLine,
+  fmtNum, fmtMoney, isOverdue, shortDate, periodOf, periodDay, lateTasks, lateLine,
 } from '../logic.js';
 import { delLink, esc, ic, ico, P, setHtml } from '../ui.js';
 import { plansOf, loadOf } from '../summary.js';
@@ -111,7 +111,7 @@ function chainCrumbs(area, goal) {
 /** سطر قصير لمشروع بيتعدّ تلقائي (من عادة أو وقت أو عدّاد): «لسه من ٢٠ صفحة، تلقائي من …». ولمشروع الخطوات بيرجّع فاضي. */
 function trackedProjLine(p, ev) {
   if (!p?.m || p.m === 'steps' || !(ev?.target > 0)) return '';
-  return `${ev.cur ? fmtNum(ev.cur) : 'لسه'} من ${fmtNum(ev.target)} ${esc(ev.unit || '')}، ${esc(ev.sourceLabel || '')}`;
+  return `${ev.cur ? fmtMoney(ev.cur) : 'لسه'} من ${fmtMoney(ev.target)} ${esc(ev.unit || '')}، ${esc(ev.sourceLabel || '')}`;
 }
 
 function projectProgressHtml(project, ev) {
@@ -120,7 +120,7 @@ function projectProgressHtml(project, ev) {
     return `<div class="pace-wrap">
         <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
         <div class="pace-meta">
-          <span class="pace-val">${fmtNum(ev.cur)} <small>/ ${fmtNum(ev.target)} ${esc(ev.unit || '')}</small></span>
+          <span class="pace-val">${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
           <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪</span>
         </div>
       </div>`;
@@ -232,7 +232,7 @@ function renderNowView(s, sys, ctx = {}) {
               </span>
               <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
               <span class="grow-r2">
-                <span>${fmtNum(ev.cur)} / ${fmtNum(ev.target)} ${esc(ev.unit || '')}</span>
+                <span>${fmtMoney(ev.cur)} / ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</span>
                 <span>${esc(ev.sourceLabel)}</span>
               </span>
             </button>
@@ -341,7 +341,8 @@ function renderFrozenView(s, ui, sys, rev) {
     ? sys.frozenTasks.filter((t) => {
       if (fa === 'all') return true;
       const pr = t.goalId ? projMap.get(String(t.goalId)) : null;
-      return pr?.p === fa || t.p === fa;
+      // المهمة من غير مشروع بتتعرف بتصنيفها
+      return pr ? pr.p === fa : !!t.cat && sys.areas.some((a) => a.area.id === fa && a.area.name === t.cat);
     }) : [];
   const fHabits = (curType === 'all' || curType === 'habit') ? sys.frozenHabits.filter((x) => byArea(x.area.id)) : [];
 
@@ -483,7 +484,7 @@ function renderAreaTree(entry, sys) {
           <div class="pace-wrap">
             <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
             <div class="pace-meta">
-              <span class="pace-val">${fmtNum(ev.cur)} <small>/ ${fmtNum(ev.target)} ${esc(ev.unit || '')}</small></span>
+              <span class="pace-val">${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
               <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪، ${esc(ev.sourceLabel)}</span>
             </div>
           </div>
@@ -628,7 +629,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   for (const b of sh.querySelectorAll('[data-act="fltp"]')) b.setAttribute('aria-pressed', b.dataset.v === f.p);
   for (const b of sh.querySelectorAll('[data-act="fltkind"]')) b.setAttribute('aria-pressed', b.dataset.v === f.kind);
   for (const b of sh.querySelectorAll('[data-act="fltst"]')) {
-    const on = b.dataset.v === f.st;
+    const on = !f.done && b.dataset.v === f.st;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
   }
@@ -766,7 +767,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   }
 
   // حارس القواعد (٣ مشاريع شغّالة بالكتير + ٣ مهام بالكتير للنهاردة)
-  const projVictim = f.kind === 'project' && f.st === 'active' ? projectToFreeze(s.goals, f.id) : null;
+  const projVictim = f.kind === 'project' && f.st === 'active' && !f.done ? projectToFreeze(s.goals, f.id) : null;
   const guardBox = sh.querySelector('[data-out="fltguard"]');
   if (guardBox) {
     let gHtml = '';
@@ -1023,7 +1024,7 @@ export function goalReviewSheet(rv, sys, s) {
           : `مفيش مشروع شغّال دلوقتي، والمساحة فاضية لـ ${fmtNum(ACTIVE_PROJECT_LIMIT)} مشاريع.`}</p>
       </div>
       <div class="rev-decisions">
-        <button type="button" class="b-pri" data-act="grevact" data-id="${esc(g.id)}">${kind === 'goal' ? 'فعّل الهدف دلوقتي ←' : (sys.activeProject ? 'جمّد الحالي وشغّل ده ←' : 'شغّله كمشروعك الواحد ←')}</button>
+        <button type="button" class="b-pri" data-act="grevact" data-id="${esc(g.id)}">${kind === 'goal' ? 'فعّل الهدف دلوقتي ←' : (revVictim ? `جمّد «${esc(revVictim.t)}» وشغّل ده ←` : 'شغّله دلوقتي ←')}</button>
         <div class="foot2">
           <button type="button" class="b-sec" data-act="grevkeep" data-id="${esc(g.id)}">سيبه مجمّد</button>
           <button type="button" class="gh rev-drop" data-act="grevdrop" data-id="${esc(g.id)}">مش مستاهل</button>

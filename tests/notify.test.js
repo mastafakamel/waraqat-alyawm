@@ -18,7 +18,7 @@ let handler = null;
 globalThis.Deno = { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } };
 
 const mod = await import('../supabase/functions/notify/index.ts');
-const { encryptWebPush, makeVapidAuth, localClock, b64UrlEncode, b64UrlDecode, buildDueForUser } = mod;
+const { encryptWebPush, makeVapidAuth, localClock, b64UrlEncode, b64UrlDecode, buildDueForUser, sentFor } = mod;
 
 // ---------- ١. منطق logic.js ----------
 test('إعدادات التنبيهات: تطبيع القيم الافتراضية والسماح بإيقاف الصبح/الليل', () => {
@@ -215,6 +215,21 @@ test('دالة notify على السيرفر: نفس نص تنبيهات السط
 });
 
 // ---------- ٢. تشفير RFC 8291 وتوقيع VAPID ----------
+test('دالة notify على السيرفر: ميعاد آخر اليوم المنطقي زي التطبيق، وكل جهاز بحسابه', () => {
+  const settings = normalizeSettings({ dayStart: 4, habits: [{ k: 'wird', n: 'الورد', on: true, rem: '03:55' }], notify: { line: false, mid: false, close: false } });
+  const n = (hhmm) => buildDueForUser({ settings, day: {}, today: D, hhmm, sent: new Set() }).length;
+  assert.deepEqual([n('03:55'), n('04:00')], [1, 0]);
+  // سطر اليوم وصل للجهاز أ بس، وعند ب اترفض
+  const kinds = new Set(['line:AAA', 'line:BBB', 'line:BBB:rejected', 'habit:wird:AAA:2']);
+  assert.ok(sentFor(kinds, 'AAA').has('line') && sentFor(kinds, 'AAA').has('habit:wird'));
+  assert.ok(!sentFor(kinds, 'BBB').has('line'));
+  // مربوط بالشغل، والشغل اتسجل، والسطر وصله: «نص اليوم» ياخد دوره بدل ما السطر يتختار على الفاضي
+  const day = { wake: '08:00', hrs: { 9: { c: 'work' } } };
+  const at = (sent) => buildDueForUser({ settings: { notify: {} }, day, prev: { nextp: 'س', npWhen: 'work' }, today: D, hhmm: '15:30', nowMs: T0 + 9e7, sent }).map((x) => x.key);
+  assert.deepEqual(at(new Set(['line:AAA'])), ['line']);
+  assert.deepEqual(at(sentFor(new Set(['line:AAA']), 'AAA')), ['mid']);
+});
+
 test('تشفير Web Push (RFC 8291 aes128gcm) بيتفك صح بالمفتاح الخاص للموبايل', async () => {
   const uaKeys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const uaPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', uaKeys.publicKey));

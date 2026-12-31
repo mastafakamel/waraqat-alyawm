@@ -12,7 +12,7 @@
 // - res: بعدها بقيت إزاي: 'better' | 'same' | 'worse' (ولو مش موجودة يبقى لسه ماجاوبتش).
 
 import {
-  periodsFor, periodIndex, mins, sleepTotal, daySlots, weekKeys, dayHoursFor, fmtNum, fmtHour, fmtHours, fmt12, uid,
+  periodsFor, periodIndex, mins, sleepTotal, daySlots, weekKeys, dayHoursFor, fmtNum, fmtHour, fmtHours, fmtHM, fmt12, uid,
 } from './logic.js';
 
 export const MOMENT_KINDS = [
@@ -188,8 +188,10 @@ function topCounts(list) {
   for (const w of list) c.set(w, (c.get(w) || 0) + 1);
   return [...c].sort((a, b) => b[1] - a[1]);
 }
-function whyLine(id, lead, list, min = 3) {
-  if (list.length < min) return null;
+/** groups = أسباب كل لحظة لوحدها: الشرط ٣ لحظات، مش ٣ أسباب من لحظة واحدة. */
+function whyLine(id, lead, groups, min = 3) {
+  const list = groups.flat();
+  if (groups.filter((g) => g.length).length < min) return null;
   const [[w, n], second] = topCounts(list);
   return { id, lead: `${lead}: ${w}`, text: `${times(n)}${second ? `، وبعده «${second[0]}» (${times(second[1])})` : ''}` };
 }
@@ -275,11 +277,11 @@ export function statePatterns(days, { today, settings } = {}) {
   const short = pairs.filter(([s]) => s < target - 30).map(([, e]) => e);
   const enough = pairs.filter(([s]) => s >= target - 30).map(([, e]) => e);
   if (short.length >= 3 && enough.length >= 3 && avg(enough) - avg(short) >= 0.4) {
-    push({ id: 'sleep', lead: `لما بتنام أقل من ${fmtHours(target / 60)}`, text: `طاقتك ${r1(avg(short))} بدل ${r1(avg(enough))}` });
+    push({ id: 'sleep', lead: `لما بتنام أقل من ${fmtHM(target - 30)}`, text: `طاقتك ${r1(avg(short))} بدل ${r1(avg(enough))}` });
   }
 
   // ٣. ليه الطاقة بتوطى (من لحظاتك)
-  push(whyLine('lowWhy', 'أكتر سبب لطاقتك الواطية', allM.filter((m) => m.k === 'low').flatMap((m) => m.why || [])));
+  push(whyLine('lowWhy', 'أكتر سبب لطاقتك الواطية', allM.filter((m) => m.k === 'low').map((m) => m.why || [])));
 
   // ٤. إمتى بتتشتت: ساعات «تشتيت» في «الوقت»، أكتر ساعتين ورا بعض
   const distDays = W.map(({ data }) => daySlots(data, ds).filter((x) => x.c === 'distract')).filter((x) => x.length);
@@ -307,14 +309,14 @@ export function statePatterns(days, { today, settings } = {}) {
 
   // ٥. ليه بتتشتت: لحظات «مشتت» + سبب التأجيل اللي بتسجّله في «قرار وتأجيل»
   const distWhy = [
-    ...allM.filter((m) => m.k === 'dist').flatMap((m) => m.why || []),
-    ...W.map(({ data }) => clean(data.postw)).filter(Boolean),
+    ...allM.filter((m) => m.k === 'dist').map((m) => m.why || []),
+    ...W.map(({ data }) => clean(data.postw)).filter(Boolean).map((w) => [w]),
   ];
   push(whyLine('distWhy', 'أكتر سبب للتشتيت والتأجيل', distWhy));
 
   // ٦. إيه اللي بيضايقك، وبتبقى إزاي بعده
   const ups = allM.filter((m) => m.k === 'upset');
-  push(whyLine('upsetWhy', 'أكتر حاجة بتضايقك', ups.flatMap((m) => m.why || [])));
+  push(whyLine('upsetWhy', 'أكتر حاجة بتضايقك', ups.map((m) => m.why || [])));
   const after = [];
   // طاقة الفترة اللي بعد اللحظة، قصاد متوسط نفس الفترة في الأيام كلها
   const perAvg = pers.map(([k]) => avg(W.map(({ data }) => energyOf(data, k)).filter((v) => v != null)));

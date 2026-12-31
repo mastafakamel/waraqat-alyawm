@@ -192,7 +192,9 @@ export function normalizeSettings(raw) {
       })
     : [];
   const lifeAreas = cleanAreas.length ? cleanAreas : DEFAULT_LIFE_AREAS;
-  const timeCats = Array.isArray(s.timeCats) && s.timeCats.length ? s.timeCats : DEFAULT_TIME_CAT_LIST;
+  // اللون بيتكتب جوه class، فلازم يبقى واحد من الألوان المعروفة
+  const timeCats = (Array.isArray(s.timeCats) && s.timeCats.length ? s.timeCats : DEFAULT_TIME_CAT_LIST).map((c) => (
+    TIME_CAT_COLORS.includes(c?.color) || !c ? c : { ...c, color: TIME_CAT_COLORS.includes(c.id) ? c.id : 'rest' }));
   const expCats = Array.isArray(s.expCats) && s.expCats.length ? s.expCats : EXP_CATS;
   const ideaCats = Array.isArray(s.ideaCats) && s.ideaCats.length ? s.ideaCats : IDEA_CATS;
   const projects = Array.isArray(s.projects) ? s.projects.filter((x) => typeof x === 'string' && x.trim()) : [];
@@ -381,7 +383,8 @@ export function toEn(s) {
     .replace(/[٠-٩]/g, (d) => AR.indexOf(d))
     .replace(/[۰-۹]/g, (d) => FA.indexOf(d))
     .replace(/٫/g, '.')
-    .replace(/٬/g, '')
+    .replace(/٬/g, ',') // زي الفاصلة الإنجليزي تحت: ١٢٬٥٠٠ ألوف، و١٢٬٥٠ كسر (كانت بتبقى ١٢٥٠)
+    .replace(/−/g, '-')
     .replace(/(\d),(?=\d{3}(?:,|\.|\D|$))/g, '$1') // 1,250,000 = مليون ومتين وخمسين ألف
     .replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2'); // 2,5 = اتنين ونص
 }
@@ -419,7 +422,7 @@ export function fmtShort(n) {
 
 /** خانة رقم: يقبل عربي وإنجليزي ويرجّع رقم، أو '' لو مش رقم. */
 export function readNumber(s) {
-  const t = toEn(s).trim();
+  const t = toEn(s).trim().replace(/^(-?\d+)،(\d+)$/, '$1.$2'); // ٧٢،٥
   if (t === '') return '';
   const n = Number(t);
   return Number.isFinite(n) ? n : '';
@@ -445,6 +448,8 @@ export function dayKeyAt(when = new Date(), startHour = DAY_START) {
   if (d.getHours() < startHour) d.setDate(d.getDate() - 1);
   return keyOf(d);
 }
+/** اليوم اللي كان «النهارده» لسه مفتوح، والنهارده بقى يوم تاني؟ يوم فات فتحته بإيدك (live فاضي) مابيتغيّرش. */
+export const dayMovedOn = (cur, live, today) => !!live && cur === live && cur < today;
 export function addDays(key, n) {
   const d = new Date(`${key}T12:00:00`);
   d.setDate(d.getDate() + n);
@@ -701,9 +706,12 @@ const EXP_GUESS_RULES = [
 export function guessExpCat(text, cats = EXP_CATS) {
   const n = normAr(text);
   if (!n) return null;
+  // كلمة كلمة: «ادوات» مش «دوا»، و«مكتب» مش «كتب»، و«نتفلكس» مش «نت»
+  const toks = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean).flatMap((x) => [x, x.replace(/^(?:(?:[وفبكل]?ال|لل)(?=..)|[وبل](?=.{4}))/, '')]);
+  const hit = (w) => toks.some((x) => x.startsWith(w) && (w.length > 3 || x.length <= w.length + 1));
   for (const [cat, words] of EXP_GUESS_RULES) {
     if (!cats.includes(cat)) continue;
-    if (words.some((w) => n.includes(w))) return cat;
+    if (words.some(hit)) return cat;
   }
   return null;
 }
@@ -799,9 +807,10 @@ export function satWeekKeys(key) {
 
 /** رقم الأسبوع في السنة (بداية الأسبوع من السبت). كل أيام السبت–الجمعة ليهم نفس الرقم. */
 export function weekNumber(key) {
-  const y = key.slice(0, 4);
-  const jan1 = new Date(`${y}-01-01T12:00:00`);
-  const d = new Date(`${key}T12:00:00`);
+  // السنة سنة جمعة الأسبوع: الأسبوع اللي فيه أول يناير كله رقمه واحد، من أول سبته في ديسمبر
+  const fri = satWeekKeys(key)[6];
+  const jan1 = new Date(`${fri.slice(0, 4)}-01-01T12:00:00`);
+  const d = new Date(`${fri}T12:00:00`);
   const jan1Offset = (jan1.getDay() + 1) % 7;
   const doy = Math.round((d - jan1) / 864e5);
   return Math.floor((doy + jan1Offset) / 7) + 1;
@@ -1128,7 +1137,8 @@ export function applySpan(hrs, list, c, note, dayStart = DAY_START) {
     else delete next[k];
   });
   // اسم جديد من أول سطر في جزء بنفس المجال = تغيير اسم الجزء كله (زي تصليح غلطة في الاسم)، فاللي بعده يمشي معاه
-  if (note && list?.length && partStartAt(before, list[0], c, dayStart)) return next;
+  // إلا لو التعديل نفسه عدّى على الجزء اللي بعده: اللي فاضل من التاني بيفضل باسمه
+  if (note && list?.length && partStartAt(before, list[0], c, dayStart) && samePart(before, list[0], list.at(-1), dayStart)) return next;
   return keepNextPart(before, next, list, dayStart);
 }
 
@@ -1139,6 +1149,12 @@ function partStartAt(hrs, at, c, dayStart = DAY_START) {
   if (i < 0 || slots[i].c !== c) return false;
   const blocks = slotBlocks(slots);
   return i === 0 || blocks[i - 1].id !== blocks[i].id;
+}
+
+function samePart(hrs, a, b, dayStart) {
+  const slots = daySlots({ hrs }, dayStart);
+  const blocks = slotBlocks(slots);
+  return blocks[slotIndex(slots, a)]?.id === blocks[slotIndex(slots, b)]?.id;
 }
 
 const slotIndex = (slots, [h, half]) => {
@@ -1266,6 +1282,7 @@ export function coreMissing(day = {}, settings) {
 /** مدة بالعامية للفروق: ٥ دقايق، ٢٠ دقيقة، ساعة، ساعة ونص، ساعتين، ٣ ساعات. */
 export function durAr(min) {
   const m = Math.round(Math.abs(+min || 0));
+  if (!m) return 'صفر';
   if (m < 55) {
     // من ٣ لـ ١٠ بييجي بعدها جمع («١٠ دقايق»)، ومن ١١ وطالع مفرد («٢٠ دقيقة»)، زي «مرات/مرة»
     const n = Math.max(5, Math.round(m / 5) * 5);
@@ -1495,6 +1512,7 @@ export function dayVerdict(day = {}, opt = {}) {
   let big;
   if (worst) big = worst.big;
   else if (anyLogged) big = isToday ? 'مفيش حاجة خرجت عن عادتك لحد دلوقتي.' : 'مفيش حاجة خرجت عن عادتك اليوم ده.';
+  else if (logged(d)) big = 'اتسجل، ولسه بدري نقارنه بعادتك.';
   else big = isToday ? 'لسه مفيش تسجيل النهارده.' : 'اليوم ده مااتسجلش.';
   // العنوان الصغير بيتكتب بس لما فيه فرق فعلاً، عشان ميقولش «أكبر فرق» فوق «مفيش تسجيل»
   const bigLabel = !worst ? '' : !vsUsual ? 'أكبر فرق عن المطلوب' : 'أكبر فرق عن عادتك';
@@ -1744,10 +1762,13 @@ export function recentValues(days, keys, cur, n = 3, skip = []) {
 }
 
 // ---------- المهام ----------
+/** يوم ما المهمة خلصت: اليوم المنطقي اللي اتسجل معاها، والقديمة من وقتها. '' لو مش معروف. */
+export const taskDay = (t, dayStart = DAY_START) => t?.dDay || (t?.dAt ? dayKeyAt(t.dAt, dayStart) : '');
+
 /** مهام النهارده = ميعادها النهارده أو قبله ولسه ماخلصتش، + اللي خلصت النهارده. */
 export function todayTasks(tasks, today, dayStart = DAY_START) {
   return (tasks || []).filter(
-    (t) => (t.due && t.due <= today && !t.done) || (t.done && t.dAt && dayKeyAt(t.dAt, dayStart) === today),
+    (t) => (t.due && t.due <= today && !t.done) || (t.done && taskDay(t, dayStart) === today),
   );
 }
 
@@ -1780,7 +1801,7 @@ export function projectMinDays(p, tasks = [], dayStart = DAY_START) {
   const id = String(p?.id ?? '');
   for (const t of tasks || []) {
     if (id && t?.done && String(t.goalId ?? '') === id) {
-      const doneDay = t.dDay || (t.dAt ? dayKeyAt(t.dAt, dayStart) : '');
+      const doneDay = taskDay(t, dayStart);
       if (doneDay) out.add(doneDay);
     }
   }
@@ -1788,6 +1809,11 @@ export function projectMinDays(p, tasks = [], dayStart = DAY_START) {
 }
 
 /** يضيف يوم لأيام الحد الأدنى: من غير تكرار، ومترتبة، وآخر ١٢٠ يوم بس عشان القايمة ماتكبرش. */
+/** بيرجّع عنصر اتمسح لمكانه في القايمة زي ما هي دلوقتي، فأي حاجة اتغيّرت بعد المسح بتفضل. */
+export function putBack(list, item, i) {
+  const now = Array.isArray(list) ? list : [];
+  return now.some((x) => String(x.id) === String(item.id)) ? now : [...now.slice(0, i), item, ...now.slice(i)];
+}
 export function withMinDay(list, day) {
   const set = new Set(Array.isArray(list) ? list : []);
   set.add(day);
@@ -1917,6 +1943,10 @@ export function longDate(key) {
 export function periodOf(periods, key) {
   return (periods || []).find((p) => p.from <= key && key <= p.to) || null;
 }
+/** أول فترة أيامها داخلة في أيام p (غيرها هي)، أو null. فترتين على نفس اليوم: التانية مابتبانش. */
+export function periodOverlap(periods, p) {
+  return (periods || []).find((x) => String(x.id) !== String(p.id ?? '') && x.from <= p.to && x.to >= p.from) || null;
+}
 /** يوم كام من كام: { n: 3, of: 11 } */
 export function periodDay(p, key) {
   if (!p) return null;
@@ -1930,7 +1960,9 @@ export function newPeriod(from, len = 11, extra = {}) {
 /** "٢٠ – ٣٠ نوفمبر" ، "٢٨ نوفمبر – ٨ ديسمبر" */
 export function periodLabel(p) {
   const [a, b] = [new Date(`${p.from}T12:00:00`), new Date(`${p.to}T12:00:00`)];
-  if (a.getMonth() === b.getMonth()) return `${fmtNum(a.getDate())} – ${longDate(p.to)}`;
+  if (p.from.slice(0, 7) === p.to.slice(0, 7)) return `${fmtNum(a.getDate())} – ${longDate(p.to)}`;
+  // نفس الشهر في سنتين: من غير السنة كانت «٣١ – ٣١ ديسمبر»
+  if (a.getMonth() === b.getMonth()) return `${longDate(p.from)} ${arDigits(p.from.slice(0, 4))} – ${longDate(p.to)} ${arDigits(p.to.slice(0, 4))}`;
   return `${longDate(p.from)} – ${longDate(p.to)}`;
 }
 /** بداية ملخص الفلوس: أول الفترة اللي فيها النهارده، ولو مفيش فترة: أول الشهر. */
@@ -1959,7 +1991,8 @@ export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], ta
   const dir = g.dir === 'max' ? 'max' : 'min';
 
   let cur = 0;
-  let target = Math.max(1, +g.target || tp.daysTotal);
+  // «نص ساعة» هدف صالح. عدد الأيام (اكتساب وإزالة) أقله ١
+  let target = ['build', 'quit'].includes(kind) ? Math.max(1, +g.target || tp.daysTotal) : +g.target > 0 ? +g.target : tp.daysTotal;
   let unit = g.unit || '';
   let pct = 0;
   let streak = 0;
@@ -2071,9 +2104,10 @@ export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], ta
       const pSteps = Array.isArray(proj?.steps) ? proj.steps : [];
       const linked = (tasks || []).filter((t) => String(t.goalId || '') === projectId);
       const total = pSteps.length + linked.length;
-      const doneAll = pSteps.filter((x) => x.done).length + linked.filter((t) => t.done).length;
-      const before = pSteps.filter((x) => x.done && (!x.doneOn || x.doneOn < period.from)).length
-        + linked.filter((t) => t.done && (!t.dAt || dayKeyAt(t.dAt, cfg.dayStart) < period.from)).length;
+      // اللي خلص بعد آخر الفترة مش من نتيجتها
+      const doneOn = [...pSteps.filter((x) => x.done).map((x) => x.doneOn || ''), ...linked.filter((t) => t.done).map((t) => taskDay(t, cfg.dayStart))];
+      const doneAll = doneOn.filter((k) => k <= period.to).length;
+      const before = doneOn.filter((k) => k < period.from).length;
       left = total - doneAll;
       cur = doneAll - before;
       target = total - before;
@@ -2113,11 +2147,11 @@ export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], ta
     if (src === 'spend') {
       sourceLabel = 'تلقائي: مصاريف الفترة';
       unit = unit || 'ج';
-      cur = r1(inRange.reduce((a, { data }) => a + expTotal(data), 0));
+      cur = r2(inRange.reduce((a, { data }) => a + expTotal(data), 0));
     } else if (src === 'income') {
       sourceLabel = 'تلقائي: دخل الفترة';
       unit = unit || 'ج';
-      cur = r1(inRange.reduce((a, { data }) => a + incomeTotal(data), 0));
+      cur = r2(inRange.reduce((a, { data }) => a + incomeTotal(data), 0));
     } else if (src === 'work') {
       sourceLabel = 'تلقائي: ساعات الشغل';
       unit = unit || 'ساعة';
@@ -2154,16 +2188,16 @@ export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], ta
     status = isBehind ? 'attn' : 'done';
     if (over) {
       statusText = 'عدّيت السقف';
-      paceText = `زيادة ${fmtNum(cur - target)} ${unit}`.trim();
+      paceText = `زيادة ${fmtMoney(cur - target)} ${unit}`.trim();
     } else if (ended) {
       statusText = 'نجحت الفترة ✓';
-      paceText = `تحت السقف بـ ${fmtNum(target - cur)} ${unit}`.trim();
+      paceText = `تحت السقف بـ ${fmtMoney(target - cur)} ${unit}`.trim();
     } else if (isBehind) {
       statusText = 'محتاج تركيز';
-      paceText = `فاضل ${fmtNum(target - cur)} ${unit}، ${fmtDays(tp.daysLeft)}`.trim();
+      paceText = `فاضل ${fmtMoney(target - cur)} ${unit}، ${fmtDays(tp.daysLeft)}`.trim();
     } else {
       statusText = 'على الطريق';
-      paceText = `تحت السقف، فاضل ${fmtNum(target - cur)} ${unit}`.trim();
+      paceText = `تحت السقف، فاضل ${fmtMoney(target - cur)} ${unit}`.trim();
     }
   } else {
     succeeded = target > 0 && cur >= target;
@@ -2174,10 +2208,10 @@ export function evalPeriodGoal(period, { days = [], metrics = [], goals = [], ta
       paceText = streak >= 2 ? `أطول سلسلة ${fmtDays(streak)}` : 'التحدّي اتحقق بالكامل';
     } else if (ended) {
       statusText = `وصلت ${fmtNum(pct)}٪`;
-      paceText = `انتهت الفترة (${fmtNum(cur)} من ${fmtNum(target)} ${unit})`.trim();
+      paceText = `انتهت الفترة (${fmtMoney(cur)} من ${fmtMoney(target)} ${unit})`.trim();
     } else if (isBehind) {
       statusText = 'محتاج تركيز';
-      paceText = tp.daysLeft > 0 ? `فاضل ${fmtNum(Math.max(0, target - cur))} ${unit}، ${fmtDays(tp.daysLeft)}`.trim() : 'آخر يوم في الفترة';
+      paceText = tp.daysLeft > 0 ? `فاضل ${fmtMoney(Math.max(0, target - cur))} ${unit}، ${fmtDays(tp.daysLeft)}`.trim() : 'آخر يوم في الفترة';
     } else {
       statusText = 'على الطريق';
       paceText = streak >= 2 && (kind === 'build' || kind === 'quit')
@@ -2496,14 +2530,11 @@ export function rcDue(items, days, today) {
     if (st.need && st.due <= today) now.push(st);
     else if (st.need && st.due <= soonEnd) soon.push(st);
     if (st.get) now.push({ ...st, due: st.getDue, getting: true });
+    // القبض جاي خلال ٣ أيام، في الشهر ده أو أول اللي بعده
+    else if (it.k === 'gam' && !st.got && st.getDue > today && st.getDue <= soonEnd) soon.push({ ...st, due: st.getDue, getting: true });
     const nextMonth = addMonths(today.slice(0, 7), 1);
     const upcoming = rcState(it, days, nextMonth + '-01');
-    if (upcoming.due > today && upcoming.due <= soonEnd) {
-      if (upcoming.need) soon.push(upcoming);
-      if (it.k === 'gam' && !upcoming.got && upcoming.getYm === nextMonth) {
-        soon.push({ ...upcoming, due: upcoming.getDue, getting: true });
-      }
-    }
+    if (upcoming.due > today && upcoming.due <= soonEnd && upcoming.need) soon.push(upcoming);
   }
   const by = (x, y) => x.due.localeCompare(y.due);
   return { now: now.sort(by), soon: soon.sort(by) };
@@ -2626,6 +2657,18 @@ export function currentExpenseIndex(draft, day, rows) {
   return index >= 0 && same(rows[index], item) ? index : -1;
 }
 
+/**
+ * تحويل بيتحسب في الأرصدة: الحسابين موجودين وصالحين، أو واحد منهم اتمسح من جهاز وإنت بتحوّل من التاني قبل المزامنة.
+ * ساعتها الفلوس خرجت من الحساب الباقي بجد (واسم التاني «حساب اتمسح»).
+ */
+export function knownTransfer(accounts, from, to, date) {
+  const find = (id) => (accounts || []).find((x) => String(x.id) === String(id));
+  const [a, b] = [find(from), find(to)];
+  if (a && b) return canTransfer(accounts, from, to, date);
+  const one = a || b;
+  return !!one && String(from) !== String(to) && date >= (one.since || '');
+}
+
 /** كل حركات الحساب (الأحدث الأول): { d, a, t, k: exp|inc|mv|debt|tr|adj, i? }. ctx = { accounts, days, debts, recurring } */
 export function acFlows(acc, ctx) {
   const { accounts = [], days = [], debts = [], recurring = [] } = ctx;
@@ -2649,7 +2692,7 @@ export function acFlows(acc, ctx) {
     for (const m of data.mv || []) if (own(m.ac, key)) out.push({ d: key, a: m.got ? +m.a || 0 : -(+m.a || 0), t: `${m.got ? 'قبضت ' : ''}${rcName(m.rc)}`, k: 'mv' });
     (data.tr || []).forEach((x, i) => {
       // تحويل قديم غير صالح ماينفعش يغيّر رصيد طرف واحد.
-      if (!canTransfer(accounts, x.f, x.t, key)) return;
+      if (!knownTransfer(accounts, x.f, x.t, key)) return;
       if (String(x.f) === String(acc.id)) out.push({ d: key, a: -(+x.a || 0), t: `تحويل لـ ${nameOf(x.t)}`, k: 'tr', i, row: x });
       if (String(x.t) === String(acc.id)) out.push({ d: key, a: +x.a || 0, t: `تحويل من ${nameOf(x.f)}`, k: 'tr', i, row: x });
     });
@@ -2690,8 +2733,10 @@ export function acNew(fields, real, ctx, today) {
 export function acReconcile(acc, real, ctx, today) {
   const diff = Math.round(((+real || 0) - acBalance(acc, ctx)) * 100) / 100;
   if (!diff) return { acc, diff: 0 };
-  return { acc: { ...acc, adj: [...(acc.adj || []), { d: today, a: diff }] }, diff };
+  return { acc: { ...acc, adj: [...(acc.adj || []), { d: acDay(acc, today), a: diff }] }, diff };
 }
+/** يوم المطابقة. لو غيّرت بداية يومك، «النهارده» ممكن يرجع قبل يوم فتح الحساب، والحفظ كان بيترفض ويقف. */
+export const acDay = (acc, today) => (acc?.since > today ? acc.since : today);
 /** آخر مرة اتطابق فيها الحساب (أو اتضاف). */
 export function acLastCheck(acc) {
   return (acc?.adj || []).reduce((m, x) => (x.d > m ? x.d : m), acc?.since || '');
@@ -2853,7 +2898,8 @@ function validBackupData(id, data) {
       (!data.moments || data.moments.every(m => m.why == null || Array.isArray(m.why))) &&
       ['hrs', 'm', 'rvw', 'run', 'ln', 'lnq'].every(k => !(k in data) || record(data[k])) &&
       (!data.hrs || Object.values(data.hrs).every(h => validHalf(h) && (h.b == null || validHalf(h.b)))) &&
-      strings(data, ['nextp', 'npWhere', 'npAt', 'npGid', 'npSid', 'npWhen', 'worth']) && strings(data.ln || {}, ['t']) && strings(data.run || {}, ['t']);
+      (data.rvw?.next == null || (Array.isArray(data.rvw.next) && data.rvw.next.every(x => x == null || typeof x === 'string'))) &&
+      strings(data, ['p1t', 'p2t', 'p3t', 'p4t', 'top', 'dec', 'post', 'postw', 'nextp', 'npWhere', 'npAt', 'npGid', 'npSid', 'npWhen', 'worth']) && strings(data.ln || {}, ['t']) && strings(data.run || {}, ['t']);
   }
   if (id === 'list/settings') {
     return ['habits', 'habitGroups', 'timeCats', 'lifeAreas'].every(k => !(k in data) || records(data[k])) &&
@@ -2934,7 +2980,8 @@ export const clip = (s, n = 200) => {
   return t.length > n ? `${t.slice(0, n)}…` : t;
 };
 const r1 = (n) => Math.round(n * 10) / 10;
-export const hmEn = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const r2 = (n) => Math.round(n * 100) / 100;
+export const hmEn = (min) => { const m = Math.round(min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const numOf = (v) => {
   if (!has(v)) return null;
   const n = Number(toEn(v));
@@ -3183,7 +3230,7 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
 
   const s = g.src || {};
   let cur = 0;
-  let target = Math.max(1, +g.target || 1);
+  let target = +g.target > 0 ? +g.target : 1;
   let unit = g.unit || '';
   let pct = 0;
   let isCap = false;
@@ -3288,9 +3335,9 @@ export function evalGoal(g, { days = [], tasks = [], metrics = [], today = dayKe
     const overPace = over || (tp.timePct > 0 && pct > tp.timePct + 5);
     status = overPace ? 'attn' : 'done';
     isBehind = overPace;
-    if (over) paceText = `عدّيت السقف بـ ${fmtNum(cur - target)} ${unit}`;
-    else if (overPace) paceText = `صرف أسرع من المعدّل، فاضل ${fmtNum(target - cur)} ${unit}`;
-    else paceText = `تحت السقف، فاضل ${fmtNum(target - cur)} ${unit}`;
+    if (over) paceText = `عدّيت السقف بـ ${fmtMoney(cur - target)} ${unit}`;
+    else if (overPace) paceText = `صرف أسرع من المعدّل، فاضل ${fmtMoney(target - cur)} ${unit}`;
+    else paceText = `تحت السقف، فاضل ${fmtMoney(target - cur)} ${unit}`;
   } else if (pct >= 100) {
     status = 'done';
     isBehind = false;
@@ -3609,7 +3656,7 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
 
   // أهداف المستخدم الشخصية عشان التحليل يقارن بيها
   const targets = [`نوم ${cfg.sleepTarget} ساعة (أقصى ${cfg.sleepMax})`, `شغل ${cfg.workTarget} ساعة`, `تركيز ${cfg.deepTarget} ساعة`, `سقف الشاشة ${cfg.screenLimit} ساعة`];
-  if (cfg.budget > 0) targets.push(`ميزانية ${cfg.budget} جنيه`);
+  if (cfg.budget > 0) targets.push(`ميزانية الشهر كله ${cfg.budget} جنيه (مش اليوم)`);
   L.push(`المطلوب منه كل يوم: ${targets.join('، ')}`);
 
   const sleep = [];
@@ -3746,7 +3793,7 @@ export function dayDigest(key, d = {}, { prev = null, tasks = [], metrics = [], 
   const ms = (metrics || []).filter((m) => d.m && has(d.m[m.id])).map((m) => `${m.n}: ${metricText(m, d.m[m.id])}`);
   if (ms.length) L.push(`مقاييسي: ${ms.join('، ')}`);
 
-  const doneT = (tasks || []).filter((t) => t.done && t.dAt && dayKeyAt(t.dAt, cfg.dayStart) === key);
+  const doneT = (tasks || []).filter((t) => t.done && taskDay(t, cfg.dayStart) === key);
   const openT = (tasks || []).filter((t) => !t.done && t.due && t.due <= key);
   const late = openT.filter((t) => t.due < key).length;
   if (doneT.length || openT.length) {
@@ -3778,7 +3825,7 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
   const on = week.filter(([, d]) => logged(d));
   const avg = (xs) => (xs.length ? r1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
   const L = [`الأسبوع: من ${from} لـ ${endKey}، اتسجل فيه ${on.length} من 7 أيام`];
-  L.push(`المطلوب منه كل يوم: نوم ${cfg.sleepTarget} ساعة (أقصى ${cfg.sleepMax})، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `، ميزانية ${cfg.budget} جنيه` : ''}`);
+  L.push(`المطلوب منه كل يوم: نوم ${cfg.sleepTarget} ساعة (أقصى ${cfg.sleepMax})، شغل ${cfg.workTarget} ساعة، تركيز ${cfg.deepTarget} ساعة، سقف الشاشة ${cfg.screenLimit} ساعة${cfg.budget > 0 ? `. وميزانية الشهر كله ${cfg.budget} جنيه` : ''}`);
   L.push('كل يوم:');
   for (const [k, d] of week) L.push(`- ${dayLine(k, d, cfg)}`);
 
@@ -3837,7 +3884,7 @@ export function weekDigest(endKey, days, { tasks = [], metrics = [], goals = [],
     L.push(`الفلوس: صرف ${r1(money.spent)} جنيه${money.cats.length ? ` (${money.cats.map(([c, v]) => `${c} ${r1(v)}`).join('، ')})` : ''}، ودخل ${r1(money.income)}، والصافي ${r1(money.net)}`);
   }
 
-  const doneW = (tasks || []).filter((t) => t.done && t.dAt && dayKeyAt(t.dAt, cfg.dayStart) >= from && dayKeyAt(t.dAt, cfg.dayStart) <= endKey).length;
+  const doneW = (tasks || []).filter((t) => t.done && taskDay(t, cfg.dayStart) >= from && taskDay(t, cfg.dayStart) <= endKey).length;
   const lateNow = (tasks || []).filter((t) => !t.done && t.due && t.due < endKey).length;
   const later = (tasks || []).filter((t) => !t.done && !t.due).length;
   if (doneW || lateNow || later) L.push(`المهام: خلّص ${doneW} في الأسبوع، و${lateNow} متأخرة دلوقتي، و${later} مستنية من غير ميعاد`);
@@ -3903,8 +3950,14 @@ export function nextAt(txt) {
   if (!m) return '';
   let h = +m[1];
   const min = m[2] ? +m[2] : 0;
-  // \b مابيشتغلش مع الحروف العربي، فـ«م» لوحدها لازم مسافة أو آخر الكلام حواليها
-  if (h < 12 && /بالليل|مساء|المسا|العصر|المغرب|العشا|بعد الضهر|(^|\s)م(\s|$)/.test(s)) h += 12;
+  // \b مابيشتغلش مع الحروف العربي، فـ«م» و«ص» لوحدهم لازم مسافة أو آخر الكلام حواليهم
+  const night = /بالليل|نص الليل|منتصف الليل/.test(s);
+  if (night || /الصبح|صباح|الفجر|السحر|(^|[\s\d])ص(\s|$)/.test(s)) {
+    if (h === 12) h = 0;
+    else if (night && h >= 5 && h < 12) h += 12; // «٢ بالليل» بعد نص الليل، و«٩ بالليل» ٢١
+  } else if (/الضهر|الظهر/.test(s)) {
+    if (h < (/بعد/.test(s) ? 12 : 8)) h += 12; // «١ الضهر» ١٣، و«١١ الضهر» زي ما هي
+  } else if (h < 12 && /مساء|المسا|العصر|المغرب|العشا|(^|[\s\d])م(\s|$)/.test(s)) h += 12;
   if (h > 23 || min > 59) return '';
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 }
@@ -3960,10 +4013,12 @@ export function buildTasksNotification(tasks, today) {
 }
 
 /** هل الوقت الحالي (HH:MM) داخل نافذة التنبيه بعد الميعاد المطلوب بـ windowMin دقيقة؟ */
-export function timeWindowMatch(targetHHMM, nowHHMM, windowMin = 15) {
+export function timeWindowMatch(targetHHMM, nowHHMM, windowMin = 15, dayStart = DAY_START) {
   if (!HHMM_RE.test(String(targetHHMM || '')) || !HHMM_RE.test(String(nowHHMM || ''))) return false;
-  const toM = (s) => (+s.slice(0, 2)) * 60 + (+s.slice(3, 5));
-  const diff = (toM(nowHHMM) - toM(targetHHMM) + 1440) % 1440;
+  // الدقايق من أول اليوم المنطقي، عشان ميعاد آخر اليوم (٣:٥٥) مايعدّيش على اليوم اللي بعده ويتبعت مرتين.
+  // وآخر ٥ دقايق في اليوم بتتبعت مع آخر جدولة قبلهم (كل ٥ دقايق)
+  const pos = (s) => ((+s.slice(0, 2)) * 60 + (+s.slice(3, 5)) - dayStart * 60 + 1440) % 1440;
+  const diff = pos(nowHHMM) - Math.min(pos(targetHHMM), 1435);
   return diff >= 0 && diff < windowMin;
 }
 
@@ -4091,7 +4146,7 @@ export function dueReminders({ settings, day = {}, prev = {}, goals = [], today,
   const cfg = normalizeSettings(settings);
   const out = [];
   for (const h of activeHabits(cfg)) {
-    if (!h.rem || !timeWindowMatch(h.rem, nowHHMM, windowMin)) continue;
+    if (!h.rem || !timeWindowMatch(h.rem, nowHHMM, windowMin, cfg.dayStart)) continue;
     const key = `habit:${h.k}`;
     if (sent.has(key) || has(day[h.k])) continue; // تم أو جزئي أو «لأ»: خلاص اتجاوبت
     out.push({
@@ -4150,6 +4205,15 @@ export function pruneDrafts(all = {}, now) {
   return Object.fromEntries(Object.entries(all || {}).filter(([, d]) => d && now - (d.at || 0) <= DRAFT_MS));
 }
 
+/** سطر امبارح (src.nextp) حصل فيه إيه النهارده: 'done'، أو 'other' (بدّلته وخلّصت غيره)، أو ''. القديم من غير ln بيتحسب هو نفسه. */
+export function plannedDone(src, day) {
+  if (!has(day?.npDone)) return '';
+  const l = day.ln;
+  if (!has(l?.t)) return 'done';
+  const same = has(src?.npSid) && has(l.s) ? String(l.s) === String(src.npSid) : String(l.t).trim() === String(src?.nextp || '').trim();
+  return same ? 'done' : 'other';
+}
+
 // 2026-12-15: القرار بنقراه من الحاجة نفسها، فلو اختفت أو مفيش تسجيل مانفترضش إنها ما نفعتش
 export function decisionStatus(action, { days = [], tasks = [], goals = [], today = dayKeyAt() } = {}) {
   if (!action || action.kind === 'idea') return null;
@@ -4162,7 +4226,8 @@ export function decisionStatus(action, { days = [], tasks = [], goals = [], toda
     const expected = String(action.expectedText || '').trim();
     const source = days.find(d => d.key === addDays(dayKey, -1))?.data;
     if (!expected || String(source?.nextp || '').trim() !== expected) return 'unknown';
-    if (['1', 1, true].includes(days.find(d => d.key === dayKey)?.data?.npDone)) return 'done';
+    const on = days.find(d => d.key === dayKey)?.data;
+    if (['1', 1, true].includes(on?.npDone)) return plannedDone(source, on) === 'done' ? 'done' : 'unknown';
     return dayKey >= today ? 'open' : 'unknown';
   }
   if (kind === 'experiment' && ruleWeek) {

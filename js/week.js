@@ -9,7 +9,7 @@
 
 import {
   normalizeSettings, allTimeCatMap, dayHoursFor, periodHoursFor, periodsFor, hourSlots, satWeekKeys, addDays,
-  timeByCat, activeHabits, activeTimeCats, itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, shortDate, fmtNum,
+  timeByCat, activeHabits, activeTimeCats, itemKind, itemStatus, evalGoal, goalTimeProgress, keyOf, shortDate, fmtNum, taskDay,
 } from './logic.js';
 
 export const WEEK_DAYS = ['السبت', 'الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة'];
@@ -188,8 +188,10 @@ export function weekPlan(goals, tasks, days, sat, settings, metrics = [], today 
       const steps = Array.isArray(p.steps) ? p.steps : [];
       const linked = (tasks || []).filter((t) => String(t.goalId || '') === String(p.id));
       total = steps.length + linked.length;
-      cur = steps.filter((s) => s.done && (!s.doneOn || s.doneOn <= end)).length + linked.filter((t) => t.done).length;
-      if (steps.some((s) => s.doneOn)) week = steps.filter((s) => s.done && s.doneOn >= sat && s.doneOn <= end).length;
+      cur = steps.filter((s) => s.done && (!s.doneOn || s.doneOn <= end)).length + linked.filter((t) => t.done && taskDay(t, settings?.dayStart) <= end).length;
+      // المهمة المربوطة خطوة زيها: من غيرها أسبوع كله مهام كان بيتقال عليه «واقف»
+      const doneDays = [...steps.filter((s) => s.done).map((s) => s.doneOn), ...linked.filter((t) => t.done).map((t) => taskDay(t, settings?.dayStart))].filter(Boolean);
+      if (doneDays.length) week = doneDays.filter((k) => k >= sat && k <= end).length;
       unit = 'خطوة';
       if (!total) {
         // مشروع من غير خطوات لسه: مفيش «مفروض» نقارن بيه

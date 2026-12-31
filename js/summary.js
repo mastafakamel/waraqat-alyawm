@@ -7,7 +7,7 @@
 // - المقارنة بالمدة اللي قبلها بتتقال بس لو هي كمان ليها تاريخ (DONE_ON_FROM) وفيها أيام كفاية (MIN_DAYS).
 // - مفيش «عشان كده»: الأرقام جنب بعض، والسبب إنت اللي تقوله.
 
-import { normalizeSettings, fmtNum, shortDate, arDigits, itemKind, itemStatus, wakeStats, dayKeyAt, DAY_START, periodOf } from './logic.js';
+import { normalizeSettings, fmtNum, shortDate, arDigits, itemKind, itemStatus, wakeStats, taskDay, DAY_START, periodOf } from './logic.js';
 import { rangeKeys, projectsPace, drivers, daysBetween, rulesNow, experimentOf, DONE_ON_FROM } from './direction.js';
 import { weekStart } from './week.js';
 
@@ -157,6 +157,7 @@ export function dirSummary(d) {
 /** المدة لأقرب ٥ دقايق: { h, m }. «٦٫٣» كانت بتتقري غلط (٦ وتلت ولا ٦ و٣ دقايق؟). */
 export const hm = (v) => { const t = Math.round((v * 60) / 5) * 5; return { h: Math.floor(t / 60), m: t % 60 }; };
 export function hmW(v) {
+  if (!v) return 'صفر';
   const { h, m } = hm(v);
   const a = !h ? '' : h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${fmtNum(h)} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
   const b = !m ? '' : m === 30 && h ? 'نص' : `${fmtNum(m)} ${m <= 10 ? 'دقايق' : 'دقيقة'}`;
@@ -201,7 +202,9 @@ const theW = (t) => (/^ال/.test(t) || /\s/.test(t) ? t : `ال${t}`);
 export function dayLine({ first, items }) {
   if (first?.kind === 'w') return `صحيت في معادك ${first.sumOf.n === 1 ? 'يوم' : first.sumOf.n === 2 ? 'يومين' : first.sumOf.n ? daysW(first.sumOf.n) : 'ولا يوم'} من ${fmtNum(first.sumOf.of)}`;
   if (first) return first.trend === 'better' ? `${theW(first.name)} اتحسن، ولسه ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}` : `${theW(first.name)} ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}`;
-  return items.some((x) => x.far > -2) ? 'نومك وشغلك ووقتك في المطلوب' : '';
+  const [sleep, work] = ['sleep', 'work'].map((id) => items.find((x) => x.id === id));
+  if (!sleep || !work || sleep.far <= -2 || work.far <= -2) return ''; // مش متسجلين: مفيش «في المطلوب»
+  return sleep.ok && work.ok ? 'نومك وشغلك ووقتك في المطلوب' : 'نومك وشغلك قريبين من المطلوب';
 }
 /** جملة الصندوق: قدام اللي قبلها، وبعدها اللي لسه محتاج يتظبط (المواعيد، وأبعد حاجة في يومك). */
 export function dirHead(d, x, load, first) {
@@ -226,7 +229,7 @@ export function finishedIn(s, keys) {
   }
   (s.tasks || []).forEach((t, i) => {
     const p = names.get(String(t.goalId || ''));
-    const k = t.done && t.dAt ? dayKeyAt(t.dAt, ds) : '';
+    const k = t.done ? taskDay(t, ds) : '';
     if (p && inside.has(k)) out.push({ k, t: t.t, p, i });
   });
   return out.sort((a, b) => b.k.localeCompare(a.k) || b.i - a.i);

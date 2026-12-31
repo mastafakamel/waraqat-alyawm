@@ -224,8 +224,10 @@ export function openSheet({ head, body, foot, label, onClose: cb, draft = null }
 }
 
 /** القفل من جوه التطبيق بيرجع خطوة في التاريخ، فزرار الرجوع في الموبايل والـ × بيعملوا نفس الحاجة. */
-export function requestClose() {
+export function requestClose({ dismiss = false } = {}) {
   if (!open) return;
+  // اتقفلت من الكود = اتحفظت أو اتمسحت. ولو إنت اللي قفلتها (×، أو برّه الشاشة، أو Esc) المسودة بتفضل
+  if (drf && !dismiss) drf.committed = true;
   if (history.state?.sheet) history.back();
   else closeSheet();
 }
@@ -284,7 +286,10 @@ export function toast(msg, action, fn, { err = false } = {}) {
   toastTimer = setTimeout(hide, action ? 4500 : err ? 3000 : 1800);
 }
 /** رسالة غلط: بتقول إيه اللي مااتعملش وتعمل إيه. */
-export const toastErr = (msg) => toast(msg, null, null, { err: true });
+export const toastErr = (msg) => {
+  if (drf) drf.committed = false; // الحفظ اترفض: اللي كتبته لسه مسودة، حتى لو التطبيق اتقفل دلوقتي
+  return toast(msg, null, null, { err: true });
+};
 
 // ---------- مزامنة الخانات مع بيانات اليوم ----------
 const showNum = (v) => arDigits(String(v)).replace('.', '٫');

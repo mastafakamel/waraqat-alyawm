@@ -60,6 +60,24 @@ export function evidenceMap(text) {
   return m;
 }
 
+/**
+ * غيّرت مربع في المراجعة فالنص اتبنى من جديد: اللي شيلته بإيدك بيفضل متشال، والسطر اللي عدّلته بيفضل متعدّل.
+ * المقارنة بكلام السطر من غير رقمه، لأن الأرقام بتتغيّر مع الأقسام.
+ */
+export function carryEdits(built, edited, next) {
+  const split = (l) => { const m = /^\[(E\d+)\] (.*)$/.exec(l); return m ? [m[1], m[2]] : ['', l]; };
+  const was = new Map(String(built).split('\n').map(split).filter(([, t]) => t.trim()).map(([id, t]) => [t, id]));
+  const now = String(edited).split('\n').map(split);
+  const kept = new Set(now.map(([, t]) => t));
+  const byId = new Map(now.filter(([id]) => id));
+  return String(next).split('\n').flatMap((l) => {
+    const [id, t] = split(l);
+    if (!was.has(t) || kept.has(t)) return [l];
+    const mine = byId.get(was.get(t));
+    return id && mine?.trim() ? [`[${id}] ${mine}`] : [];
+  }).join('\n');
+}
+
 // ---------- التأكد من الرد ----------
 
 const REF_RE = /\[\s*E\s*([\d٠-٩]+)\s*\]/gi;
@@ -138,11 +156,14 @@ function cards(list, n, fields, ids, counter, extra = () => ({})) {
   return out;
 }
 
+/** أرقام سطور «توقّع» المحسوبة: التوقّع في الرد لازم يشاور على واحد منها. */
+export const forecastIdsOf = (text) => new Set([...evidenceMap(text)].filter(([, t]) => /توقّع/.test(t)).map(([id]) => id));
+
 /**
  * رد جزء من التقرير ← { ok: true, result, dropped } أو { ok: false } (والنص الخام بيتعرض زي ما هو).
  * ids: الـ IDs اللي في النص اللي اتبعت فعلاً (evidenceIds). dropped: كام كارت اتشال عشان مالوش دليل.
  */
-export function validateRangePart(raw, part, idList) {
+export function validateRangePart(raw, part, idList, forecastIds = null) {
   const r = parseJson(raw);
   if (!r) return { ok: false };
   const ids = idList instanceof Set ? idList : new Set(idList || []);
@@ -176,8 +197,11 @@ export function validateRangePart(raw, part, idList) {
     const trLines = (v) => lines(v, 3, 300);
     const ifC = trLines(tr.if_continue);
     const ifI = trLines(tr.if_improve);
-    const trEv = uniq([...evList(tr.evidence, ids), ...ifC.flatMap((x) => x.evidence), ...ifI.flatMap((x) => x.evidence)]);
+    // رد فاضي (زي {}) مش جزء تاني: بيتعرض خام بدل ما التقرير يبان كامل
+    if (![r.improvements, r.profile_notes, r.questions, tr.if_continue, tr.if_improve].some((x) => arr(x).length) && !T(r.tomorrow?.what, 120)) return { ok: false };
+    const allEv = uniq([...evList(tr.evidence, ids), ...ifC.flatMap((x) => x.evidence), ...ifI.flatMap((x) => x.evidence)]);
     // التوقّع من سطور «توقّع» المحسوبة بس: من غير دليل، القوايم بتفضى
+    const trEv = !forecastIds || allEv.some((id) => forecastIds.has(id)) ? allEv : [];
     if (!trEv.length && (ifC.length || ifI.length)) n.dropped += 1;
     const tm = r.tomorrow && typeof r.tomorrow === 'object' ? r.tomorrow : null;
     const at = tm ? T(tm.at, 10) : '';
@@ -243,8 +267,8 @@ export function waitMs(rate) {
   return Number.isFinite(r) && rate?.resetMs != null ? Math.min(65000, Math.max(0, r) + 1500) : 60000;
 }
 
-function partOf(text, part, ids, r, now) {
-  const v = validateRangePart(text, part, ids);
+function partOf(text, part, ids, r, now, forecastIds) {
+  const v = validateRangePart(text, part, ids, forecastIds);
   return {
     ...(v.ok ? { result: v.result, dropped: v.dropped } : { raw: String(text || '').slice(0, 20000) }),
     at: now(), usage: r?.usage || null, format: r?.format || '', finish: r?.finish || '',
@@ -262,16 +286,18 @@ const sleeper = (ms) => new Promise((res) => setTimeout(res, ms));
 export async function runRangeReport({ data, send, save, sleep = sleeper, onStage = () => {}, now = Date.now }) {
   const digest = data.sent.text;
   const ids = evidenceIds(digest);
+  const fc = forecastIdsOf(digest);
   let cur = data;
   let left = null;
   const fail = (e) => Object.assign(e instanceof Error ? e : new Error(String(e)), { report: cur, left: e?.detail?.left ?? left });
   // الرد الخام اللي الدالة رجّعته مع الغلط (JSON بايظ أو اتقص) بيتحفظ، لأنه اتخصم من الحد
-  const rawPart = (e, part) => (['ai_json', 'ai_cut'].includes(e?.code) && e.detail?.text ? partOf(e.detail.text, part, ids, e.detail, now) : null);
+  const rawPart = (e, part) => (['ai_json', 'ai_cut'].includes(e?.code) && e.detail?.text ? partOf(e.detail.text, part, ids, e.detail, now, fc) : null);
   const ask = async (body, part) => {
     try {
       return await send(body);
     } catch (e) {
-      if (e?.code !== 'ai_busy') throw e;
+      // كل محاولة بتتخصم، فمن غير باقي مفيش فايدة من الانتظار
+      if (e?.code !== 'ai_busy' || e.detail?.left === 0) throw e;
       const ms = Math.min(65000, (Number(e.detail?.retryAfterMs) || 58500) + 1500);
       onStage({ stage: 'wait', ms, data: cur, part });
       await sleep(ms);
@@ -292,7 +318,7 @@ export async function runRangeReport({ data, send, save, sleep = sleeper, onStag
       return { data: cur, left };
     }
     left = r.left ?? null;
-    cur = await save({ ...cur, model: r.model || cur.model, promptVersion: r.promptVersion || cur.promptVersion, parts: { ...cur.parts, a: partOf(r.text, 'a', ids, r, now) } });
+    cur = await save({ ...cur, model: r.model || cur.model, promptVersion: r.promptVersion || cur.promptVersion, parts: { ...cur.parts, a: partOf(r.text, 'a', ids, r, now, fc) } });
     if (reportStage(cur) !== 'needB') return { data: cur, left };
     const ms = waitMs(r.rate);
     onStage({ stage: 'wait', ms, data: cur, part: 'b' });
@@ -310,7 +336,7 @@ export async function runRangeReport({ data, send, save, sleep = sleeper, onStag
     cur = await save({ ...cur, parts: { ...cur.parts, b: raw } });
     return { data: cur, left: e.detail?.left ?? left };
   }
-  cur = await save({ ...cur, parts: { ...cur.parts, b: partOf(r.text, 'b', ids, r, now) } });
+  cur = await save({ ...cur, parts: { ...cur.parts, b: partOf(r.text, 'b', ids, r, now, fc) } });
   return { data: cur, left: r.left ?? left };
 }
 

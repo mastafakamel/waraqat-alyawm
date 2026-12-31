@@ -18,7 +18,7 @@
 import {
   normalizeSettings, activeHabits, HABIT_NO, HABIT_NUMS, habitHasDetail, habitNumKey, missingStars, wakeVerdict, wakeStats, NP_WHEN,
   sleepTotal, sleepMinutes, sleepDoubt, SLEEP_QUAL, workTotal, expTotal, expByCat, incomeTotal, timeByCat, prayerSummary,
-  periodsFor, decisionText, periodGoalDigestLines, minState, itemKind, itemStatus, dayKeyAt, decisionStatus, moneySummary,
+  periodsFor, decisionText, periodGoalDigestLines, minState, itemKind, itemStatus, dayKeyAt, decisionStatus, moneySummary, taskDay, plannedDone,
   STRESS_OPTS, addDays, keyOf, has, toEn, clip, hmEn, numOf, weekday, logged,
 } from './logic.js';
 import { projectsPace, drivers, windowStats, rulesNow, experimentOf, daysBetween, shortName, DONE_ON_FROM } from './direction.js';
@@ -135,7 +135,9 @@ const SQUEEZE_SHORT = { days: 10.5 };
 
 const prayCount = (d) => (has(d.prayers) ? prayerSummary(d).count : +d.salah || 0);
 const wakeWord = (v) => (v.state === 'on' ? 'في معاده' : `${v.state === 'late' ? 'بعد معاده' : 'قبل معاده'} بـ ${Math.abs(v.diff)} دقيقة`);
-const doneMark = (c, k) => (has(c.get(k).npDone) ? 'اتعلّم إنها اتعملت' : k === c.today ? 'لسه (النهارده)' : 'ماتعلّمش إنها اتعملت');
+const prioOf = (c, k) => plannedDone(c.get(addDays(k, -1)), c.get(k));
+const doneMark = (c, k) => ({ done: 'اتعلّم إنها اتعملت', other: `بدّلها في يومها وخلّص «${txt(c.get(k).ln?.t, 80)}»` }[prioOf(c, k)]
+  || (k === c.today ? 'لسه (النهارده)' : 'ماتعلّمش إنها اتعملت'));
 /** محدد: مربوط بخطوة في مشروع، أو معروف هيبدأ إمتى، أو الخانات القديمة (قد إيه وإمتى وفين) كلها مكتوبة. */
 const specific = (d) => has(d.npSid) || !!NP_WHEN[d.npWhen] || (has(d.npAmt) && has(d.npAt) && has(d.npWhere));
 const topN = (list, n) => {
@@ -195,11 +197,16 @@ function forecastLine(p, c) {
   return `توقّع «${name}» (فاضل ${nSteps(left)}، محسوب من النهارده): ${parts.join('؛ ')}. ${due}${per}.`;
 }
 
+const moneyGoal = (g) => g?.m === 'metric' && ['income', 'exp_cap'].includes(g.src?.kind);
+
 function projectsSec(c) {
   const L = [];
   const cmp = c.prevKeys[0] >= DONE_ON_FROM;
-  if (!c.ps.length) L.push('مفيش مشروع شغّال دلوقتي.');
-  for (const p of c.ps) {
+  // «الفلوس» مقفولة: مشاريع وتحدّيات الفلوس كمان مابتتبعتش
+  const ps = c.inc.money ? c.ps : c.ps.filter((p) => !moneyGoal(c.goals.find((g) => String(g.id) === String(p.id))));
+  const periods = c.inc.money ? c.periods : c.periods.filter((p) => !['spend', 'income'].includes(p.goal?.source));
+  if (!ps.length) L.push('مفيش مشروع شغّال دلوقتي.');
+  for (const p of ps) {
     const head = `${txt(p.t, 80)}${p.goal ? ` (هدفه: ${txt(p.goal, 60)})` : ''}`;
     if (p.kind === 'num') {
       L.push(`${head}: وصل ${p.cur} من ${p.total}${p.unit ? ` ${txt(p.unit, 20)}` : ''} لحد النهارده. ${stateTxt(p)}`);
@@ -219,7 +226,7 @@ function projectsSec(c) {
     L.push(`${head}: ${parts.join('، ')}. ${stateTxt(p)}`);
     L.push(forecastLine(p, c));
   }
-  const per = periodGoalDigestLines(c.periods, { days: c.days, metrics: c.metrics, goals: c.goals, tasks: c.tasks, today: c.today, settings: c.cfg });
+  const per = periodGoalDigestLines(periods, { days: c.days, metrics: c.metrics, goals: c.goals, tasks: c.tasks, today: c.today, settings: c.cfg });
   L.push(...per.map((l) => txt(toEn(l), 300)));
   return { id: 'projects', title: 'المشاريع الشغّالة', lines: L };
 }
@@ -229,17 +236,20 @@ function driversSec(c) {
   const L = [];
   const none = [];
   const doubt = c.keys.filter((k) => sleepDoubt(c.get(k)));
+  const prevDoubt = c.prevKeys.filter((k) => sleepDoubt(c.get(k)));
   for (const r of c.rows) {
     if (r.v == null) {
       none.push(r.name);
       continue;
     }
     const val = r.unit === 'h' ? `${r.v} ساعة في اليوم` : `${r.v} من ${r.id === 'habits' ? r.of : 5} في اليوم`;
-    const tgt = { sleep: `المطلوب ${r.target} لـ ${r.max}`, phone: `الحد ${r.target}`, work: `المطلوب ${r.target}`, learn: `المطلوب ${r.target}` }[r.id];
+    const tgt = { sleep: `المطلوب ${r.target} لـ ${r.max}`, phone: `الحد ${r.target}`, work: `المطلوب ${r.target}`, learn: r.target != null ? `المطلوب ${r.target}` : '' }[r.id];
     let st = r.id === 'phone' && r.state === 'ok' ? 'تحت الحد' : STATE_WORD[r.state] || '';
     if (r.id === 'sleep' && r.state === 'over') st = 'أكتر من الحد';
     const tr = { better: 'أحسن من', worse: 'أسوأ من', same: 'زي' }[r.trend];
-    const trend = tr ? `${tr} الفترة اللي قبلها (${r.prev})` : 'مفيش أرقام للفترة اللي قبلها';
+    const trend = !tr ? 'مفيش أرقام للفترة اللي قبلها'
+      : r.id === 'sleep' && prevDoubt.length ? `الفترة اللي قبلها ${r.prev}، بس فيها ${nDays(prevDoubt.length)} رقم النوم فيهم مش متأكد، فماينفعش تتقارن`
+        : `${tr} الفترة اللي قبلها (${r.prev})`;
     const dbt = r.id === 'sleep' && doubt.length ? `. فيه ${nDays(doubt.length)} رقم النوم فيهم مش متأكد (${doubt.map((k) => `${md(k)}: ${toEn(sleepDoubt(c.get(k)))}`).join('، ')})، فالمتوسط ده مش متأكد` : '';
     L.push(`${r.name}: ${val}${tgt ? ` (${tgt})` : ''}، متوسط ${nDays(r.days)} متسجل — ${[st, trend].filter(Boolean).join('، ')}${dbt}.`);
   }
@@ -324,7 +334,7 @@ function tomorrowSec(c) {
     if (!has(src.nextp)) continue;
     set += 1;
     if (specific(src)) spec += 1;
-    if (has(c.get(k).npDone)) done += 1;
+    if (prioOf(c, k) === 'done') done += 1;
     list.push(`${md(k)}: «${txt(toEn(decisionText(src)), 120)}» ← ${doneMark(c, k)}`);
   }
   L.push(set
@@ -334,7 +344,7 @@ function tomorrowSec(c) {
   const rescue = c.keys.filter((k) => c.get(k).rescue);
   if (rescue.length) L.push(`داس «اليوم باظ؟» (اليوم اتقفل على الحد الأدنى والصلاة وميعاد النوم) في ${nDays(rescue.length)}: ${rescue.map(md).join('، ')}.`);
   const ds = c.cfg.dayStart;
-  const doneT = c.tasks.filter((t) => t.done && t.dAt && c.inRange(dayKeyAt(t.dAt, ds)));
+  const doneT = c.tasks.filter((t) => t.done && c.inRange(taskDay(t, ds)));
   const dueOpen = c.tasks.filter((t) => !t.done && t.due && c.inRange(t.due));
   const lateNow = c.tasks.filter((t) => !t.done && t.due && t.due < c.today);
   if (doneT.length || dueOpen.length || lateNow.length) {
@@ -346,7 +356,8 @@ function tomorrowSec(c) {
 
 function experimentSec(c) {
   const L = [];
-  const weeks = [...new Set(c.keys.map(weekStart))].slice(-6);
+  const weeks = [...new Set(c.keys.map(weekStart))];
+  const by = [];
   for (const ws of weeks) {
     const end = addDays(ws, 6);
     const rn = rulesNow(c.days, end < c.today ? end : c.today);
@@ -357,12 +368,16 @@ function experimentSec(c) {
       return [cells.filter(([, x]) => x === 'done').length, cells.filter(([, x]) => x === 'no').length, cells.filter(([, x]) => !x).length];
     };
     const [a, b, n] = cnt(ex);
-    L.push(`أسبوع ${ws}: التجربة «${txt(ex.t, 100)}»${rn.inherited ? ' (مكمّلة من أسبوع قبله)' : ''} — نجحت ${a}، ما نفعتش ${b}، من غير تسجيل ${n} (في أيام الفترة)${ex.change ? '. وما نفعتش 3 مرات في الأسبوع من غير ولا نجاح' : ''}.`);
+    const W = [];
+    by.push(W);
+    W.push(`أسبوع ${ws}: التجربة «${txt(ex.t, 100)}»${rn.inherited ? ' (مكمّلة من أسبوع قبله)' : ''} — نجحت ${a}، ما نفعتش ${b}، من غير تسجيل ${n} (في أيام الفترة)${ex.change ? '. وما نفعتش 3 مرات في الأسبوع من غير ولا نجاح' : ''}.`);
     for (const r of ex.extra || []) {
       const [x, y, z] = cnt(r);
-      L.push(`أسبوع ${ws}: قاعدة تانية «${txt(r.t, 80)}» — نجحت ${x}، ما نفعتش ${y}، من غير تسجيل ${z}.`);
+      W.push(`أسبوع ${ws}: قاعدة تانية «${txt(r.t, 80)}» — نجحت ${x}، ما نفعتش ${y}، من غير تسجيل ${z}.`);
     }
   }
+  if (by.length > 6) L.push(`فيه تجربة أو قواعد في ${by.length} أسابيع من الفترة، ودي آخر 6 منهم:`);
+  L.push(...by.slice(-6).flat());
   if (!L.length) L.push('مفيش تجربة أسبوع ولا قواعد في الفترة.');
   return { id: 'experiment', title: 'تجربة الأسبوع', lines: L };
 }
@@ -476,7 +491,8 @@ function linksSec(c) {
     if (parts.length) L.push(`${la} (${nDays(A.length)}) قدام ${lb} (${nDays(B.length)}): ${parts.join('، ')}. ارتباط مش سبب.`);
   };
   const sl = idx.filter((i) => S.sleep[i] != null && !sleepDoubt(day(i)));
-  line(`الأيام اللي نام فيها ${g.sleepTarget} ساعة أو أكتر`, sl.filter((i) => S.sleep[i] >= g.sleepTarget - 0.25),
+  // ربع ساعة سماح، ومكتوبة: «٧:١٥ أو أكتر»، مش «٧:٣٠»
+  line(`الأيام اللي نام فيها ${hmEn((g.sleepTarget - 0.25) * 60)} ساعة أو أكتر`, sl.filter((i) => S.sleep[i] >= g.sleepTarget - 0.25),
     'الأيام اللي نام فيها أقل', sl.filter((i) => S.sleep[i] < g.sleepTarget - 0.25), ['work', 'energy', 'mood']);
   if (g.sleepWake) {
     const wv = idx.map((i) => wakeVerdict(day(i).wake, g.sleepWake));
@@ -542,7 +558,7 @@ function dayRow(c, k, i) {
     if (tb.total) p.push(`الوقت ناقص (${tb.total} ساعة متسجلة)`);
   }
   if (c.stepsOn[i] != null) p.push(`خطوات ${c.stepsOn[i]}`);
-  if (has(c.get(addDays(k, -1)).nextp)) p.push(`الأولوية ${has(d.npDone) ? 'اتعملت' : k === c.today ? 'لسه' : 'ماتعلّمش عليها'}`);
+  if (has(c.get(addDays(k, -1)).nextp)) p.push(`الأولوية ${{ done: 'اتعملت', other: 'اتبدّلت بغيرها واتعمل' }[prioOf(c, k)] || (k === c.today ? 'لسه' : 'ماتعلّمش عليها')}`);
   if (d.rescue) p.push('داس «اليوم باظ؟»');
   if (c.inc.moments) {
     const ms = topN(dayMoments(d).map((m) => kindLabel(m.k)), 3);
@@ -621,7 +637,7 @@ function dayDetail(c, k, i) {
     const st = k < DONE_ON_FROM ? 'الخطوات مالهاش تاريخ قبل ده' : steps.length ? `خطوات: ${steps.join('، ')}` : 'ولا خطوة';
     L.push(`المشاريع: ${st}. الحد الأدنى: ${mins.join('، ')}.`);
   }
-  const doneT = c.tasks.filter((t) => t.done && t.dAt && dayKeyAt(t.dAt, g.dayStart) === k);
+  const doneT = c.tasks.filter((t) => t.done && taskDay(t, g.dayStart) === k);
   if (doneT.length) L.push(`خلّص ${doneT.length} مهمة: ${doneT.slice(0, 5).map((t) => txt(t.t, 50)).join('، ')}.`);
 
   const src = c.get(addDays(k, -1));
@@ -776,7 +792,8 @@ function fit(sections, budget) {
     } else {
       ss = ss.filter((x) => x.id !== s.id);
       small.delete(s.id);
-      omitted.push({ id: s.id, title: s.title });
+      // ملخص الفلوس بس هو اللي اتشال: صرف كل يوم لسه في سطر يومه
+      omitted.push({ id: s.id, title: s.id === 'money' && ss.some((x) => x.id === 'days') ? 'ملخص الفلوس (وصرف كل يوم لسه في سطره)' : s.title });
     }
     r = render(ss);
   }
@@ -844,5 +861,6 @@ export function buildEvidence({
 
 /** الـ IDs اللي في نص (بعد ما المستخدم يعدّله في المراجعة): دي بس اللي التقرير يقدر يشاور عليها. */
 export function evidenceIds(text) {
-  return new Set([...String(text ?? '').matchAll(/\[E(\d+)\]/g)].map((m) => `E${m[1]}`));
+  // سطر دليل بجد (الرقم في أوله، زي evidenceMap)، مش أي [E9] مكتوب جوه كلام
+  return new Set([...String(text ?? '').matchAll(/^\[E(\d+)\] /gm)].map((m) => `E${m[1]}`));
 }

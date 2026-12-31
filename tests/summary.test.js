@@ -240,10 +240,13 @@ test('يومك: الأبعد عن المطلوب الأول، من أي نوع،
 });
 
 test('يومك: كله في المطلوب مابيطلّعش «أبعد حاجة»، والفاضي مابيقولش حاجة', () => {
-  const good = dayItems(dd([hr('sleep', 'النوم', 7.4, 7.5), hr('phone', 'تشتيت', 1, 3)]));
+  const good = dayItems(dd([hr('sleep', 'النوم', 7.4, 7.5), hr('work', 'الشغل', 7, 7), hr('phone', 'تشتيت', 1, 3)]));
   assert.equal(good.first, null);
   assert.equal(dayLine(good), 'نومك وشغلك ووقتك في المطلوب');
   assert.equal(dayLine(dayItems(dd([hr('sleep', 'النوم', null, 7.5)]))), '');
+  // مفيش شغل متسجل: مايتقالش إن الشغل في المطلوب. وناقص نص ساعة: «قريب»، مش «في المطلوب»
+  assert.equal(dayLine(dayItems(dd([hr('sleep', 'النوم', 7.4, 7.5)]))), '');
+  assert.match(dayLine(dayItems(dd([hr('sleep', 'النوم', 7.4, 7.5), hr('work', 'الشغل', 6.5, 7)]))), /قريبين/);
   assert.equal(dayItems(dd([hr('sleep', 'النوم', 10, 7.5, { max: 9 })])).items[0].gap, 'زيادة ساعة');
 });
 

@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = 'd4a2af0b12';
+const VERSION = '7856956e80';
 const FILES = [
   './',
   'index.html',
@@ -179,13 +179,14 @@ async function notifyClients(msg) {
   for (const c of list) c.postMessage(msg);
 }
 
-// نفس مخزن وحجز الصفحة. يوم الطلبات يبدأ في منتصف الليل حتى مع بداية يوم مختلفة.
+// نفس مخزن وحجز الصفحة (QUOTA نفسها في js/sync.js). يوم الطلبات يبدأ في منتصف الليل حتى مع بداية يوم مختلفة.
+const QUOTA = 2000;
 async function bgFetch(url, init) {
   const id = 'local/quota';
   const reserved = await idbUpdate(id, current => {
     const day = dayKeyNow(0);
     const n = current?.data?.day === day ? current.data.n : 0;
-    return n >= 400 ? null : { id, data: { day, n: n + 1 }, updatedAt: Date.now(), dirty: 0 };
+    return n >= QUOTA ? null : { id, data: { day, n: n + 1 }, updatedAt: Date.now(), dirty: 0 };
   });
   if (!reserved) throw new Error('quota');
   return fetch(url, init);
@@ -242,7 +243,10 @@ async function bgPushDocs(docs) {
       if (!row?.synced_at || row.id !== d.id || +row.updated_at !== body.updated_at ||
           canonical(row.data) !== canonical(d.data)) continue;
       await idbUpdate(d.id, cur => cur?.updatedAt === d.updatedAt && cur.dirty && canonical(cur.data) === canonical(d.data)
-        ? { id: d.id, data: d.data, updatedAt: body.updated_at, syncedAt: row.synced_at, dirty: 0 } : null);
+        ? { id: d.id, data: d.data, updatedAt: body.updated_at, syncedAt: row.synced_at, dirty: 0 }
+        // اتعدّل والرد في السكة: التعديل الجديد مبني على اللي اترفع (زي rebase في js/sync.js)
+        : cur?.dirty && cur.syncedAt === d.syncedAt && canonical(cur.base) === canonical(d.base)
+          ? { ...cur, base: d.data, syncedAt: row.synced_at } : null);
     }
   } catch { /* محفوظة في IndexedDB وهتترفع أول ما التطبيق يفتح */ }
 }
@@ -288,6 +292,7 @@ async function completeTaskFromNotif({ firstId, today: shownDay, firstTitle, fir
     if (!doc.dirty) doc.base = structuredClone(doc.data);
     target.done = true;
     target.dAt = Date.now();
+    target.dDay = today; // زي ما الصفحة بتعمل: اليوم المنطقي بيتثبّت وقت الإنجاز
     return { ...doc, updatedAt: Math.max(Date.now(), (doc.updatedAt || 0) + 1), dirty: 1 };
   });
   if (!nextDoc) return;

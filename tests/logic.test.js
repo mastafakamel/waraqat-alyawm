@@ -252,6 +252,8 @@ test('الفترات: يوم كام من كام، والفترة الجديدة 
   assert.equal(np.to, '2026-12-08');
   assert.equal(periodLabel(p), '٢٠ – ٣٠ نوفمبر');
   assert.equal(periodLabel(np), '٢٨ نوفمبر – ٨ ديسمبر');
+  assert.equal(periodLabel({ from: '2026-12-20', to: '2027-01-10' }), '٢٠ ديسمبر – ١٠ يناير');
+  assert.equal(periodLabel({ from: '2026-12-31', to: '2027-12-31' }), '٣١ ديسمبر ٢٠٢٦ – ٣١ ديسمبر ٢٠٢٧');
   assert.deepEqual(summaryStart([p], '2026-11-25'), { from: '2026-11-20', to: '2026-11-30', title: 'من ٢٠ نوفمبر لحد دلوقتي' });
   assert.deepEqual(summaryStart([], '2026-11-25'), { from: '2026-11-01', to: '', title: 'من أول الشهر لحد دلوقتي' });
 });
@@ -527,6 +529,10 @@ test('شريط الأسبوع الثابت من السبت للجمعة، ورق
   assert.equal(weekNumber('2026-11-21'), 48); // السبت اللي بعده
   assert.equal(weekNumber('2026-01-01'), 1);
   assert.equal(weekNumber('2026-01-03'), 2);
+  // الأسبوع اللي فيه أول يناير رقمه واحد من السبت للجمعة، حتى لو بدأ في السنة اللي قبلها
+  assert.deepEqual(satWeekKeys('2027-01-01').map(weekNumber), [1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(weekNumber('2026-12-25'), 52);
+  assert.equal(weekNumber('2027-01-02'), 2);
 });
 
 test('أركان الحياة الـ ٣ بتغطي العادات الـ ٨ من غير تكرار ولا نقص، والنسبة صح', () => {

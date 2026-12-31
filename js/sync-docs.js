@@ -1,11 +1,9 @@
 // كل تحديث مشروط بنسخة الخادم. الكتابة الأولى لا تستبدل أي صف موجود.
-import { reconcileDoc } from './store.js';
+import { reconcileDoc, sameData } from './store.js';
 import { isJournalId } from './journal.js';
 import { normalizeSpending, validFinancialData } from './logic.js';
 
-const canonical = data => JSON.stringify(data, (_key, v) => v && typeof v === 'object' && !Array.isArray(v)
-  ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
-export const sameData = (a, b) => canonical(a) === canonical(b);
+export { sameData };
 const fields = 'id,data,updated_at,synced_at';
 const select = '/rest/v1/docs?select=' + fields;
 const version = r => typeof r?.synced_at === 'string' && Number.isFinite(Date.parse(r.synced_at))

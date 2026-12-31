@@ -9,11 +9,12 @@ function planText(p, g, ym) {
   if (p.done) return `وصلت ✓ ${fmtNum(p.saved)} ج`;
   if (p.late) return `الميعاد (${monthName(g.by, ym)}) عدّى، وفاضل ${fmtNum(p.left)} ج`;
   if (p.perMonth) {
-    const until = p.months === 1 ? 'الشهر ده آخر شهر' : `لحد ${monthName(g.by, ym)}`;
-    const need = `محتاج ${fmtNum(p.perMonth)} ج في الشهر ${until}`;
+    const last = p.months === 1;
+    const share = last ? `${fmtNum(p.perMonth)} ج، والشهر ده آخر شهر` : `${fmtNum(p.perMonth)} ج في الشهر لحد ${monthName(g.by, ym)}`;
+    const need = `محتاج ${share}`;
     return p.monthLeft > 0
-      ? (p.thisMonth > 0 ? `${need}، فاضل منهم ${fmtNum(p.monthLeft)} الشهر ده` : need)
-      : `حطّيت نصيب الشهر ده ✓ (${fmtNum(p.perMonth)} ج في الشهر ${until})`;
+      ? (p.thisMonth > 0 ? `${need}، فاضل منهم ${fmtNum(p.monthLeft)}${last ? '' : ' الشهر ده'}` : need)
+      : `حطّيت نصيب الشهر ده ✓ (${share})`;
   }
   if (p.eta) return `بمعدّلك (${fmtNum(p.rate)} ج في الشهر) هتوصل في ${monthName(p.eta, ym)}`;
   return `فاضل ${fmtNum(p.left)} ج`;
