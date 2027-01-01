@@ -6,7 +6,7 @@
 // (و node --test بيفشل لو نسيت.)
 
 // <stamp>
-const VERSION = '3194e3274e';
+const VERSION = '9283a8f46e';
 const FILES = [
   './',
   'index.html',
@@ -20,6 +20,7 @@ const FILES = [
   'js/ai.js',
   'js/backup.js',
   'js/bidi.js',
+  'js/compare.js',
   'js/config.js',
   'js/db.js',
   'js/direction.js',

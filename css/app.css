@@ -210,34 +210,37 @@ svg { display: block; }
 .wk-nav:active { color: var(--ink); background: var(--surf2); }
 .wk-nav .ic { width: 16px; height: 16px; }
 .navb { flex: none; width: 44px; height: 44px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surf); box-shadow: var(--sheen); display: grid; place-items: center; }
-/* أيام الأسبوع السبت←الجمعة. خط تحت كل يوم: مليان قبل ما ييجي، وبيفضى وهو ماشي (كهرماني)، وبعد القفلة الأخضر على قد ما فضل منه.
-   ‎--day-left (فاضل كام من النهارده) بتتحط على <html> كل ٥ دقايق من main.js، فمفيش إعادة رسم. */
-.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 8px 0 0; }
-@media (min-width: 360px) { .wk { margin-inline: -5px; } }
-@media (max-width: 351px) {
-  .wk { gap: 0; margin-inline: clamp(-10px, 50vw - 170px, 0px); }
-}
-.wd { position: relative; min-height: 44px; border: 1px solid transparent; border-radius: var(--r-ctl); background: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; padding: 4px 4px 3px; transition: background-color .14s ease, border-color .14s ease; }
-.wd .l { font-size: 12px; color: var(--muted); line-height: 1; }
-.wd .n { font: 600 14px/16px var(--disp); color: var(--ink); }
-.wd.gone .n { font-weight: 400; color: var(--muted); }
+/* أيام الأسبوع السبت←الجمعة: اسم اليوم، وتحته مربعه بنفس علامات التقويم (.dl). */
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 6px -2px 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.wd { min-height: 56px; border: 0; background: none; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 2px; }
+.wd .l { font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; white-space: nowrap; }
+.wd .dn { display: grid; place-items: center; height: 36px; border-radius: 10px; font: 600 16px/1 var(--disp); color: var(--ink); }
 .wd.is-today .l { color: var(--attn); font-weight: 600; }
-.wd.sel { border: 1.5px solid transparent; border-radius: var(--r-ctl); background: var(--surf2); }
 .wd.sel .l { color: var(--ink); font-weight: 600; }
-.wd.sel .n { color: var(--ink); font-weight: 600; }
-.ds { position: relative; width: 100%; height: 6px; border-radius: 2px; overflow: hidden; }
-.ds i { position: absolute; inset-block: 0; inset-inline-end: 0; width: 100%; }
-.ds.next { background: var(--day-full); }
-.ds.now { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--attn-m) 50%, transparent); }
-.ds.now i { width: var(--day-left); min-width: 3px; background: var(--attn-m); }
-.ds.y { background: var(--done); }
-.ds.b { box-shadow: inset 0 0 0 1.5px var(--done); }
-.ds.b i { inset-inline: 0 auto; width: 50%; background: var(--done); }
-.ds.n { box-shadow: inset 0 0 0 1.5px var(--c-distract); }
-.ds.c { box-shadow: inset 0 0 0 1.5px var(--muted); }
-.ds.u { height: 2px; margin-top: 4px; border-radius: 0; background: var(--surf3); }
-.ds.u i { inset-inline: 0 auto; background: var(--muted); }
-.ds.ghost { position: absolute; inset: auto 4px 3px; width: auto; }
+.wd.sel .dn { outline: 2px solid var(--pri); outline-offset: 1px; }
+.wd .dn.u::before { height: 3px; width: var(--p); inset-inline: 0 auto; background: var(--muted); }
+/* علامة اليوم، في الشريط والتقويم: مليان قبل ما ييجي، وبيفضى وهو ماشي (كهرماني)، وبعد القفلة الأخضر على قد حكمك.
+   ‎--day-left (فاضل كام من النهارده) بتتحط على <html> كل ٥ دقايق من main.js، فمفيش إعادة رسم. والرقم فوق الملو، فمابيتقطعش. */
+.dl { position: relative; isolation: isolate; overflow: hidden; }
+.dl::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 0; }
+.dl::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.dl.next { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.dl.aft { color: var(--muted); font-weight: 400; }
+.dl.y::before { height: 100%; background: var(--d-y); }
+.dl.b::before { height: 50%; background: var(--d-y); }
+.dl.b::after { box-shadow: inset 0 0 0 1.5px var(--d-y); }
+.dl.n, .dl.c, .dl.u { color: var(--muted); }
+.dl.n::after { box-shadow: inset 0 0 0 1.5px var(--d-n); }
+.dl.c::after { box-shadow: inset 0 0 0 1.5px var(--line2); }
+.dl.u::after { border-radius: 0; box-shadow: inset 0 -2px 0 var(--line2); }
+.dl.now::before { height: var(--day-left); background: var(--d-now); }
+.dl.now::after { box-shadow: inset 0 0 0 2px var(--attn-m); }
+.dl-ghost { position: absolute; inset: auto 0 0; z-index: -1; background: var(--d-now); }
+/* الأسبوع في سطر، وبيفتح المقارنة */
+.wk-cmp { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; margin: 2px 0 -8px; padding: 0; border: 0; background: none; font-size: 14px; line-height: 1.4; text-align: start; }
+.wk-cmp span { flex: none; color: var(--muted); }
+.wk-cmp b { font-weight: 600; }
+.wk-cmp .ic { flex: none; width: 16px; height: 16px; margin-inline-start: auto; color: var(--muted); }
 /* فاضلك كام يوم */
 .wk-pill.dl-p { gap: 5px; font-size: 14px; }
 .wk-pill.dl-p b { font: 600 20px/24px var(--disp); font-variant-numeric: tabular-nums; }
@@ -357,24 +360,10 @@ svg { display: block; }
 .cal-mode { display: flex; background: var(--surf2); border-radius: var(--r-ctl); padding: 3px; }
 .cal-mode button { border: 0; background: none; min-height: 44px; min-width: 72px; border-radius: var(--r-ctl); font-weight: 600; }
 .cal-mode [aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 2px 0 var(--lip); }
-.cal-day { position: relative; isolation: isolate; overflow: hidden; border: 0; min-height: 46px; display: grid; align-content: start; justify-items: center; padding: 5px 0 0; border-radius: 10px; background: none; color: var(--ink); font: 600 16px/1.3 var(--disp); }
+.cal-day { border: 0; min-height: 46px; display: grid; align-content: start; justify-items: center; padding: 5px 0 0; border-radius: 10px; background: none; color: var(--ink); font: 600 16px/1.3 var(--disp); }
 .cal-day small { font-size: 12px; line-height: 16px; font-weight: 400; }
 .cal-day[aria-current] { text-decoration: underline; text-underline-offset: 2px; }
 .cal-day.sel { outline: 2px solid var(--pri); outline-offset: 1px; }
-/* نفس علامات الهيدر، بالطول. الرقم فوق خط الملو، فمابيتقطعش */
-.cal-day::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 0; }
-.cal-day::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-.cal-day.next { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
-.cal-day.aft { color: var(--muted); font-weight: 400; }
-.cal-day.y { background: var(--d-y); }
-.cal-day.b::before { height: 50%; background: var(--d-y); }
-.cal-day.b::after { box-shadow: inset 0 0 0 1.5px var(--d-y); }
-.cal-day.n, .cal-day.c, .cal-day.u { color: var(--muted); }
-.cal-day.n::after { box-shadow: inset 0 0 0 1.5px var(--d-n); }
-.cal-day.c::after { box-shadow: inset 0 0 0 1.5px var(--line2); }
-.cal-day.u::after { border-radius: 0; box-shadow: inset 0 -2px 0 var(--line2); }
-.cal-day.now::before { height: var(--day-left); background: var(--d-now); }
-.cal-day.now::after { box-shadow: inset 0 0 0 2px var(--attn-m); }
 /* فاضلك قد إيه، واللي راح ساب إيه */
 .lw-box:empty { display: none; }
 .lw { display: flex; flex-direction: column; gap: 2px; }
@@ -404,13 +393,24 @@ svg { display: block; }
 .dl-k .n { box-shadow: inset 0 0 0 1.5px var(--d-n); }
 .dl-k .c { box-shadow: inset 0 0 0 1.5px var(--line2); }
 .dl-k .u { border-radius: 0; box-shadow: inset 0 -2px 0 var(--muted); }
-.cal-summary { border-top: 1px solid var(--line2); padding-top: 14px; }
-.cal-summary table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
-.cal-summary th, .cal-summary td { text-align: center; padding: 8px 2px; border-bottom: 1px solid var(--line); }
-.cal-summary th:first-child { text-align: start; font-weight: 500; }
-.cal-summary thead { font-size: 12px; color: var(--muted); }
-.cal-summary td:nth-child(2) { font-weight: 600; }
-.cal-summary td:nth-child(3) { color: var(--muted); }
+/* الأسبوع أو الشهر قدام اللي قبله: الخط الغامق دلوقتي، والفاتح قبله */
+.cmp { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line2); padding-top: 14px; }
+.cmp-h { font: 600 18px/1.5 var(--disp); text-wrap: balance; }
+.cmp-k { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.cmp-k span { display: inline-flex; align-items: center; gap: 6px; }
+.cmp-k i { width: 16px; height: 5px; border-radius: 3px; background: var(--ink); }
+.cmp-k span + span i, .cmp-b i + i { background: var(--day-full); opacity: .6; }
+.cmp-l { list-style: none; margin: 0; padding: 0; }
+.cmp-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cmp-a { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
+.cmp-a b { font-weight: 600; text-align: end; }
+.cmp-b { display: grid; gap: 2px; margin: 6px 0; }
+.cmp-b i { height: 5px; min-width: 3px; border-radius: 3px; background: var(--ink); }
+.cmp-w { font-size: 12px; color: var(--muted); }
+.cmp-w .better, .cmp-w .worse { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: color-mix(in srgb, var(--done) 88%, var(--ink)); }
+.cmp-w .worse { color: var(--attn); }
+.cmp-w .ic { width: 14px; height: 14px; }
+.cmp-n { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 
 /* المزاج والفترات */
 .tline { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); overflow: hidden; }

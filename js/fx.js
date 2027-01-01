@@ -21,9 +21,9 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** true = الرسمة مستنية حركة الإنجاز تخلص. */
 export const held = () => !!release;
 
-function run(el, frames, delay, duration, easing = OUT, gone = null) {
+function run(el, frames, delay, duration, easing = OUT, gone = null, pseudoElement = undefined) {
   if (!el?.animate) return;
-  const a = el.animate(frames, { delay, duration, easing, fill: 'both' });
+  const a = el.animate(frames, { delay, duration, easing, fill: 'both', pseudoElement });
   live.add(a);
   // gone: حاجة مؤقتة بتتشال مع آخر لقطة. وغير كده الحركة بتتلغي عشان الـ CSS يرجع يحكم
   a.finished.then(() => { live.delete(a); if (gone) { gone.remove(); loose.delete(gone); } else a.cancel(); }).catch(() => {});
@@ -228,27 +228,24 @@ export function prayed(el) {
 }
 
 // ---------- الهيدر ----------
-/** أول فتحة في اليوم: خط النهارده بيبدأ مليان وينزل لحد دلوقتي. */
+/** أول فتحة في اليوم: مربع النهارده بيبدأ مليان وينزل لحد دلوقتي. */
 export function dayOpens() {
-  const i = document.querySelector('.wd.is-today .ds.now i');
-  if (i && !calm()) run(i, [{ width: '100%' }, { width: getComputedStyle(i).width }], 200, 600, 'cubic-bezier(.3,0,.2,1)');
+  const day = document.querySelector('.wd.is-today .dl.now');
+  if (day && !calm()) run(day, [{ height: '100%' }, { height: getComputedStyle(day, '::before').height }], 200, 600, 'cubic-bezier(.3,0,.2,1)', null, '::before');
 }
 /** القفلة: اللي فاضل من اليوم بيخلص، وحكمك بيملا مكانه، والرقم ينقص يوم مع رقم الكارت. pct: كان فاضل قد إيه، وfrom: الرقم قبلها. */
 export function dayEnds(pct, from) {
-  const cell = document.querySelector('.wd.is-today');
-  const bar = cell?.querySelector('.ds');
-  if (!bar || calm()) return;
+  const day = document.querySelector('.wd.is-today .dl');
+  if (!day || calm()) return;
   const wait = document.querySelector('.done-card .om .num') ? 520 : 0;
-  const ghost = document.createElement('span');
-  ghost.className = 'ds now ghost';
+  const ghost = document.createElement('i');
+  ghost.className = 'dl-ghost';
   ghost.setAttribute('aria-hidden', 'true');
-  ghost.innerHTML = '<i></i>';
-  cell.append(ghost);
+  day.append(ghost);
   loose.add(ghost);
-  run(ghost.firstChild, [{ width: `${pct}%` }, { width: '0%' }], wait, 240, 'ease-in');
-  run(ghost, [{ opacity: 1 }, { opacity: 0 }], wait + 240, 120, 'linear', ghost);
-  const drawn = bar.classList.contains('y') || bar.classList.contains('b');
-  run(bar, drawn ? [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0)' }] : [{ opacity: 0 }, { opacity: 1 }], wait + 240, 320);
+  run(ghost, [{ height: `${pct}%` }, { height: '0%' }], wait, 240, 'ease-in', ghost);
+  run(day, [{ height: '0%' }, { height: getComputedStyle(day, '::before').height }], wait + 240, 320, OUT, null, '::before');
+  run(day, [{ opacity: 0 }, { opacity: 1 }], wait + 240, 320, OUT, null, '::after');
   count(document.querySelector('.dl-p .num'), from, wait + 560);
 }
 

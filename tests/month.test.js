@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // ui.js registers page listeners at import time.
 globalThis.document = globalThis.window = { addEventListener() {} };
-const { lifeField, periodLine, periods, summarize, updateMonth } = await import('../js/views/month.js');
+const { lifeField, periodLine, monthSheet, periods, updateMonth } = await import('../js/views/month.js');
 const { renderHeader } = await import('../js/views/today.js');
 const { dayMark } = await import('../js/worth.js');
 const { addDays, satWeekKeys } = await import('../js/logic.js');
@@ -40,15 +40,6 @@ test('الأسبوع من السبت حتى لو السنة اتغيرت', () =>
   assert.equal(periods('2027-01-02', '2026-12-28', true).current.length, 0);
 });
 
-test('اليوم الفاضي بيأثر على التسجيل بس مش المزاج', () => {
-  const read = k => k === 'a' ? { sleep: '00:15', mood: 4 } : {};
-  const stats = summarize(['a','b'], read, {stars:{top:{on:false}}});
-  assert.equal(stats.progress, 25);
-  assert.equal(stats.mood, 4);
-  assert.equal(stats.logged, 1);
-  assert.equal(summarize(['b'], read).progress, null);
-});
-
 test('التبديل بين الشهر والأسبوع بيحافظ على زرار اليوم والمقارنة', () => {
   const nodes = new Map();
   const root = {querySelector(k) {
@@ -62,8 +53,32 @@ test('التبديل بين الشهر والأسبوع بيحافظ على زر
     assert.equal(grid.match(/data-act="day"/g).length, weekly ? 7 : 31);
     assert.match(grid, /cal-day dl now"\s+data-act="day" data-key="2026-12-15" aria-current/);
     assert.match(grid, /cal-day dl next/);
-    assert.match(root.querySelector('[data-out="comparison"]').innerHTML, /<table>/);
+    assert.match(root.querySelector('[data-out="comparison"]').innerHTML, /لسه بدري نقارن/);
   }
+});
+
+test('المقارنة: كل حاجة بقيمتها واللي قبلها والفرق، والاسم اللي إنت كاتبه مابيشتغلش كود', () => {
+  const { root, html } = paper();
+  const hrs = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(9 + i), { c: i < 5 ? 'work' : 'distract', t: '' }]));
+  const now = satWeekKeys(T).filter((k) => k <= T);
+  const read = (k) => (k <= T ? { sleep: now.includes(k) ? '23:00' : '01:00', wake: '07:00', hrs: hrs(7) } : {});
+  updateMonth(root, T, { today: T, cur: T, settings: {} }, read, true);
+  const cmp = html('comparison');
+  assert.match(cmp, /<strong class="cmp-h">نومك أحسن<\/strong>/);
+  assert.match(cmp, /كان ٦ ساعات<\/span><span class="better">.*أكتر بـ ساعتين/);
+  assert.match(cmp, /لسه مش متسجل كفاية: .*المزاج/);
+  assert.match(cmp, /النهارده مابيدخلش غير في النوم والصحيان/);
+  assert.doesNotMatch(cmp, /NaN|undefined|null/);
+  // فترة قديمة من غير أي تسجيل، وفترة لسه ماجتش
+  updateMonth(root, '2026-08-01', { today: T, cur: T, settings: {} }, () => ({}), false);
+  assert.match(html('comparison'), /مفيش تسجيل في الفترتين/);
+  updateMonth(root, '2027-02-01', { today: T, cur: T, settings: {} }, () => ({}), false);
+  assert.match(html('comparison'), /لسه مبدأتش/);
+});
+test('التقويم: العدّ أول حاجة لو جاي من «فاضلك»، وغير كده المقارنة قبله', () => {
+  const at = (first) => { const { body } = monthSheet(first); return body.indexOf('data-out="mlife"') < body.indexOf('data-out="mgrid"'); };
+  assert.deepEqual([at(true), at()], [true, false]);
+  assert.equal(monthSheet().body.match(/data-out="mlife"/g).length, 1);
 });
 
 // ---------- فاضلك قد إيه ----------
@@ -145,12 +160,12 @@ test('خريطة العدّ: مربع لكل فترة من أول حكم لحد 
 const header = (settings, ctx = {}, more = {}) => renderHeader({ today: T, cur: T, day: {}, settings, ...more }, { week: data, hours: 9, ...ctx });
 test('الهيدر: الأيام بنفس علامات التقويم، والعدّ بينقص بعد القفلة', () => {
   const html = header({ born });
-  assert.deepEqual([...html.matchAll(/class="ds (\w+)"/g)].map(m => m[1]), ['y', 'b', 'c', 'now', 'next', 'next', 'next']);
+  assert.deepEqual([...html.matchAll(/class="dn dl (\w+)"/g)].map(m => m[1]), ['y', 'b', 'c', 'now', 'next', 'next', 'next']);
   assert.match(html, /فاضل منه حوالي ٩ ساعات/);
   assert.match(html, /aria-label="فاضل ١١٢٧ يوم لحد سن ٣٠/);
   const shut = header({ born }, { closed: true }, { day: { closed: '1', worth: 'n' } });
   assert.match(shut, /aria-label="فاضل ١١٢٦ يوم لحد سن ٣٠/);
-  assert.match(shut, /class="ds n"/);
+  assert.match(shut, /class="dn dl n"/);
 });
 test('الهيدر: من غير تاريخ بيسأل، ومخفي بيرجع الأسبوع، وآخر العدّ بالكلام', () => {
   assert.match(header({}), /data-act="lifesheet">فاضلك كام يوم؟/);
@@ -162,4 +177,12 @@ test('الهيدر: من غير تاريخ بيسأل، ومخفي بيرجع ا
   assert.match(on('2030-01-15'), /تمّيت ٣٠\. اختار سن تانية/);
   // يوم فات مفتوح: العدّ بيفضل على النهارده
   assert.match(header({ born }, {}, { cur: addDays(T, -3), day: data['2026-12-12'] }), /فاضل ١١٢٧ يوم[\s\S]*بتعدّل يوم فات/);
+});
+test('الهيدر: سطر المقارنة في «اليوم» بس، ومكانه محجوز لحد ما الأيام تتحمّل', () => {
+  const cmp = { key: '2026-12-05', label: 'الأسبوع اللي فات', text: '<b>س</b> أقل' };
+  const day = (ctx, more = {}) => header({ born }, ctx, { tab: 'day', ...more });
+  assert.match(day({ cmp }), /class="wk-cmp" type="button" data-act="month" data-mode="week" data-key="2026-12-05"><span>الأسبوع اللي فات:<\/span><b>&lt;b&gt;س/);
+  assert.match(day({}), /<div class="wk-cmp" aria-hidden="true"><\/div>/);
+  for (const html of [day({ cmp: null }), header({ born }, { cmp }, { tab: 'time' }), day({ cmp }, { cur: addDays(T, -1) }), day({ cmp }, { day: { rescue: 1 } })]) assert.doesNotMatch(html, /wk-cmp/);
+  assert.match(day({ cmp }), /<span class="l">سبت<\/span>/);
 });

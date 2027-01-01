@@ -198,7 +198,7 @@ export function dayItems(d) {
   return { first, items: [...(first ? [first] : []), ...items.filter((x) => x !== first).sort((a, b) => b.far - a.far)] };
 }
 /** «تشتيت» جوه جملة بتبقى «التشتيت»، والاسم اللي إنت كاتبه بكلمتين بيفضل زي ما هو. */
-const theW = (t) => (/^ال/.test(t) || /\s/.test(t) ? t : `ال${t}`);
+export const theW = (t) => (/^ال/.test(t) || /\s/.test(t) ? t : `ال${t}`);
 export function dayLine({ first, items }) {
   if (first?.kind === 'w') return `صحيت في معادك ${first.sumOf.n === 1 ? 'يوم' : first.sumOf.n === 2 ? 'يومين' : first.sumOf.n ? daysW(first.sumOf.n) : 'ولا يوم'} من ${fmtNum(first.sumOf.of)}`;
   if (first) return first.trend === 'better' ? `${theW(first.name)} اتحسن، ولسه ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}` : `${theW(first.name)} ${first.gap}${first.id === 'phone' ? ' عن الحد' : ''}`;

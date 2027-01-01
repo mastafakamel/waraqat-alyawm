@@ -36,6 +36,7 @@ import { rcSheet, rcFormHtml } from './views/recurring.js';
 import { svNewSheet, svSheet, svInfo } from './views/savings.js';
 import { acNewSheet, acSheet, acInfo, acCtx, trSheet, trPick } from './views/accounts.js';
 import { monthSheet, updateMonth, shiftMonth } from './views/month.js';
+import { weekLine } from './compare.js';
 import { $, $$, esc, ic, P, openSheet, requestClose, isSheetOpen, sheetEl, syncFields, toast, toastErr, setHtml } from './ui.js';
 import { renderHeader, updateStatus, renderToday, renderTabs, ROOM_OF, dayRoom } from './views/today.js';
 import { gameState, dayTotal } from './game.js';
@@ -288,6 +289,7 @@ function winCtx() {
     box, line: mine, judge: onDay && daysLoaded && state.cur <= state.today ? judgeNow(mine) : null, life30: onDay && daysLoaded ? lifeNow() : null, close: onDay && state.cur === state.today ? line.closing(chains) : null, life,
     journalCount: journal.counts.get(state.cur) || 0,
     week: Object.fromEntries(satWeekKeys(state.cur).map((k) => [k, daysLoaded ? dayDataNow(k) : win.days.get(k)])),
+    cmp: !onDay || state.cur !== state.today ? null : daysLoaded ? weekLine({ today: state.today, read: dayDataNow, settings: state.settings }) : undefined,
     closed: todayClosed(), hours: leftNow().hours, base, tbase, hb, tasksNow, vReady: win.ready,
     tusage: state.tab === 'time' ? tcatUse() : null, hour: new Date().getHours(), minute: new Date().getMinutes(), sys, gsum: sys.gsum, curPeriod, periodEv, review,
     prayPick: ui.prayPick, closeOpen: ui.closeOpen, mOpen: ui.mOpen, hOpen: ui.hOpen, room: ui.room,
@@ -3010,10 +3012,11 @@ async function goPlace(id) {
 }
 
 // ---------- sheet الشهر ----------
-function openMonth(weekly = false) {
-  ui.month = state.cur;
+/** key: يوم من الفترة اللي هتتفتح (سطر المقارنة في أول الأسبوع بيفتح اللي فات)، وlifeFirst: جاي من «فاضلك كام يوم». */
+function openMonth({ weekly = false, key = state.cur, lifeFirst = false } = {}) {
+  ui.month = key;
   ui.weekly = weekly;
-  openSheet({ ...monthSheet(), onClose: () => { ui.month = null; } });
+  openSheet({ ...monthSheet(lifeFirst), onClose: () => { ui.month = null; } });
   moveMonth(0);
 }
 function moveMonth(n) {
@@ -4415,7 +4418,7 @@ document.addEventListener('click', async (e) => {
       if (isSheetOpen()) requestClose();
       refreshToday();
       return goTo(state.today);
-    case 'month': return openMonth(b.dataset.mode === 'week');
+    case 'month': return openMonth({ weekly: b.dataset.mode === 'week', key: b.dataset.key, lifeFirst: 'life' in b.dataset });
     case 'period-mode': ui.weekly = b.dataset.mode === 'week'; return moveMonth(0);
     case 'mprev': return moveMonth(-1);
     case 'mnext': return moveMonth(1);
@@ -5153,6 +5156,30 @@ document.addEventListener('pointerdown', (e) => {
   const typing = document.activeElement?.matches?.('input, textarea');
   if (typing && 'keep' in b.dataset) e.preventDefault();
 });
+
+// ---------- سحب شريط الأيام لجنب: أسبوع قدام أو ورا ----------
+// الأيام ماشية من اليمين للشمال، فالسحب لليمين بيجيب الأسبوع اللي بعده، ولليسار اللي فات. والأسهم لسه موجودة.
+let swipe = null;
+let swipedAt = 0;
+document.addEventListener('pointerdown', (e) => {
+  swipe = e.button === 0 && e.isPrimary && e.target.closest('#top .wk') ? { x: e.clientX, y: e.clientY } : null;
+});
+document.addEventListener('pointerup', (e) => {
+  const from = swipe;
+  swipe = null;
+  if (!from) return;
+  const dx = e.clientX - from.x;
+  if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(e.clientY - from.y) * 1.5) return;
+  swipedAt = performance.now();
+  haptic('tap');
+  goTo(addDays(state.cur, dx > 0 ? 7 : -7));
+});
+document.addEventListener('pointercancel', () => { swipe = null; });
+// رفع صباعك بعد السحب بييجي دوسة على اليوم اللي تحته: مابتتحسبش
+document.addEventListener('click', (e) => {
+  if (performance.now() - swipedAt < 350 && e.target.closest('#top .wk')) { e.stopPropagation(); e.preventDefault(); }
+  swipedAt = 0;
+}, true);
 
 // ---------- دوسة طويلة على بلاطة عادة ليها تفاصيل: بتفتح شاشة تفاصيلها ----------
 // (2026-12-08) سطر «التفاصيل» اتشال من «اليوم»، والتفاصيل باينة جوه البلاطة. الدوسة العادية لسه بتلفّ تم ← جزئي ← لأ.

@@ -34,7 +34,8 @@ export const HINTS = {
 };
 
 // ---------- الهيدر ----------
-const WD = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
+/** أسامي الأيام المختصرة، من الأحد. حرف واحد (ح، ن، ث…) كان محتاج تخمين. */
+export const WD = ['أحد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'];
 
 function dayShort(key) {
   return new Date(`${key}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric' });
@@ -47,8 +48,6 @@ function weekRange(keys) {
   return `${shortDate(keys[0])} – ${shortDate(keys[6])}`;
 }
 
-/** خط اليوم تحت رقمه: مليان لسه ماجاش، والنهارده بيفضى مع الساعات (‎--day-left)، واللي فات على قد ما فضل منه. */
-const dayLine = (mark, pct) => `<span class="ds ${mark}" aria-hidden="true">${mark === 'now' || mark === 'b' ? '<i></i>' : mark === 'u' ? `<i style="width:${pct}%"></i>` : ''}</span>`;
 /** الكلام اللي بيتقري لليوم، في الهيدر والتقويم. */
 export function sayMark(mark, { pct = 0, hours = 0 } = {}) {
   if (mark === 'now') return hours ? `فاضل منه حوالي ${nHours(hours)}` : 'في آخره';
@@ -67,10 +66,17 @@ function leftPill(s, closed, keys) {
   if (!left) return `<button class="wk-pill dl-p ask" type="button" data-act="lifesheet">${left === null ? 'فاضلك كام يوم؟' : `تمّيت ${fmtNum(lifeTo)}. اختار سن تانية`}${ic(P.chev)}</button>`;
   const n = left <= 2 ? `<b>${nDays(left)}</b>`
     : `<b class="num" data-n="${left}" data-flat>${[...arDigits(left)].map((d) => `<span class="dg"><i>${d}</i></span>`).join('')}</b> ${daysWord(left)}`;
-  return `<button class="wk-pill dl-p" type="button" data-act="month" data-mode="week" aria-label="فاضل ${nDays(left)} لحد سن ${fmtNum(lifeTo)}. افتح الأسابيع والمقارنة">${n}<span class="dl-t">لحد سن ${fmtNum(lifeTo)}</span></button>`;
+  return `<button class="wk-pill dl-p" type="button" data-act="month" data-mode="week" data-life="1" aria-label="فاضل ${nDays(left)} لحد سن ${fmtNum(lifeTo)}. افتح الأسابيع والمقارنة">${n}<span class="dl-t">لحد سن ${fmtNum(lifeTo)}</span></button>`;
 }
 
-/** ctx: { week: بيانات أيام الأسبوع، closed: النهارده اتقفل، hours: فاضل كام ساعة منه }. */
+/** سطر المقارنة تحت الأيام، في «اليوم» بس وهو مفتوح على النهارده. undefined = الأيام لسه بتتحمّل، فمكانه محجوز والصفحة ماتتنطّش. */
+function cmpLine(c) {
+  if (c === null) return '';
+  if (!c) return '<div class="wk-cmp" aria-hidden="true"></div>';
+  return `<button class="wk-cmp" type="button" data-act="month" data-mode="week" data-key="${c.key}"><span>${c.label}:</span><b>${esc(c.text)}</b>${ic(P.chev)}</button>`;
+}
+
+/** ctx: { week: بيانات أيام الأسبوع، closed: النهارده اتقفل، hours: فاضل كام ساعة منه، cmp: سطر المقارنة (weekLine) }. */
 export function renderHeader(s, ctx = {}) {
   const wKeys = satWeekKeys(s.cur);
   const end = lifeEnd(s.settings, s.today);
@@ -85,8 +91,7 @@ export function renderHeader(s, ctx = {}) {
     return `<button class="${cls}" type="button" data-act="day" data-key="${k}"${k === s.cur ? ' aria-current="date"' : ''}
       aria-label="${dayShort(k)}${isToday ? '، النهارده' : ''}: ${sayMark(mark, { pct, hours: ctx.hours })}">
       <span class="l">${WD[date.getDay()]}</span>
-      <span class="n">${fmtNum(date.getDate())}</span>
-      ${dayLine(mark, pct)}
+      <span class="dn dl ${mark}"${mark === 'u' ? ` style="--p:${pct}%"` : ''}>${fmtNum(date.getDate())}</span>
     </button>`;
   }).join('');
 
@@ -108,7 +113,7 @@ export function renderHeader(s, ctx = {}) {
       <span class="saved" data-out="saved"></span>
       <button class="hdr-map" type="button" data-act="map">${ic(P.map)}<span>خريطة الورقة</span></button>
     </div>
-    <div class="wk" role="group" aria-label="أسبوع من السبت للجمعة">${days}</div>${away}`;
+    <div class="wk" role="group" aria-label="أسبوع من السبت للجمعة">${days}</div>${away}${s.tab === 'day' && !away && !s.day.rescue ? cmpLine(ctx.cmp) : ''}`;
 }
 
 const SAVE = {

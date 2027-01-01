@@ -1,9 +1,10 @@
-import { arDigits, fmtNum, keyOf, addDays, satWeekKeys, dayStatus, dayProgress, habitsDone, normalizeSettings } from '../logic.js';
-import { ic, P, setHtml } from '../ui.js';
+import { arDigits, fmtNum, keyOf, addDays, satWeekKeys, dayProgress, normalizeSettings } from '../logic.js';
+import { esc, ic, P, setHtml } from '../ui.js';
+import { compare, headline } from '../compare.js';
+import { MIN_DAYS } from '../summary.js';
 import { WORTH, dayMark, daysBetween, lifeEnd, nDays, nHours, spanLeft } from '../worth.js';
-import { sayMark } from './today.js';
+import { sayMark, WD } from './today.js';
 
-const WD = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
 const date = k => new Date(k + 'T12:00:00');
 const short = k => date(k).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 const monthName = k => date(k).toLocaleDateString('ar-EG', { month: 'long' });
@@ -29,22 +30,6 @@ export function periods(anchor, today, weekly) {
   const before = weekly ? satWeekKeys(addDays(anchor, -7)) : monthKeys(shiftMonth(ym, -1));
   const n = Math.min(before.length, keys.filter(k => k <= today).length);
   return { keys, current: keys.slice(0, n), previous: before.slice(0, n) };
-}
-
-export function summarize(keys, read, settings) {
-  let logged = 0, full = 0, progress = 0, habits = 0, mood = 0, ratings = 0;
-  for (const k of keys) {
-    const d = read(k) || {};
-    const status = dayStatus(d, settings);
-    if (status === 'none') continue;
-    logged++;
-    if (status === 'full') full++;
-    progress += dayProgress(d, settings);
-    habits += habitsDone(d, settings);
-    if (+d.mood > 0) { mood += +d.mood; ratings++; }
-  }
-  return { logged, full, progress: logged ? Math.round(progress / keys.length) : null,
-    habits, mood: ratings ? mood / ratings : null, ratings };
 }
 
 // ---------- فاضلك قد إيه، واللي راح ساب إيه ----------
@@ -141,7 +126,9 @@ function lifeBlock({ keys, weekly, anchor, s, end, hours, days, markOf }) {
     ${fieldHtml(field, age)}${note ? `<div class="lw-k${good ? '' : ' q'}">${note}</div>` : ''}</section>`;
 }
 
-export function monthSheet() {
+/** lifeFirst: فتحتها من «فاضلك كام يوم»، فالعدّ أول حاجة. وغير كده التقويم والمقارنة الأول. */
+export function monthSheet(lifeFirst = false) {
+  const life = '<div data-out="mlife" class="lw-box"></div>';
   return {
     label: 'التقويم والمقارنة',
     head: '<h2 data-out="mtitle"></h2>',
@@ -150,10 +137,11 @@ export function monthSheet() {
       <div class="cal-mode"><button type="button" data-act="period-mode" data-mode="month">شهر</button>
       <button type="button" data-act="period-mode" data-mode="week">أسبوع</button></div>
       <button class="navb" type="button" data-act="mnext" aria-label="الفترة اللي بعدها">${ic(P.next)}</button></div>
-      <div data-out="mlife" class="lw-box"></div>
+      ${lifeFirst ? life : ''}
       <div class="mgrid-cal" data-out="mgrid"></div>
       <div class="dl-k" data-out="mkey"></div>
-      <div data-out="comparison" aria-live="polite"></div>`,
+      <div data-out="comparison" aria-live="polite"></div>
+      ${lifeFirst ? '' : life}`,
     foot: '<div data-out="mfoot"></div>',
   };
 }
@@ -168,23 +156,24 @@ const keyHtml = (marks, pct) => [
   ...Object.entries(WORTH), ...(marks.has('c') ? [['c', 'اتقفل من غير حكم']] : []), ...(marks.has('u') ? [['u', 'من غير حكم']] : []),
 ].map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('') + (pct ? '<span>٪ التسجيل</span>' : '');
 
-function comparison({ current, previous }, read, settings, weekly) {
+/** المقارنة: جملة بالخلاصة، وتحتها كل حاجة بقيمتها وخطين (دلوقتي وقبل) والفرق بالكلام. */
+function comparison({ keys, current, previous }, read, settings, { weekly, today }) {
   if (!current.length) return '<p class="note">الفترة دي لسه مبدأتش.</p>';
-  const a = summarize(current, read, settings);
-  const b = summarize(previous, read, settings);
-  if (!a.logged && !b.logged) return '<p class="note">اختار يوم وسجّل فيه عشان تبدأ المقارنة.</p>';
-  const pct = x => `${fmtNum(x.progress)}٪`;
-  const insight = !a.logged || !b.logged ? 'مفيش تسجيل في واحدة من الفترتين'
-    : a.progress === b.progress ? `نفس تسجيل الأساسيات: ${pct(a)}`
-    : `سجّلت أساسياتك ${a.progress > b.progress ? 'أكتر' : 'أقل'}: ${pct(a)} بدل ${pct(b)}`;
-  const val = (s, k) => s[k] == null || (!s.logged && k !== 'logged') ? '—'
-    : fmtNum(s[k]) + (k === 'progress' ? '٪' : '');
-  const rows = [['progress','تسجيل الأساسيات'], ['logged','أيام فيها تسجيل'], ['full','أيام مكتملة'], ['habits','مرات إتمام العادات'], ['mood','المزاج من ٥']];
-  const [now, was] = weekly ? ['الأسبوع ده', 'اللي قبله'] : [monthName(current[0]), monthName(previous[0])];
-  return `<section class="cal-summary"><strong>${insight}</strong>
-    <table><thead><tr><th>المقارنة</th><th>${now}<br>${range(current)}</th><th>${was}<br>${range(previous)}</th></tr></thead>
-    <tbody>${rows.map(([k,label]) => `<tr><th scope="row">${label}</th><td>${val(a,k)}</td><td>${val(b,k)}</td></tr>`).join('')}</tbody></table>
-    <div class="note">بنقارن أول ${nDays(current.length)} من كل فترة. الأيام الفاضية بتتحسب بصفر في نسبة التسجيل. متوسط المزاج من التقييمات بس (${fmtNum(a.ratings)} مقابل ${fmtNum(b.ratings)}).</div></section>`;
+  const { rows, few, log } = compare({ keys: current, prev: previous, read, settings, today });
+  const open = keys.includes(today);
+  if (!rows.length) {
+    if (!log.now && !log.was) return '<p class="note">مفيش تسجيل في الفترتين دول، فمفيش مقارنة.</p>';
+    return `<section class="cmp" aria-label="المقارنة"><strong class="cmp-h">${open ? 'لسه بدري نقارن' : 'التسجيل مش كفاية للمقارنة'}</strong>
+      <p class="cmp-n">المقارنة محتاجة ${fmtNum(MIN_DAYS)} أيام متسجلين على الأقل في كل ناحية.</p>
+      ${open ? `<button class="b-sec" type="button" data-act="mprev">شوف ${weekly ? 'الأسبوع اللي فات' : monthName(previous[0])}</button>` : ''}</section>`;
+  }
+  const bar = (r, v) => `<i style="width:${Math.min(100, Math.max(0, Math.round(v / (r.max || 1) * 100)))}%"></i>`;
+  return `<section class="cmp" aria-label="المقارنة"><strong class="cmp-h">${esc(headline(rows))}</strong>
+    <div class="cmp-k"><span><i></i>${range(current)}</span><span><i></i>${range(previous)}</span></div>
+    <ul class="cmp-l">${rows.map((r) => `<li><div class="cmp-a"><span>${esc(r.name)}</span><b>${r.now}</b></div>
+      <div class="cmp-b" aria-hidden="true">${bar(r, r.v)}${bar(r, r.prev)}</div>
+      <div class="cmp-a cmp-w"><span>كان ${r.was}</span><span class="${r.trend}">${r.trend === 'better' ? ic(P.check) : ''}${r.diff}</span></div></li>`).join('')}</ul>
+    <p class="cmp-n">${few.length ? `لسه مش متسجل كفاية: ${esc(few.join('، و'))}. ` : ''}المتوسط من الأيام المتسجلة بس${current.includes(today) ? '، والنهارده مابيدخلش غير في النوم والصحيان' : ''}.</p></section>`;
 }
 
 /** more: { days: كل الأيام، hours: فاضل كام ساعة من النهارده، start: فيه سطر يتبدأ }. */
@@ -206,7 +195,7 @@ export function updateMonth(root, anchor, s, read, weekly, { days = [], hours = 
     return seen.get(k);
   };
   out('mlife', lifeBlock({ keys: p.keys, weekly, anchor, s, end, hours, days, markOf }));
-  let cells = WD.map(d => `<span class="mh" aria-hidden="true">${d}</span>`).join('');
+  let cells = satWeekKeys(s.today).map(k => `<span class="mh" aria-hidden="true">${WD[date(k).getDay()]}</span>`).join('');
   cells += '<span></span>'.repeat((date(p.keys[0]).getDay() + 1) % 7);
   let logged = false;
   for (const k of p.keys) {
@@ -220,6 +209,6 @@ export function updateMonth(root, anchor, s, read, weekly, { days = [], hours = 
   }
   out('mgrid', cells);
   out('mkey', keyHtml(new Set(p.keys.map(markOf)), logged));
-  out('comparison', comparison(p, read, s.settings, weekly));
+  out('comparison', comparison(p, read, s.settings, { weekly, today: s.today }));
   out('mfoot', footHtml(p.keys.includes(s.today), start));
 }
