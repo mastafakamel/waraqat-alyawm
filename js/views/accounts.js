@@ -51,7 +51,7 @@ export function accountsSection(s, days) {
   // المحوّش لأهداف جوه الحسابات (التحويش مش بيطلّع فلوس). لو أكتر من اللي فيها، يبقى فيه حساب لسه ماتضافش
   const sub = !(saved > 0) ? ''
     : `<p class="note" style="margin:0">${saved <= total
-      ? `منهم ${fmtNum(saved)} ج محوّش لأهداف، فالحر ${money(total - saved)} ج`
+      ? `منهم ${fmtNum(saved)} ج محوّش لأهداف، فالحر <b class="ac-free">${money(total - saved)} ج</b>`
       : `المحوّش لأهداف ${fmtNum(saved)} ج، أكتر من اللي في الحسابات: لو حاطه في مكان تاني، ضيفه حساب`}</p>`;
   const rows = bals.map(({ a, bal }) => `<button class="dbt-row" type="button" data-act="acopen" data-id="${esc(a.id)}">
       <span class="dbt-who"><b>${esc(a.n)}</b><small>${[String(a.id) === String(def.id) && list.length > 1 ? 'الأساسي' : '', checkText(a, s.today)].filter(Boolean).join('، ')}</small></span>
@@ -134,7 +134,7 @@ export function trSheet(s, f) {
     label: 'تحويل',
     head: '<h2>تحويل بين الحسابات</h2>',
     body: `<form class="addform" data-act="trsave">
-        <p class="note">تاريخ التحويل <bdi>${esc(s.cur)}</bdi></p>
+        <p class="note">بتاريخ ${shortDate(s.cur)}</p>
         <div data-out="trpick">${trPick(s, f)}</div>
         <label class="amt"><input class="fld amt-in" data-role="tramt" inputmode="decimal" placeholder="كام؟" aria-label="المبلغ" autocomplete="off" enterkeyhint="done" data-focus><span>جنيه</span></label>
         <button class="b-pri" type="submit">حوّل</button>

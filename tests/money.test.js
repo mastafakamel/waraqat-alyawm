@@ -9,7 +9,7 @@ import {
   svSaved, svPlan, addSvMove, svView, monthName,
   acDefault, acFlows, acBalance, acNew, acReconcile,
 } from '../js/logic.js';
-import { fmtMoney, parseExpense, validSvMoves, canDeleteAccount, readMoney } from '../js/logic.js';
+import { fmtMoney, parseExpense, validSvMoves, canDeleteAccount, readMoney, validFinancialData } from '../js/logic.js';
 
 const day = (key, exp = [], extra = {}) => ({ key, data: { exp: exp.map(([a, c]) => ({ a, w: '', c })), ...extra } });
 
@@ -175,6 +175,43 @@ test('فلوس: الجمعية، رقم الشهر وشهر القبض', () => {
   assert.equal(rcState(g, got, '2027-01-02').get, false);
   // بعد آخر شهر: خلصت
   assert.equal(rcState(g, [], '2027-04-01').done, true);
+});
+
+test('فلوس: جمعية على مرتين، كل قبضة في شهرها والتانية كل اللي فاضل', () => {
+  const g = { id: 'g2', k: 'gam', n: 'جمعية', a: 20000, day: 1, cnt: 10, pre: 0, turn: 3, turn2: 6, ym: '2026-12' };
+  const got = (key, a) => D(key, { mv: [{ rc: 'g2', a, got: true }] });
+  const at = (days, today) => { const { getYm, getN, getA, get, got: all } = rcState(g, days, today); return { getYm, getN, getA, get, all }; };
+  const getting = (days, today) => rcDue([g], days, today).now.filter((x) => x.getting).map((x) => x.getA);
+  assert.deepEqual(at([], '2027-01-05'), { getYm: '2027-02', getN: 1, getA: 100000, get: false, all: false });
+  assert.deepEqual(getting([], '2027-02-01'), [100000]);
+  // بعد الأولى: هدوء لحد شهر التانية، وبعدها الباقي
+  const one = [got('2027-02-01', 100000)];
+  assert.deepEqual(getting(one, '2027-02-02'), []);
+  assert.deepEqual(at(one, '2027-05-01'), { getYm: '2027-05', getN: 2, getA: 100000, get: true, all: false });
+  // الأولى جت أقل: الفرق مع التانية
+  assert.equal(at([got('2027-02-01', 90000)], '2027-05-01').getA, 110000);
+  // المبلغ كله مرة واحدة، أو القبضتين: خلاص
+  assert.deepEqual(getting([got('2027-02-01', 200000)], '2027-05-01'), []);
+  assert.deepEqual(getting([...one, got('2027-05-01', 95000)], '2027-06-01'), []);
+  // اتأخرت الأولى لحد شهر التانية: بييجوا ورا بعض، مش بيضيع منهم حاجة
+  assert.deepEqual(getting([], '2027-05-02'), [100000]);
+  assert.deepEqual(getting([got('2027-05-02', 100000)], '2027-05-02'), [100000]);
+  // قبل التانية بـ ٣ أيام: «جاي» بمبلغها
+  assert.deepEqual(rcDue([g], one, '2027-04-29').soon.filter((x) => x.getting).map((x) => [x.due, x.getA]), [['2027-05-01', 100000]]);
+});
+
+test('فلوس: جمعية على مرتين اتضافت بعد الأولى بتطلب التانية بس، والقروش مابتضيعش', () => {
+  const g = { id: 'g3', k: 'gam', n: 'جمعية', a: 0.01, day: 1, cnt: 3, pre: 1, turn: 1, turn2: 3, ym: '2026-12' };
+  const st = rcState(g, [], '2027-01-01');
+  assert.deepEqual([st.before, st.getN, st.getYm, st.getA, st.get], [1, 2, '2027-01', 0.01, true]);
+  assert.equal(rcState({ ...g, pre: 0 }, [], '2026-12-01').getA, 0.02);
+});
+
+test('فلوس: شهر القبضة التانية لازم يبقى بعد الأول وجوه الجمعية', () => {
+  const ok = (x) => validFinancialData('list/recurring', { items: [{ id: 'g', k: 'gam', n: 'ج', a: 10, day: 1, cnt: 5, pre: 0, turn: 2, ym: '2026-12', ...x }] });
+  assert.equal(ok({}), true);
+  assert.equal(ok({ turn2: 5 }), true);
+  for (const turn2 of [1, 2, 6, 2.5, '4']) assert.equal(ok({ turn2 }), false, String(turn2));
 });
 
 test('فلوس: الثابت جوه «صرفت» بس برّه السقف والمتوسط', () => {

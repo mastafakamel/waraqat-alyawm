@@ -369,6 +369,11 @@ export function ideaEditSheet(it, ie, s) {
       <div><span class="lbl">التصنيف</span>
         <div class="picks">${cats.map((c) => `<button class="pk" type="button" data-act="iecat" data-c="${esc(c)}" data-keep aria-pressed="${ie.c === c}">${esc(c)}</button>`).join('')}</div>
       </div>
+      <div class="chs" role="group" aria-label="اعمل إيه بالفكرة">
+        <button class="ch" type="button" data-act="itask" data-id="${esc(it.id)}">حوّلها لمهمة</button>
+        <button class="ch" type="button" data-act="igoal" data-id="${esc(it.id)}">عدّيها على الفلتر</button>
+        <button class="ch" type="button" data-act="ipin" data-id="${esc(it.id)}" data-keep aria-pressed="${!!it.pin}">${it.pin ? 'شيل التثبيت' : 'ثبّتها فوق'}</button>
+      </div>
       ${delLink('iedel', 'امسح الفكرة')}`,
     foot: '<button class="b-pri" type="button" data-act="iesave">احفظ</button>',
   };

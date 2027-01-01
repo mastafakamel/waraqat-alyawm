@@ -32,16 +32,9 @@ export function ideasShell(s, ui) {
 
 function ideaCard(i) {
   return `<article class="idea${i.pin ? ' pin' : ''}">
-    <button class="idea-tb" type="button" data-act="iedit" data-id="${esc(i.id)}" aria-label="عدّل الفكرة">
-      <p class="idea-t">${esc(i.t)}</p>
-    </button>
-    <div class="idea-f">
-      <span class="idea-m">${esc(i.c)}، ${shortDate(i.at)}</span>
-      <button class="idea-conv" type="button" data-act="itask" data-id="${esc(i.id)}" aria-label="حوّل الفكرة لمهمة">لمهمة${ic(P.plus)}</button>
-      <button class="idea-conv" type="button" data-act="igoal" data-id="${esc(i.id)}" aria-label="عدّي الفكرة على الفلتر">للفلتر${ic(P.arrowUpLeft)}</button>
-      <button class="ib pinb" type="button" data-act="ipin" data-id="${esc(i.id)}" aria-pressed="${!!i.pin}" aria-label="${i.pin ? 'شيل التثبيت' : 'ثبّت الفكرة فوق'}">${ic(P.pin)}</button>
-      <button class="ib" type="button" data-act="idel" data-id="${esc(i.id)}" aria-label="امسح الفكرة">${ic(P.close)}</button>
-    </div></article>`;
+    <button class="idea-tb" type="button" data-act="iedit" data-id="${esc(i.id)}">
+      <span class="idea-t">${esc(i.t)}</span><span class="idea-m">${i.pin ? 'مثبّتة، ' : ''}${esc(i.c)}، ${shortDate(i.at)}</span>${ic(P.chev)}
+    </button></article>`;
 }
 
 export function updateIdeas(root, s, ui) {

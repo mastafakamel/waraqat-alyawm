@@ -11,6 +11,17 @@ import { rcSection, dueSection } from './recurring.js';
 import { savingsSection } from './savings.js';
 import { accountsSection, acChips } from './accounts.js';
 
+/** سطر واحد فوق التسجيل: كام حاجة مستحقة وكام متأخرة، والدوسة بتنزّلك لصفوفها. الدخل بيتعد مستحق، مش متأخر. */
+export function dueNote(now) {
+  const n = now.length;
+  if (!n) return '';
+  const late = now.filter((x) => x.late && !x.getting && x.it.k !== 'inc').length;
+  const what = n === 1 ? 'حاجة واحدة مستحقة' : n === 2 ? 'حاجتين مستحقين' : `${fmtNum(n)} ${n <= 10 ? 'حاجات مستحقة' : 'حاجة مستحقة'}`;
+  const how = !late ? '' : late === n ? (n === 2 ? ' ومتأخرين' : ' ومتأخرة')
+    : late === 1 ? '، منهم واحدة متأخرة' : late === 2 ? '، منهم اتنين متأخرين' : `، منهم ${fmtNum(late)} متأخرين`;
+  return `<button type="button" class="due-note${late ? ' late' : ''}" data-act="duego"><span>${what}${how}</span>${ic(P.chev)}</button>`;
+}
+
 // أول سطر جملة بتجاوب "صرفت كام؟"، وبعدها صندوق واحد فيه [مصروف | دخل] (فورم واحد ظاهر في المرة)،
 // والأحمر مابقاش لون الفلوس.
 // فوق: [النهارده | الصورة كلها]. «النهارده» = اللي بيتسجل كل يوم، و«الصورة كلها» = اللي عليّا وليّا (وبعدها الأقساط والادخار والحسابات).
@@ -22,7 +33,7 @@ export function moneyShell(s, ui) {
     <div class="mall" data-out="mall" hidden><div data-out="macct"></div><div data-out="mrc"></div><div data-out="msv"></div><div data-out="mdebt"></div></div>
     <div class="mday" data-out="mday">
     <section class="spent" data-out="spent" aria-live="polite"></section>
-    <div class="due" data-out="mdue"></div>
+    <div data-out="mduen"></div>
     <div class="panel mbox">
       <div class="mseg" role="group" aria-label="نوع الفلوس">
         <button type="button" data-act="mmode" data-v="exp" aria-pressed="true">مصروف</button>
@@ -44,6 +55,7 @@ export function moneyShell(s, ui) {
       </form>
     </div>
     <div data-out="mnospend"></div>
+    <div class="due" data-out="mdue"></div>
     <div class="sec"><b data-out="mlisth"></b><span data-out="mlistm">دوس على بند تعدّله</span></div>
     <div data-out="mlist"></div>
     <div class="sec" data-out="inchead"><b>دخل اليوم</b><span class="mut" data-out="inctot"></span></div>
@@ -161,7 +173,9 @@ export function updateMoney(root, s, ui, loadDays) {
     if (dueEl) {
       const items = s.recurring || [];
       const done = isToday ? items.flatMap((it) => rcState(it, days, s.today).todayRecs.map((r) => ({ it, ...r }))) : [];
-      setHtml(dueEl, isToday && items.length ? dueSection(s, rcDue(items, days, s.today), done) : '');
+      const due = isToday && items.length ? rcDue(items, days, s.today) : null;
+      setHtml(root.querySelector('[data-out="mduen"]'), due ? dueNote(due.now) : '');
+      setHtml(dueEl, due ? dueSection(s, due, done) : '');
     }
     const sum = moneySummary(days, from, s.today, budget);
     const max = sum.cats[0]?.[1] || 1;

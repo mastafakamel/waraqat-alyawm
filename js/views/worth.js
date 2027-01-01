@@ -28,13 +28,14 @@ const picks = (cur = '') => `<div class="om-q" role="group" aria-label="وإنت
 export function judgeBox(j, { did = [], catMap, isToday = true, next = '' }) {
   const { list, from, to, woke } = j.strip;
   const kept = [...did.slice(0, 2), ...j.kept.slice(0, 3).map((x) => spanOf(x.n, x.name))].slice(0, 4);
-  const lost = [j.lost ? li(spanOf(j.lost, 'تشتيت')) : '', j.blank ? li(spanOf(j.blank, unlogged(j.blank)), 'un') : ''].join('');
+  const lost = j.lost ? li(spanOf(j.lost, 'تشتيت')) : '';
   return `<section class="panel eod-card yd-box qk" id="eod-sec" data-b="judge" aria-label="حكم اليوم">
       ${next ? `<div class="yb-rc" role="status"><span>${ic(P.check)}<bdi>سطر بكرة: ${esc(next)}</bdi></span></div>` : ''}
       ${kick(isToday ? 'قبل ما تقفل' : 'قبل ما تقفل اليوم ده')}${head(isToday ? 'النهارده مش راجع تاني' : 'اليوم ده مش راجع تاني')}
       ${list.length ? `${dayBar(list, catMap)}<div class="om-ax"><span>${woke ? `صحيت ${clock(from, true)}` : clock(from)}</span><span>${isToday ? 'دلوقتي' : clock(to)}</span></div>` : ''}
+      ${j.blank ? `<p class="yb-s om-un">${esc(spanOf(j.blank, unlogged(j.blank)))}</p>` : ''}
       ${kept.length || lost ? `<div class="om-2"><div><small>فضل منه</small><ul>${kept.map((t) => li(t)).join('') || li('لسه مفيش', 'un')}</ul></div>
-        <div class="g"><small>راح منه</small><ul>${lost || li('ولا حاجة', 'un')}</ul></div></div>` : ''}
+        ${lost ? `<div class="g"><small>راح منه</small><ul>${lost}</ul></div>` : ''}</div>` : ''}
       <div class="om-v">${kick('رأي الورقة')}${head(j.h)}<p class="yb-s">${esc(j.s)}</p>
         <p class="yb-l">وإنت شايف إيه؟</p>${picks()}</div>
     </section>`;

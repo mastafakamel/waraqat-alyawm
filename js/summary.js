@@ -139,7 +139,7 @@ export function dirSummary(d) {
   if (!steps) a = ps.length ? '' : 'مفيش مشروع شغّال';
   else if (!added) { a = idle.length ? `مفيش خطوات من ${daysW(Math.min(...idle))}` : 'لسه مفيش خطوات'; sign = -1; }
   else if (prev == null) { a = `عملت ${stepsW(added)}`; sign = 1; }
-  else if (Math.abs(added - prev) <= 1) a = 'خطواتك قد اللي قبلها';
+  else if (Math.abs(added - prev) <= 1) a = added === prev ? 'خطواتك قد اللي قبلها' : 'خطواتك قريبة من اللي قبلها';
   else { sign = Math.sign(added - prev); a = sign > 0 ? 'خطواتك أكتر من اللي قبلها' : 'خطواتك أقل من اللي قبلها'; }
   let b = '';
   let day = 0;

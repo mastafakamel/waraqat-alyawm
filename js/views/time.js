@@ -211,7 +211,31 @@ export function renderTime(s, ui, ctx = {}) {
 
     // الفترة اللي إنت فيها بتبان لحد الساعة الجاية بس، والباقي سطر «الساعات الجاية» (المشتت بيشوف اللي جاي بس)
     const cut = isToday && ph === 'now' ? laterCut(slots, hour, order) : -1;
-    let rowsHtml = rows.join('');
+    // اللي خلص ومتسجل كله من أول الفترة لحد الساعة اللي فاتت: سطر واحد. أول فاضية بتوقف القفل، فمفيش حاجة ناقصة بتستخبى
+    let pre = 0;
+    if (isToday && ph !== 'future') {
+      const lim = ph === 'now' ? order.indexOf(hour) - 1 : Infinity;
+      while (pre < slots.length && order.indexOf(slots[pre].h) < lim && slots[pre].c) pre += 1;
+      // الحد بيثبت طول ما إنت في الصفحة والساعة دي: لو لوّنت فاضية، السطور ماتتحركش تحت صباعك
+      ui.tfold ??= {};
+      const fk = `${s.cur}:${hour}:${k}`;
+      ui.tfold[fk] ??= pre;
+      pre = Math.min(pre, ui.tfold[fk]);
+      // فترة فاتت ومتسجلة كلها بتبقى مقفولة أصلاً، فلو فتحتها بإيدك يبقى عايز تشوف كل سطورها
+      if (pre < 4 || pre === slots.length) pre = 0;
+    }
+    const openP = !!ui.tpast?.[s.cur]?.[k];
+    let pastBtn = '';
+    if (pre) {
+      const sum = [];
+      slots.slice(0, pre).forEach((x) => { const e = sum.find((y) => y.c === x.c); if (e) e.n += 0.5; else sum.push({ c: x.c, n: 0.5 }); });
+      const parts = sum.map((x) => `${esc(catMap.get(x.c)?.name || '')} ${fmtHours(x.n)}`).join('، ');
+      pastBtn = `<button class="eod-more hr-later hr-past" type="button" data-act="tpast" data-p="${k}" aria-expanded="${openP}">
+          <span>${openP ? 'اقفل اللي اتسجل' : `افتح اللي اتسجل لحد ${fmtHalfHour(slots[pre].h, slots[pre].half)}`}<small>${parts}</small>${openP ? '' : periodStrip([...new Set(slots.slice(0, pre).map((x) => x.h))], hrs, catMap)}</span>${ic(P.chev)}
+        </button>`;
+    }
+    const from = pre && !openP ? pre : 0;
+    let rowsHtml = `${pastBtn}${rows.slice(from).join('')}`;
     if (cut >= 0) {
       const openL = !!ui.tlater?.[s.cur];
       const rest = slots.slice(cut);
@@ -222,7 +246,7 @@ export function renderTime(s, ui, ctx = {}) {
       const btn = `<button class="eod-more hr-later" type="button" data-act="tlater" aria-expanded="${openL}">
           <span>${openL ? 'اقفل الساعات الجاية' : 'الساعات الجاية'}<small>${span}${nFilled ? `، فيها ${fmtNum(nFilled)} متسجلة` : ''}</small></span>${ic(P.chev)}
         </button>`;
-      rowsHtml = openL ? `${rowsHtml}${btn}` : `${rows.slice(0, cut).join('')}${btn}`;
+      rowsHtml = openL ? `${rowsHtml}${btn}` : `${pastBtn}${rows.slice(from, cut).join('')}${btn}`;
     }
 
     return `<section class="${cls}" aria-label="${label}">
@@ -260,7 +284,7 @@ export function hourSheet(h, hf, s, usage = {}) {
         <label class="f"><span class="lbl">عملت إيه في الوقت ده؟<small class="lbl-h">اختياري</small></span>
           <input class="fld" data-role="hnote" data-focus autocomplete="off" enterkeyhint="done" placeholder="مثلاً: شغل على ورقة اليوم، طريق الشغل…" value="${esc(hf.t || '')}">
         </label>
-        <p class="note">الاسم الجديد بيبقى جزء لوحده على المدة اللي هتختارها بس، واللي بعدها بيفضل في جزءه. ولو غيّرت اسم أول سطر في جزء، الجزء كله بياخد الاسم الجديد.</p>
+        ${hf.t ? `<p class="note">الاسم الجديد بيبقى جزء لوحده على المدة اللي هتختارها بس، واللي بعدها بيفضل في جزءه. ولو غيّرت اسم أول سطر في جزء، الجزء كله بياخد الاسم الجديد.</p>` : ''}
       </form>
       <div class="hnames" data-out="hnames"></div>
       <div>

@@ -356,7 +356,7 @@ svg { display: block; }
 .mh { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 2px; }
 .cal-mode { display: flex; background: var(--surf2); border-radius: var(--r-ctl); padding: 3px; }
 .cal-mode button { border: 0; background: none; min-height: 44px; min-width: 72px; border-radius: var(--r-ctl); font-weight: 600; }
-.cal-mode [aria-pressed="true"] { background: var(--pri); color: var(--on-pri); }
+.cal-mode [aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 2px 0 var(--lip); }
 .cal-day { position: relative; isolation: isolate; overflow: hidden; border: 0; min-height: 46px; display: grid; align-content: start; justify-items: center; padding: 5px 0 0; border-radius: 10px; background: none; color: var(--ink); font: 600 16px/1.3 var(--disp); }
 .cal-day small { font-size: 12px; line-height: 16px; font-weight: 400; }
 .cal-day[aria-current] { text-decoration: underline; text-underline-offset: 2px; }
@@ -499,15 +499,10 @@ svg { display: block; }
 
 /* الأفكار */
 input[type="search"].fld { -webkit-appearance: none; appearance: none; }
-.idea { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); padding: 12px 16px 2px; padding-inline-end: 4px; }
+.idea { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r-grp); padding: 0 16px; padding-inline-end: 4px; }
 .idea.pin { border: 1.5px solid var(--ink); }
-.idea-t { margin: 0; padding-inline-end: 8px; font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.idea-f { display: flex; align-items: center; }
-.idea-m { flex: 1; font-size: 12px; color: var(--muted); }
-/* التثبيت: دبوس فاضي = مش مثبتة، ومليان = مثبتة (الشكل بيفرق، مش اللون) */
-.pinb .ic { width: 20px; height: 20px; }
-.pinb[aria-pressed="true"] { color: var(--ink); }
-.pinb[aria-pressed="true"] .ic { fill: currentColor; }
+.idea-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; padding-inline-end: 8px; font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.idea-m { font-size: 12px; color: var(--muted); }
 
 /* الفلوس */
 /* أول سطر جملة (زي حكم تبويبة اليوم)، من غير صندوق */
@@ -803,7 +798,7 @@ input[type="time"].fld, input[type="date"].fld { direction: ltr; text-align: rig
 .tri-c.v1 .tbox { border: 2px solid var(--done); }
 .tri-c.v1 .tbox::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--done); }
 .links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gh { min-height: 48px; border-radius: var(--r-ctl); border: 0; box-shadow: inset 0 0 0 1px var(--line2); background: none; font-size: 14px; font-weight: 400; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.gh { padding-inline: 16px; min-height: 48px; border-radius: var(--r-ctl); border: 0; box-shadow: inset 0 0 0 1px var(--line2); background: none; font-size: 14px; font-weight: 400; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .gh .ic { width: 16px; height: 16px; }
 .unitrow { display: flex; align-items: center; gap: 8px; }
 .unitrow .fld { flex: 1; }
@@ -1024,7 +1019,7 @@ h3.blk-h { display: block; }
 /* الساعات: سطر رفيع لكل ساعة، ورقمها فوق السطر زي التقويم */
 .hr-list { padding: 8px 0 12px; }
 .hr-row { position: relative; display: grid; grid-template-columns: 48px 1fr; min-height: 44px; }
-.hr-row.later { opacity: .45; }
+.hr-row.later { opacity: .72; }
 .hr-t { display: flex; align-items: flex-start; justify-content: flex-start; padding: 0; border: 0; background: none; color: var(--muted); font: 400 12px/1 var(--sans); white-space: nowrap; }
 .hr-t span { transform: translateY(-50%); }
 .hr-row.now .hr-t { color: var(--attn); font-weight: 600; }
@@ -1037,7 +1032,7 @@ h3.blk-h { display: block; }
 .hr-slot.untagged { color: var(--ink); }
 .hr-ic { flex: none; color: var(--tc); display: grid; place-items: center; }
 .hr-ic .ico { width: 16px; height: 16px; }
-.hr-cat { flex: none; font-size: 14px; font-weight: 600; color: var(--tc); }
+.hr-cat { flex: none; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--tc) 62%, var(--ink)); }
 .hr-txt { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hr-slot.untagged .hr-txt { color: var(--ink); }
 .hr-dur { flex: none; margin-inline-start: auto; font-size: 12px; color: var(--muted); }
@@ -1049,7 +1044,7 @@ h3.blk-h { display: block; }
 .tmore .ic { width: 16px; height: 16px; color: var(--muted); }
 /* كل نص ساعة سطر: خط النص متقطّع ورقمه أهدى، عشان الساعات الكاملة تفضل هي اللي باينة */
 .hr-row.h2 .hr-slot:not(.filled) { border-top-style: dashed; }
-.hr-row.h2:not(.now) .hr-t { opacity: .6; }
+.hr-row.h2:not(.now) .hr-t { opacity: .85; }
 .tper-strip i.sp { display: flex; gap: 1px; background: none; }
 .tper-strip i.sp b { flex: 1; border-radius: 2px; background: var(--surf2); }
 .tper-strip i.sp b[class] { background: var(--tc); }
@@ -1126,7 +1121,7 @@ h3.blk-h { display: block; }
 .g-title { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 .g-src { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-pct { flex: none; font: 600 14px/1 var(--disp); padding: 8px 8px; border-radius: var(--r-ctl); background: var(--surf2); color: var(--ink); }
-.g-pct.done { background: var(--done-w); color: var(--done); }
+.g-pct.done { background: var(--done-w); color: color-mix(in srgb, var(--done) 82%, var(--ink)); }
 .g-pct.attn { background: var(--attn-w); color: var(--attn); }
 
 .pace-wrap { display: flex; flex-direction: column; gap: 8px; }
@@ -1139,7 +1134,7 @@ h3.blk-h { display: block; }
 .pace-val { font: 600 14px/1.25 var(--disp); color: var(--ink); white-space: nowrap; }
 .pace-val small { font: 400 12px var(--sans); color: var(--muted); }
 .pace-tag { font-size: 12px; font-weight: 600; text-align: left; }
-.pace-tag.done { color: var(--done); }
+.pace-tag.done { color: color-mix(in srgb, var(--done) 82%, var(--ink)); }
 .pace-tag.attn { color: var(--attn); }
 
 .m-segs { display: grid; gap: 4px; }
@@ -1193,8 +1188,6 @@ h3.blk-h { display: block; }
 .tgoal-pick { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .tgp-l { font-size: 12px; color: var(--muted); }
 .pfilt.tgp-row { margin-inline: -14px; padding: 2px 16px; }
-.idea-conv { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--attn); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.idea-conv .ic { width: 16px; height: 16px; }
 
 /* الحالة الفاضية والأرشيف وتفاصيل وفورم الهدف */
 .g-empty { text-align: right; }
@@ -1305,6 +1298,8 @@ h3.blk-h { display: block; }
 /* فلوس: [النهارده | الصورة كلها]، و«اللي عليّا واللي ليّا» (2026-12-09) */
 .mview { margin-bottom: 4px; }
 .mall, .mday { display: flex; flex-direction: column; gap: 16px; }
+.mall > div { display: flex; flex-direction: column; gap: 12px; }
+.mall > div:empty { display: none; }
 .mall[hidden], .mday[hidden] { display: none; }
 .sum-cap { align-self: flex-start; }
 .dbt-box, .dbt-empty { display: flex; flex-direction: column; gap: 12px; }
@@ -1340,7 +1335,7 @@ h3.blk-h { display: block; }
 .due-row.late .dbt-who small { color: var(--attn); }
 .due-row.done .dbt-who b { color: var(--done); }
 .due-in { flex: none; width: 88px; min-height: 44px; padding: 4px 8px; font: 600 16px var(--disp); text-align: center; }
-.due-b { flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--ink); color: var(--bg); font: 600 14px var(--sans); }
+.due-b { flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1.5px var(--ink), 0 2px 0 var(--lip); color: var(--ink); font: 600 14px var(--sans); }
 .due-row .lnk2 { align-self: center; }
 .due-soon { margin: 0; }
 .rc-kinds button { font-size: 13px; padding: 4px; }
@@ -1362,7 +1357,7 @@ h3.blk-h { display: block; }
 .tk-editb { border: 0; background: none; text-align: right; align-items: stretch; min-height: 48px; }
 .tk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tcat { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--r-sm); background: var(--surf2); color: var(--muted); font-size: 12px; font-weight: 600; }
-.idea-tb { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: right; }
+.idea-tb { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-content: center; align-items: center; gap: 2px 12px; width: 100%; min-height: 56px; padding: 8px 0; padding-inline-end: 12px; border: 0; background: none; text-align: right; }
 
 /* هدف الفترة + الإعدادات المنظّمة (Accordion) */
 .mode-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1620,8 +1615,6 @@ button.acard { width: 100%; padding: var(--edge-box); gap: 8px; color: var(--ink
 .hchip-btn { border-radius: var(--r-pill); padding-inline: 16px; }
 /* الأفكار: الفكرة المثبّتة هي الصندوق الوحيد، والتحويل لمهمة/للفلتر لينكات عادية مش أصفر */
 .idea.pin { border: 1px solid var(--line2); border-radius: var(--r-grp); }
-.idea-conv { color: var(--ink); font-weight: 400; }
-.idea-conv .ic { color: var(--muted); }
 /* أزرار الاختيار الصغيرة في الشاشات اللي بتطلع من تحت (المدة، الأرقام): نفس قاعدة الاختيارات */
 .ch { border: 0; border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1px var(--line2); font-weight: 400; color: var(--muted); }
 .ch.on, .ch[aria-pressed="true"] { border: 0; background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); font-weight: 600; }
@@ -2733,3 +2726,36 @@ body { overflow-wrap: break-word; }
 .sh-body .journey .jr-primary { background: var(--pri); color: var(--on-pri); font-weight: 600; }
 .sh-body .journey .jr-options button { min-height: 48px; background: var(--surf2); }
 .sh-body .journey .jr-options .miss { color: var(--coral); background: var(--coral-w); }
+
+/* مراجعة التصميم (2027-01-01) */
+.hr-past { border-top: 0; margin: 0 0 20px; padding-inline: 0 8px; }
+.hr-past > span { flex: 1; min-width: 0; gap: 4px; }
+.w .dy-b i > b { padding: 0 3px; border-radius: 4px; background: var(--surf); color: var(--ink); z-index: 2; }
+.v-min { grid-template-columns: minmax(0, 1fr) auto; }
+.v-min .min-actions { grid-column: 1 / -1; }
+.v-min .min-actions .g-act { flex: 1; justify-content: center; background: none; }
+.tk > .g-act { margin-inline-start: 12px; }
+.g-act { background: var(--surf); }
+.om-un { margin: 8px 0 0; }
+.om-2 > :only-child { grid-column: 1 / -1; }
+.ld-p.in { margin: 4px 0 8px; }
+.tree-proj, .tree-proj.is-now { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding-inline: 0; box-shadow: none; }
+.tree-proj .apill, .tree-proj .apill.done { padding: 0; border: 0; background: none; color: var(--muted); font-weight: 400; }
+.tree-proj .g-act, .tree-proj .g-act.attn { border-color: transparent; background: none; color: var(--muted); }
+.ld-p.in { order: 9; }
+.nb-rescue { background: none; padding: 0; color: var(--muted); }
+
+.due-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: var(--muted); font: 400 14px/1.4 var(--sans); text-align: right; }
+.due-note.late { color: var(--attn); }
+.due-note .ic, .idea-tb > .ic, .done-det summary .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+[data-out="mduen"]:empty { display: none; }
+.idea-tb > .ic { grid-column: 2; grid-row: 1 / span 2; }
+.idea-tb > .idea-t, .idea-tb > .idea-m { grid-column: 1; }
+.done-det summary { justify-content: space-between; }
+.done-det[open] summary .ic { transform: rotate(-90deg); }
+.ld-p.in .pd-btn { min-height: 44px; padding-inline: 0; border: 0; box-shadow: none; background: none; }
+.ld-p.in small.mu, .nx-due, .due-row.late .dbt-who small { font-size: 14px; }
+.tree-proj .apill.done { color: color-mix(in srgb, var(--done) 82%, var(--ink)); font-weight: 600; }
+.ac-free { color: var(--ink); font-weight: 600; }
+.due-row .dbt-who small, .dbt-who small.wrap { white-space: normal; line-height: 1.6; }
+.addform .g2 + .note { margin: 0 2px; }

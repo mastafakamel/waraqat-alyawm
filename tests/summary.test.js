@@ -97,13 +97,14 @@ test('الخلاصة: خطواتك قدام اللي قبلها، ويومك، �
   assert.deepEqual(x.decide, []);
 });
 
-test('الخلاصة: لما النصّين عكس بعض بتقول «بس»، وفرق خطوة واحدة = زي بعض', () => {
+test('الخلاصة: لما النصّين عكس بعض بتقول «بس»، وفرق خطوة واحدة = «قريبة من»، و«قد» للتساوي بس', () => {
   const base = { today, rk: { keys: [D(1), D(0)], prev: [D(3), D(2)] }, closed: [] };
   const p = (added, addedPrev) => ({ kind: 'steps', total: 9, cur: 3, added, addedPrev, idle: 1, perDay: [], minOn: [] });
   const r = (...t) => t.map((trend, i) => ({ id: i, trend }));
   assert.equal(dirSummary({ ...base, ps: [p(5, 2)], rows: r('worse', 'worse', 'better') }).title, 'خطواتك أكتر من اللي قبلها، بس يومك أقل');
   assert.equal(dirSummary({ ...base, ps: [p(2, 5)], rows: r('worse', 'worse') }).title, 'خطواتك أقل من اللي قبلها، ويومك أقل');
-  assert.equal(dirSummary({ ...base, ps: [p(4, 5)], rows: r('better', 'worse') }).title, 'خطواتك قد اللي قبلها، ويومك فيه أحسن وفيه أقل');
+  assert.equal(dirSummary({ ...base, ps: [p(4, 5)], rows: r('better', 'worse') }).title, 'خطواتك قريبة من اللي قبلها، ويومك فيه أحسن وفيه أقل');
+  assert.equal(dirSummary({ ...base, ps: [p(5, 5)], rows: r('better', 'worse') }).title, 'خطواتك قد اللي قبلها، ويومك فيه أحسن وفيه أقل');
   assert.equal(dirSummary({ ...base, ps: [{ ...p(0, 5), idle: 4 }], rows: [] }).title, 'مفيش خطوات من ٤ أيام');
   assert.equal(dirSummary({ ...base, ps: [], rows: [] }).title, 'مفيش مشروع شغّال');
 });

@@ -1,13 +1,26 @@
 // views/recurring.js — «الثابت كل شهر»: الدخل الثابت، والمصاريف الثابتة، والأقساط، والجمعية.
 // بتتعرّف مرة، وفي ميعادها بتظهر في «مستحق النهارده» وتتسجل بدوسة. الدفع نفسه في مستند اليوم (logic.js: rcState).
 
-import { RC_KINDS, INC_CATS, rcState, rcMonthly, monthName, fmtMoney as fmtNum, shortDate } from '../logic.js';
+import { RC_KINDS, INC_CATS, rcState, rcMonthly, monthName, addMonths, fmtMoney as fmtNum, shortDate } from '../logic.js';
 import { delLink, esc } from '../ui.js';
 
 const KIND = Object.fromEntries(RC_KINDS);
 const NAME_PH = { inc: 'زي: المرتب', bill: 'زي: الإيجار أو النت', inst: 'زي: قسط الموبايل', gam: 'زي: جمعية الشغل' };
 const AMT_LBL = { inc: 'بييجي كام في المعتاد؟ (اختياري)', bill: 'كام؟', inst: 'القسط كام في الشهر؟', gam: 'قسطك كام في الشهر؟' };
 const months = (n) => (n === 1 ? 'شهر' : n === 2 ? 'شهرين' : `${fmtNum(n)} ${n <= 10 ? 'شهور' : 'شهر'}`);
+
+/** «في مارس» أو «الشهر ده» أو «كان في نوفمبر». */
+const inMonth = (m, now) => (m === now ? 'الشهر ده' : `${m < now ? 'كان ' : ''}في ${monthName(m, now)}`);
+/** قبض الجمعية: مرة واحدة، أو على مرتين (اللي اتقبض، وبعده الباقي وشهره). */
+function getLine(st) {
+  if (st.got) return 'قبضت ✓';
+  const next = `${inMonth(st.getYm, st.ym)} (${fmtNum(st.getA)} ج)`;
+  if (st.parts === 1) return `قبضك ${next}`;
+  if (st.getN === 2) return `${st.before ? 'القبضة الأولى كانت قبل ما تضيفها' : `قبضت ${fmtNum(st.gotA)} ج ✓`}، والباقي ${next}`;
+  const ym2 = addMonths(st.getYm, st.it.turn2 - st.it.turn);
+  const rest = (Math.round(st.it.a * 100) * st.it.cnt - Math.round(st.getA * 100)) / 100;
+  return `قبضك على مرتين: ${next}، و${inMonth(ym2, st.ym)} (${fmtNum(rest)} ج)`;
+}
 
 /** سطر صغير تحت اسم البند في «الصورة كلها». */
 function rcSub(st) {
@@ -20,14 +33,12 @@ function rcSub(st) {
       : `${day}، اتدفع ${fmtNum(st.paidN)} من ${fmtNum(+it.cnt)}، وفاضل ${fmtNum(st.leftA)} ج`;
   }
   if (st.done) return `خلصت ✓ (${months(+it.cnt)})`;
-  const get = st.got ? 'قبضت ✓'
-    : `قبضك ${st.getYm === st.ym ? 'الشهر ده' : st.getYm < st.ym ? `كان في ${monthName(st.getYm, st.ym)}` : `في ${monthName(st.getYm, st.ym)}`} (${fmtNum(st.getA)} ج)`;
-  return `الشهر ${fmtNum(st.idx)} من ${fmtNum(+it.cnt)}، ${get}`;
+  return `الشهر ${fmtNum(st.idx)} من ${fmtNum(+it.cnt)}، ${getLine(st)}`;
 }
 
 function row(st) {
   return `<button class="dbt-row${st.done ? ' done' : ''}" type="button" data-act="rcopen" data-id="${esc(st.it.id)}">
-      <span class="dbt-who"><b>${esc(st.it.n)}</b><small>${rcSub(st)}</small></span>
+      <span class="dbt-who"><b>${esc(st.it.n)}</b><small${st.it.k === 'gam' ? ' class="wrap"' : ''}>${rcSub(st)}</small></span>
       <span class="dbt-left">${st.done ? '✓' : st.a ? `${fmtNum(st.a)} <small>ج</small>` : '—'}</span>
     </button>`;
 }
@@ -69,10 +80,10 @@ export function rcFormHtml(f, s) {
       ${num('rcday', 'يوم كام في الشهر؟', f.day, '١ لـ ٣١')}
       ${multi ? num('rccnt', 'كام شهر كله؟', f.cnt, 'مثلاً ١٢') : ''}
     </div>
-    ${multi ? `<div class="g2">
-      ${num('rcpre', k === 'gam' ? 'دفعت كام شهر قبل ما تضيفها هنا؟' : 'اتدفع كام قسط قبل ما تضيفه هنا؟', f.pre ?? 0)}
-      ${k === 'gam' ? num('rcturn', 'دورك تقبض في الشهر كام؟', f.turn, 'مثلاً ٣') : ''}
-    </div>` : ''}
+    ${multi ? num('rcpre', k === 'gam' ? 'دفعت كام شهر قبل ما تضيفها هنا؟' : 'اتدفع كام قسط قبل ما تضيفه هنا؟', f.pre ?? 0) : ''}
+    ${k === 'gam' ? `<div><span class="lbl">بتقبضها إزاي؟</span><div class="chs" role="group" aria-label="بتقبضها إزاي؟">${[['1', 'مرة واحدة', !f.two], ['2', 'على مرتين', !!f.two]].map(([v, l, on]) => `<button class="ch" type="button" data-act="rctwo" data-v="${v}" data-keep aria-pressed="${on}">${l}</button>`).join('')}</div></div>
+    ${f.two ? `<div class="g2">${num('rcturn', 'القبضة الأولى في الشهر كام؟', f.turn, 'مثلاً ٣')}${num('rcturn2', 'القبضة التانية في الشهر كام؟', f.turn2, 'مثلاً ٦')}</div>
+    <p class="note">الأولى نص المبلغ، والتانية كل اللي فاضل. وتقدر تعدّل المبلغ وإنت بتسجّل «قبضت».</p>` : num('rcturn', 'دورك تقبض في الشهر كام؟', f.turn, 'مثلاً ٣')}` : ''}
     ${catHtml}
     <button class="b-pri" type="submit">${f.id ? 'احفظ التعديل' : 'احفظ'}</button>`;
 }
@@ -96,7 +107,7 @@ export function dueSection(s, due, todayDone) {
   const rows = due.now.map((st) => {
     const { it } = st;
     const a = st.getting ? st.getA : st.a;
-    const when = st.getting ? 'دورك تقبض الشهر ده' : st.due === s.today ? 'النهارده' : `من ${shortDate(st.due)}`;
+    const when = st.getting ? (st.parts === 2 ? `القبضة ${st.getN === 2 ? 'التانية' : 'الأولى'} من اتنين` : 'دورك تقبض الشهر ده') : st.due === s.today ? 'النهارده' : `من ${shortDate(st.due)}`;
     const lbl = st.getting ? 'قبضت' : DO_LBL[it.k];
     // المتأخر بيتلوّن بس لو فلوس طالعة منك (الدخل المتأخر مش غلطتك)
     return `<div class="due-row${st.late && !st.getting && it.k !== 'inc' ? ' late' : ''}">

@@ -1,5 +1,5 @@
 // views/goals.js — نظام الفلتر والربط الموحّد:
-// المجال ← هدف (ليه) ← مشروع (٣ شغّالين بالكتير) ← مهمة النهاردة (٣ بالكتير)
+// المجال ← هدف (ليه) ← مشروع (٣ شغّالين بالكتير) ← مهمة النهارده (٣ بالكتير)
 // والعادات الصغيرة بتخدم المجال مباشرة من غير هدف تحتها، والباقي مجمّد مش ممسوح.
 
 import {
@@ -33,7 +33,7 @@ export const FILTER_KINDS = [
   ['habit',   'عادة صغيرة', 'check',  'بتتكرر وصغيرة وتخدم المجال مباشرة (مش محتاجة هدف تحتها).'],
   ['goal',    'هدف (ليه؟)', 'compass', 'ليه بتعمل الحاجة: نتيجة مالهاش آخر بزرار، والمشاريع هي اللي بتقرّبك منها.'],
   ['project', 'مشروع',      'target', 'ليه آخر وخطوات، وبيقرّبك من هدف. القاعدة: ٣ مشاريع شغّالة بالكتير.'],
-  ['task',    'مهمة',       'tasks',  'خطوة مرة واحدة. القاعدة: ٣ مهام بالكتير للنهاردة من الشغّال.'],
+  ['task',    'مهمة',       'tasks',  'خطوة مرة واحدة. القاعدة: ٣ مهام بالكتير للنهارده من الشغّال.'],
 ];
 
 /** فلاتر المجمّد (النوع والمجال) بتظهر من العدد ده وطالع بس. */
@@ -120,7 +120,7 @@ function projectProgressHtml(project, ev) {
     return `<div class="pace-wrap">
         <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
         <div class="pace-meta">
-          <span class="pace-val">${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
+          <span class="pace-val">${fmtMoney(ev.cur)} <small>من ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
           <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪</span>
         </div>
       </div>`;
@@ -146,7 +146,7 @@ function taskRowHtml(t, today, projMap, inFrozen = false) {
   const late = !t.done && isOverdue(t, today);
   const proj = t.goalId ? projMap.get(String(t.goalId)) : null;
   const actionBtn = !t.done && inFrozen
-    ? `<button class="g-act sm" type="button" data-act="tactivate" data-id="${esc(t.id)}" aria-label="انقلها للنهاردة">للنهاردة${ic(P.up)}</button>`
+    ? `<button class="g-act sm" type="button" data-act="tactivate" data-id="${esc(t.id)}" aria-label="انقلها للنهارده">للنهارده${ic(P.up)}</button>`
     : '';
   return `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
       <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? 'رجّعها مفتوحة' : 'علّم إنها خلصت'}: ${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
@@ -192,7 +192,7 @@ function renderNowView(s, sys, ctx = {}) {
       </div>`;
   }
 
-  // ٢. مهام النهاردة (٣ مهام بالكتير من الشغّال)
+  // ٢. مهام النهارده (٣ مهام بالكتير من الشغّال)
   // المتأخرين سطر واحد فوق بيفتح شاشة بمهمة واحدة في المرة، بدل ٣ زراير تحت كل واحدة
   const late = lateTasks(sys.todayOpen.list, s.today);
   const lateIds = new Set(late.map((t) => String(t.id)));
@@ -211,7 +211,7 @@ function renderNowView(s, sys, ctx = {}) {
   const n = sys.todayOpen.count;
   const taskLine = !n ? (sys.todayDone.length ? 'خلصوا كلهم' : 'مفيش مهام')
     : `${countWord(n, 'مهمة واحدة', 'مهمتين', 'مهام', 'مهمة')}${late.length ? `، ${late.length === n ? (n === 1 ? 'ومتأخرة' : 'وكلهم متأخرين') : late.length === 1 ? 'واحدة منهم متأخرة' : `${fmtNum(late.length)} منهم متأخرين`}` : ''}`;
-  const tasksSection = `${pdHead('مهام النهارده', taskLine, `${fmtNum(TODAY_TASK_LIMIT)} بالكتير`)}
+  const tasksSection = `${pdHead('مهام النهارده', taskLine, `الحد ${fmtNum(TODAY_TASK_LIMIT)} في اليوم`)}
     ${tasksBody}
     ${todayDoneBox}`;
 
@@ -232,7 +232,7 @@ function renderNowView(s, sys, ctx = {}) {
               </span>
               <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
               <span class="grow-r2">
-                <span>${fmtMoney(ev.cur)} / ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</span>
+                <span>${fmtMoney(ev.cur)} من ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</span>
                 <span>${esc(ev.sourceLabel)}</span>
               </span>
             </button>
@@ -448,7 +448,7 @@ function renderAreaTree(entry, sys) {
     </section>`;
 
   // ١. العادات (تخدم المجال مباشرة من غير هدف تحتها)
-  const habBlock = `<div class="sec"><b>عادات المجال</b><span>${fmtNum(activeHabits.length)} شغّالة</span></div>
+  const habBlock = `<div class="sec"><b>عادات المجال</b><span>${activeHabits.length ? `${fmtNum(activeHabits.length)} شغّالة` : ''}</span></div>
     <section class="panel hab-overview">
       ${activeHabits.length ? `<div class="hab-ov-chips">${activeHabits.map((h) => habitChipHtml(h)).join('')}</div>`
         : '<p class="hint" style="margin:0">مفيش عادات شغّالة في المجال ده لسه.</p>'}
@@ -484,7 +484,7 @@ function renderAreaTree(entry, sys) {
           <div class="pace-wrap">
             <div class="pace-bar" aria-hidden="true"><div class="pace-fill${ev.status === 'attn' ? ' attn' : ''}" style="width:${ev.pct}%"></div></div>
             <div class="pace-meta">
-              <span class="pace-val">${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
+              <span class="pace-val">${fmtMoney(ev.cur)} <small>من ${fmtMoney(ev.target)} ${esc(ev.unit || '')}</small></span>
               <span class="pace-tag ${ev.status}">${fmtNum(ev.pct)}٪، ${esc(ev.sourceLabel)}</span>
             </div>
           </div>
@@ -637,7 +637,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
   if (desc) desc.textContent = FILTER_KINDS.find(([k]) => k === f.kind)?.[3] || '';
   const actLbl = sh.querySelector('[data-out="fltactlbl"]');
   if (actLbl) {
-    actLbl.textContent = f.kind === 'task' ? 'للنهاردة (شغّال)' : f.kind === 'habit' ? 'شغّالة دلوقتي' : 'شغّال دلوقتي';
+    actLbl.textContent = f.kind === 'task' ? 'للنهارده (شغّال)' : f.kind === 'habit' ? 'شغّالة دلوقتي' : 'شغّال دلوقتي';
   }
 
   // الحقول المبسطة حسب النوع
@@ -766,7 +766,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
     setHtml(fieldsBox, html);
   }
 
-  // حارس القواعد (٣ مشاريع شغّالة بالكتير + ٣ مهام بالكتير للنهاردة)
+  // حارس القواعد (٣ مشاريع شغّالة بالكتير + ٣ مهام بالكتير للنهارده)
   const projVictim = f.kind === 'project' && f.st === 'active' && !f.done ? projectToFreeze(s.goals, f.id) : null;
   const guardBox = sh.querySelector('[data-out="fltguard"]');
   if (guardBox) {
@@ -778,8 +778,8 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
         </div>`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
       gHtml = `<div class="guard-box">
-          <b>قاعدة ٣ مهام للنهاردة (${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}):</b>
-          <p>عشان النهاردة يفضل مركز، اختار «مجمّد» فوق أو اختار مهمة نجمّدها ونحط دي مكانها:</p>
+          <b>قاعدة ٣ مهام للنهارده (${fmtNum(sys.todayOpen.count)} من ${fmtNum(TODAY_TASK_LIMIT)}):</b>
+          <p>عشان النهارده يفضل مركز، اختار «مجمّد» فوق أو اختار مهمة نجمّدها ونحط دي مكانها:</p>
           <div class="picks">
             ${sys.todayOpen.list.map((t) => `<button type="button" class="pk" data-act="fltswap" data-id="${esc(t.id)}" data-keep aria-pressed="${String(f.swapTaskId) === String(t.id)}">بدّل مكان: ${esc(t.t)}</button>`).join('')}
           </div>
@@ -794,7 +794,7 @@ export function updateFilterSheet(sh, f, sys, s, forceFields = false) {
     if (projVictim) {
       saveLbl = `جمّد «${esc(projVictim.t)}» وشغّل ده ✓`;
     } else if (f.kind === 'task' && f.st === 'active' && sys.todayOpen.count >= TODAY_TASK_LIMIT) {
-      saveLbl = f.swapTaskId ? 'بدّل وأضف للنهاردة ✓' : 'احفظها في المجمّد لبعدين';
+      saveLbl = f.swapTaskId ? 'بدّل وأضف للنهارده ✓' : 'احفظها في المجمّد لبعدين';
     }
     const footHtml = f.fromReview
       ? `<div class="foot2"><button class="b-sec" type="button" data-act="grevback">رجوع للمراجعة</button>
@@ -822,18 +822,18 @@ export function projectSwapSheet(incoming, current) {
 }
 
 export function taskLimitSheet(pending, openTasks) {
-  const label = pending.id ? 'نقل المهمة للنهاردة' : 'حد ٣ مهام للنهاردة';
+  const label = pending.id ? 'نقل المهمة للنهارده' : 'حد ٣ مهام للنهارده';
   return {
     label,
-    head: `<h2>عندك ${fmtNum(openTasks.length)} مهام للنهاردة</h2>`,
+    head: `<h2>عندك ${fmtNum(openTasks.length)} مهام للنهارده</h2>`,
     body: `<div class="guard-box">
         <b>«${esc(pending.t)}»</b>
-        <p>القاعدة ٣ مهام بالكتير للنهاردة عشان تنفّذهم فعلاً. تحب تجمّد دي لبعدين، ولا تجمّد واحدة من التلاتة وتحط دي مكانها؟</p>
+        <p>القاعدة ٣ مهام بالكتير للنهارده عشان تنفّذهم فعلاً. تحب تجمّد دي لبعدين، ولا تجمّد واحدة من التلاتة وتحط دي مكانها؟</p>
       </div>
       <div class="blk">
-        <span class="lbl">بدّل مكان مهمة من النهاردة<small class="lbl-h">هتتجمّد مش هتتمسح</small></span>
+        <span class="lbl">بدّل مكان مهمة من النهارده<small class="lbl-h">هتتجمّد مش هتتمسح</small></span>
         <div class="list">${openTasks.map((t) => `<button type="button" class="srow srow-b" data-act="tswapdo" data-swap="${esc(t.id)}" style="width:100%;padding-inline:14px">
-          <span class="m"><b>جمّد: ${esc(t.t)}</b><span>ودخّل «${esc(pending.t)}» مكانها للنهاردة</span></span>
+          <span class="m"><b>جمّد: ${esc(t.t)}</b><span>ودخّل «${esc(pending.t)}» مكانها للنهارده</span></span>
         </button>`).join('')}</div>
       </div>`,
     foot: `<button type="button" class="b-pri" data-act="tswapfreeze">جمّد «${esc(pending.t)}» لبعدين</button>`,
@@ -874,13 +874,20 @@ export function updateGoalDetail(sh, g, sys, s) {
   const linked = (s.tasks || []).filter((t) => String(t.goalId || '') === String(g.id));
   const isFrz = itemStatus(g) === 'frozen';
 
-  const stepsBox = `<div class="blk">
-      <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(steps.filter((x) => x.done).length)} من ${fmtNum(steps.length)}</span></div>
-      ${steps.length ? `<div class="list">${steps.map((st) => `<div class="tk${st.done ? ' done' : ''}">
+  const stepRow = (st) => `<div class="tk${st.done ? ' done' : ''}">
         <button class="tk-c" type="button" data-act="gstog" data-gid="${id}" data-sid="${esc(st.id)}" aria-pressed="${!!st.done}" aria-label="${esc(st.t)}"><i>${st.done ? ic(P.check) : ''}</i></button>
         <div class="tk-m"><span class="tk-t"><bdi>${esc(st.t)}</bdi></span></div>
         <button class="ib" type="button" data-act="gsdel" data-gid="${id}" data-sid="${esc(st.id)}" aria-label="امسح الخطوة">${ic(P.close)}</button>
-      </div>`).join('')}</div>` : '<p class="hint">لسه مفيش خطوات — ضيف أول خطوة واضحة تحت.</p>'}
+      </div>`;
+  const left = steps.filter((x) => !x.done);
+  const ended = steps.filter((x) => x.done);
+  // الخطوة الجاية الأول. واللي خلص مقفول، ولو كنت فاتحه بيفضل مفتوح بعد أي تعديل
+  const endOpen = !!box.querySelector('.steps-done')?.open;
+  const stepsBox = `<div class="blk">
+      <div class="blk-h"><h3>خطوات المشروع</h3><span>${fmtNum(ended.length)} من ${fmtNum(steps.length)}</span></div>
+      ${left.length ? `<div class="list">${left.map(stepRow).join('')}</div>` : ''}
+      ${ended.length ? `<details class="done-det steps-done"${endOpen ? ' open' : ''}><summary>خلصت (${fmtNum(ended.length)})${ic(P.chev)}</summary><div class="list">${ended.map(stepRow).join('')}</div></details>` : ''}
+      ${steps.length ? '' : '<p class="hint">لسه مفيش خطوات — ضيف أول خطوة واضحة تحت.</p>'}
       ${!g.done ? `<form class="addrow" data-act="gstepadd" data-gid="${id}">
         <input class="fld" data-role="gstepin" placeholder="+ خطوة جديدة في المشروع…" aria-label="خطوة جديدة" autocomplete="off" enterkeyhint="done">
         <button class="addbtn" type="submit" aria-label="ضيف الخطوة">${ic(P.plus)}</button>
@@ -888,13 +895,13 @@ export function updateGoalDetail(sh, g, sys, s) {
     </div>`;
 
   const linkedBox = `<div class="blk">
-      <div class="blk-h"><h3>مهام المشروع</h3><span>${fmtNum(linked.length)}</span></div>
+      <div class="blk-h"><h3>مهام المشروع</h3><span>${linked.length ? fmtNum(linked.length) : ''}</span></div>
       ${linked.length ? `<div class="list">${linked.map((t) => `<div class="tk${t.done ? ' done' : ''}${t.pri && !t.done ? ' pri' : ''}">
         <button class="tk-c" type="button" data-act="tdone" data-id="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${esc(t.t)}"><i>${t.done ? ic(P.check) : ''}</i></button>
-        <div class="tk-m"><span class="tk-t"><bdi>${esc(t.t)}</bdi></span><span class="tk-tags"><span class="tcat">${t.due ? (t.due <= s.today ? 'النهاردة' : shortDate(t.due)) : 'مجمّدة'}</span></span></div>
-      </div>`).join('')}</div>` : '<p class="hint">أي مهمة تضيفها هنا بتتربط بالمشروع (مع احترام حد ٣ مهام للنهاردة).</p>'}
+        <div class="tk-m"><span class="tk-t"><bdi>${esc(t.t)}</bdi></span><span class="tk-tags"><span class="tcat">${t.due ? (t.due <= s.today ? 'النهارده' : shortDate(t.due)) : 'مجمّدة'}</span></span></div>
+      </div>`).join('')}</div>` : '<p class="hint">أي مهمة تضيفها هنا بتتربط بالمشروع (مع احترام حد ٣ مهام للنهارده).</p>'}
       ${!g.done ? `<form class="addrow" data-act="gtaskadd" data-gid="${id}">
-        <input class="fld" data-role="gtaskin" placeholder="+ مهمة للنهاردة في المشروع ده…" aria-label="مهمة جديدة" autocomplete="off" enterkeyhint="done">
+        <input class="fld" data-role="gtaskin" placeholder="+ مهمة للنهارده في المشروع ده…" aria-label="مهمة جديدة" autocomplete="off" enterkeyhint="done">
         <button class="addbtn" type="submit" aria-label="ضيف المهمة">${ic(P.plus)}</button>
       </form>` : ''}
     </div>`;

@@ -15,7 +15,7 @@ export const state = {
   periods: [], // الفترات: { id, name?, from, to, goal?, note? }
   goals: [], // الأهداف
   debts: [], // اللي عليّا واللي ليّا: { id, who, dir, a, d, note?, pays: [{ d, a }], at }
-  recurring: [], // الثابت كل شهر: { id, k: inc|bill|inst|gam, n, a, day, c?, cnt?, pre?, turn?, ym, at }
+  recurring: [], // الثابت كل شهر: { id, k: inc|bill|inst|gam, n, a, day, c?, cnt?, pre?, turn?, turn2?, ym, at }
   savings: [], // بحوّش لإيه: { id, n, target, by?, moves: [{ d, a }], at }
   accounts: [], // فلوسي فين: { id, n, since, def?, adj: [{ d, a, first? }], at } — الرصيد بيتحسب (logic.js: acFlows)
   settings: normalizeSettings(), // الإعدادات القابلة للتخصيص (list/settings)

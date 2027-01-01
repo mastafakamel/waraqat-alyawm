@@ -454,6 +454,7 @@ function render() {
     tab.update(view);
   } else if (state.tab === 'time') {
     const entering = shown !== 'time';
+    if (entering) ui.tfold = null; // حد طيّة «اللي اتسجل» بيتحسب من جديد كل ما تدخل الصفحة
     const keep = keepScroll(view);
     setHtml(view, renderTime(state, ui, ctx));
     restoreScroll(view, keep);
@@ -1755,7 +1756,7 @@ function findRc(id) {
 function openRc(id) {
   const it = id ? findRc(id) : null;
   if (id && !it) return;
-  ui.rc = it ? { ...it } : { id: null, k: 'bill', n: '', a: '', day: '', c: 'بيت', pre: 0 };
+  ui.rc = it ? { ...it, two: it.turn2 != null } : { id: null, k: 'bill', n: '', a: '', day: '', c: 'بيت', pre: 0 };
   openSheet({ ...rcSheet(ui.rc, state), draft: `rc:${id || 'new'}`, onClose: () => { ui.rc = null; } });
   sheetEl()?.querySelector('[data-focus]')?.focus({ preventScroll: true });
 }
@@ -1767,7 +1768,7 @@ function readRcForm() {
   ui.rc.n = (v('rcn') ?? ui.rc.n ?? '').trim();
   ui.rc.a = v('rca') ?? ui.rc.a;
   ui.rc.day = v('rcday') ?? ui.rc.day;
-  for (const [r, k] of [['rccnt', 'cnt'], ['rcpre', 'pre'], ['rcturn', 'turn']]) {
+  for (const [r, k] of [['rccnt', 'cnt'], ['rcpre', 'pre'], ['rcturn', 'turn'], ['rcturn2', 'turn2']]) {
     const x = v(r);
     if (x !== undefined) ui.rc[k] = x;
   }
@@ -1779,6 +1780,16 @@ function setRcKind(k) {
   ui.rc.c = k === 'bill' ? 'بيت' : k === 'inc' ? INC_CATS[0] : '';
   const f = sheetEl()?.querySelector('[data-out="rcform"]');
   if (f) f.innerHTML = rcFormHtml(ui.rc, state);
+}
+/** الجمعية بتتقبض مرة واحدة ولا على مرتين: الفورم بيترسم تاني عشان خانة القبضة التانية تظهر أو تختفي. */
+function setRcTwo(two) {
+  if (!ui.rc) return;
+  readRcForm();
+  ui.rc.two = two;
+  const f = sheetEl()?.querySelector('[data-out="rcform"]');
+  if (!f) return;
+  f.innerHTML = rcFormHtml(ui.rc, state);
+  f.querySelector('[data-act="rctwo"][aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 function setRcCat(c) {
   if (!ui.rc) return;
@@ -1804,18 +1815,22 @@ function saveRc() {
   if (!(day >= 1 && day <= 31)) return toastErr('اكتب يوم من ١ لـ ٣١');
   if (multi && (!(cnt >= 1) || !Number.isSafeInteger(Math.round(a * 100) * cnt))) return toastErr('اكتب عدد الشهور كلها');
   if (multi && (pre < 0 || pre >= cnt)) return toastErr('اللي اتدفع لازم يبقى أقل من عدد الشهور');
+  const two = f.k === 'gam' && f.two;
+  const turn2 = Math.round(num(f.turn2));
   if (f.k === 'gam' && !(turn >= 1 && turn <= cnt)) return toastErr(`دورك لازم يبقى من ١ لـ ${fmtNum(cnt)}`);
+  if (two && !(turn2 > turn && turn2 <= cnt)) return toastErr(`القبضة التانية لازم تبقى بعد الأولى، ولحد الشهر ${fmtNum(cnt)}`);
   const item = {
     k: f.k, n: f.n, a, day,
     ...(f.c ? { c: f.c } : {}),
     ...(multi ? { cnt, pre } : {}),
     ...(f.k === 'gam' ? { turn } : {}),
+    ...(two ? { turn2 } : {}),
   };
   if (f.id) {
     const old = findRc(f.id);
     if (!old) return undefined;
     // الحقول اللي مالهاش لازمة في النوع الجديد بتتشال (undefined = امسح)
-    patchItem('recurring', f.id, { c: undefined, cnt: undefined, pre: undefined, turn: undefined, ...item });
+    patchItem('recurring', f.id, { c: undefined, cnt: undefined, pre: undefined, turn: undefined, turn2: undefined, ...item });
   } else {
     addItem('recurring', { id: uid(), ...item, ym: state.today.slice(0, 7), at: Date.now() });
   }
@@ -2028,12 +2043,25 @@ function saveIdeaEdit() {
   requestClose();
   toast('اتحفظ تعديل الفكرة');
 }
+/** أزرار شاشة الفكرة بتشتغل على اللي قدامك: لو عدّلت النص أو التصنيف، التعديل بيتحفظ الأول. false = النص فاضي. */
+function keepIdeaEdit(id) {
+  if (!ui.ie || String(ui.ie.id) !== String(id)) return true;
+  const box = sheetEl()?.querySelector('[data-role="ietxt"]');
+  const t = (box?.value || '').trim();
+  if (!t) { toastErr('اكتب نص الفكرة'); box?.focus(); return false; }
+  const diff = changedOnly(ui.ie.was, { t, c: ui.ie.c });
+  if (Object.keys(diff).length) patchItem('ideas', id, diff);
+  ui.ie.was = { t, c: ui.ie.c };
+  return true;
+}
 function ideaToTask(id) {
+  if (!keepIdeaEdit(id)) return;
   const it = state.ideas.find((x) => String(x.id) === String(id));
   if (!it) return;
   refreshToday();
   const txt = it.t.replace(/\s+/g, ' ').trim().slice(0, 140);
   if (tryAddTodayTask(txt, { goalId: sysNow().activeProject?.id || '' })) {
+    if (ui.ie) requestClose();
     toast('اتحولت لمهمة في النهارده ✓');
   }
 }
@@ -3187,7 +3215,7 @@ function addLine(form) {
   return toast(`اتكتب في ${label}`);
 }
 
-// ---------- نظام الفلتر والربط الموحّد (المجال ← هدف ← ٣ مشاريع شغّالة بالكتير ← ٣ مهام للنهاردة + عادات للمجال) ----------
+// ---------- نظام الفلتر والربط الموحّد (المجال ← هدف ← ٣ مشاريع شغّالة بالكتير ← ٣ مهام للنهارده + عادات للمجال) ----------
 const findGoal = (id) => state.goals.find((x) => String(x.id) === String(id));
 
 /** بيفضّي مكان لمشروع شغّال: لو الشغّالين (غير ده) وصلوا ٣، بيجمّد الأقدم فيهم. بيرجّع اسمه، أو null لو مفيش حاجة اتجمّدت. */
@@ -3350,7 +3378,7 @@ function saveFilterSheet() {
     return toast(f.st === 'active' ? `اتضافت عادة «${t}» للمجال ✓` : `اتحفظت عادة «${t}» في المجمّد`);
   }
 
-  // ٢. مهمة مرة واحدة ← قاعدة ٣ مهام بالكتير للنهاردة
+  // ٢. مهمة مرة واحدة ← قاعدة ٣ مهام بالكتير للنهارده
   if (f.kind === 'task') {
     refreshToday();
     const sys = sysNow();
@@ -3373,15 +3401,15 @@ function saveFilterSheet() {
         patchItem('tasks', f.swapTaskId, { due: '' });
         save(state.today);
         requestClose();
-        return toast('اتبدّلت المهمة واتضافت للنهاردة ✓');
+        return toast('اتبدّلت المهمة واتضافت للنهارده ✓');
       }
       save('');
       requestClose();
-      return toast(`اتحفظت في المجمّد (عندك ${fmtNum(TODAY_TASK_LIMIT)} مهام للنهاردة)`);
+      return toast(`اتحفظت في المجمّد (عندك ${fmtNum(TODAY_TASK_LIMIT)} مهام للنهارده)`);
     }
     save(state.today);
     requestClose();
-    return toast('اتضافت لمهام النهاردة ✓');
+    return toast('اتضافت لمهام النهارده ✓');
   }
 
   // ٣. هدف (ليه؟) — اختيارياً بقياس تقدّم تلقائي أو عدّاد يدوي
@@ -3590,7 +3618,7 @@ function activateTaskForToday(id) {
   const chk = canAddTodayTask(state.tasks, state.today, id);
   if (chk.ok) {
     patchItem('tasks', id, { due: state.today });
-    toast('اتنقلت لمهام النهاردة ✓');
+    toast('اتنقلت لمهام النهارده ✓');
     return;
   }
   ui.tswap = { id: t.id, t: t.t };
@@ -3608,7 +3636,7 @@ function doTaskSwap(swapOutId) {
   }
   ui.tswap = null;
   requestClose();
-  toast('اتجمّدت القديمة ودخلت دي للنهاردة ✓');
+  toast('اتجمّدت القديمة ودخلت دي للنهارده ✓');
 }
 
 function doTaskSwapFreeze() {
@@ -4015,7 +4043,7 @@ function addGoalTask(form) {
   const v = inp.value.trim();
   if (!v) return inp.focus();
   inp.value = '';
-  if (tryAddTodayTask(v, { goalId: gid })) toast('اتضافت لمهام النهاردة ✓');
+  if (tryAddTodayTask(v, { goalId: gid })) toast('اتضافت لمهام النهارده ✓');
   return undefined;
 }
 function openGoalArchive(id) {
@@ -4059,6 +4087,7 @@ function deleteGoal(id) {
   toast(`اتمسح "${r.item.t}"`, 'رجّع', () => restoreItem('goals', r));
 }
 function ideaToGoal(id) {
+  if (!keepIdeaEdit(id)) return;
   const idea = state.ideas.find((x) => String(x.id) === String(id));
   if (!idea) return;
   const pMap = { شغل: 'work', مشروع: 'work', تعلم: 'growth', شخصي: 'health' };
@@ -4355,6 +4384,8 @@ document.addEventListener('click', async (e) => {
     case 'rcopen': return openRc(b.dataset.id);
     case 'rckind': return setRcKind(b.dataset.v);
     case 'rccat': return setRcCat(b.dataset.c);
+    case 'rctwo': return setRcTwo(b.dataset.v === '2');
+    case 'duego': return document.querySelector('[data-out="mdue"]')?.scrollIntoView({ block: 'start' });
     case 'rcdo': return doRc(b);
     case 'rcundo': return undoRc(b.dataset.id, 'get' in b.dataset, state.today, b.dataset.movement);
     case 'rcdel':
@@ -4430,6 +4461,12 @@ document.addEventListener('click', async (e) => {
     case 'tptog': {
       // فتح/قفل فترة بإيدك: بيغلب القاعدة لحد ما تغيّر اليوم المفتوح
       ui.topen = { [state.cur]: { ...(ui.topen?.[state.cur] || {}), [b.dataset.p]: b.getAttribute('aria-expanded') !== 'true' } };
+      return render();
+    }
+    // «اللي اتسجل» من أول الفترة: سطر واحد لحد ما تفتحه، وكل فترة لوحدها
+    case 'tpast': {
+      const was = ui.tpast?.[state.cur] || {};
+      ui.tpast = { [state.cur]: { ...was, [b.dataset.p]: !was[b.dataset.p] } };
       return render();
     }
     // «الساعات الجاية» في الفترة اللي إنت فيها: مقفولة لحد ما تفتحها، ولما اليوم يتغيّر بترجع تتقفل
@@ -4526,7 +4563,11 @@ document.addEventListener('click', async (e) => {
     case 'itask': return ideaToTask(id);
     case 'ipin': {
       const it = state.ideas.find((x) => String(x.id) === id);
-      return it && patchItem('ideas', id, { pin: !it.pin });
+      if (!it) return undefined;
+      patchItem('ideas', id, { pin: !it.pin });
+      b.textContent = it.pin ? 'شيل التثبيت' : 'ثبّتها فوق'; // الشاشة مابتترسمش تاني عشان اللي بتكتبه مايضيعش
+      b.setAttribute('aria-pressed', String(!!it.pin));
+      return toast(it.pin ? 'اتثبّتت فوق' : 'اتشال التثبيت');
     }
     case 'idel': return deleteItem('ideas', id);
     case 'igoal': return ideaToGoal(id);

@@ -53,7 +53,7 @@ export function periodCardToday(p, ev, s) {
   const stepsLike = ev.kind === 'project' && (ev.source === 'steps' || !!ev.projectId);
   const valHtml = stepsLike
     ? `${fmtMoney(ev.cur)} <small>من ${fmtMoney(ev.target)} خطوة</small>`
-    : `${fmtMoney(ev.cur)} <small>/ ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}</small>`;
+    : `${fmtMoney(ev.cur)} <small>من ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}</small>`;
 
   const footText = stepsLike && ev.nextStep
     ? `الجاية: <b>${esc(ev.nextStep)}</b>`
@@ -105,7 +105,7 @@ export function updatePeriodDetail(sh, p, ev, s) {
   let goalHtml = '';
   if (ev) {
     const showTick = !ev.ended && ev.timePct > 0 && ev.timePct < 100;
-    const valStr = `${fmtMoney(ev.cur)} / ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}`;
+    const valStr = `${fmtMoney(ev.cur)} من ${fmtMoney(ev.target)}${ev.unit ? ` ${esc(ev.unit)}` : ''}`;
 
     let controls = '';
     if (!ev.ended) {
@@ -493,7 +493,7 @@ export function updateSettings(root, s, ui, sx = { configured: false }) {
 
   // ١. اليوم والمطلوب
   const targetsHtml = `<div class="blk">
-      <div><span class="lbl">بداية اليوم المنطقي</span>
+      <div><span class="lbl">اليوم الجديد بيبدأ إمتى؟</span>
         <div class="picks">${[3, 4, 5].map((h) => `<button class="pk" type="button" data-act="setdaystart" data-v="${h}" aria-pressed="${cfg.dayStart === h}">${fmtNum(h)} الفجر</button>`).join('')}</div>
       </div>
       <div class="g2">

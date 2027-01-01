@@ -2423,11 +2423,11 @@ export function addDebtPay(d, a, day) {
 
 // ---------- الثابت كل شهر (list/recurring) ----------
 /*
- * البند: { id, k, n, a, day, c?, cnt?, pre?, turn?, ym, at }
+ * البند: { id, k, n, a, day, c?, cnt?, pre?, turn?, turn2?, ym, at }
  *  k: 'inc' دخل ثابت (القيمة بتتغير)، 'bill' مصروف ثابت، 'inst' قسط، 'gam' جمعية.
  *  a: المبلغ في الشهر (في الدخل: المعتاد، واختياري). day: يوم في الشهر (ولو الشهر أقصر، آخر يوم فيه).
  *  ym: أول شهر اتسجل فيه. cnt (قسط وجمعية): عدد الشهور كلها، وpre: اتدفع منهم كام قبل ما يتسجل.
- *  turn (جمعية): رقم شهر قبضك.
+ *  turn (جمعية): رقم شهر قبضك. turn2 (اختياري): بتتقبض على مرتين، وده شهر القبضة التانية (2027-01-01).
  * الدفع بيتسجل في مستند اليوم، فمسحه من هناك بيرجّع البند «مستحق» (مصدر واحد للحقيقة، 2026-12-09):
  *  دخل ← day.inc بـ rc، ومصروف ثابت ← day.exp بـ rc (صرف حقيقي، بس برّه السقف والمتوسط)،
  *  وقسط وجمعية ← day.mv = [{ rc, a, got? }] (مش صرف: سداد وتحويش، وgot = قبضت الجمعية).
@@ -2478,7 +2478,8 @@ export function rcLog(it, days) {
  * حالة البند في شهر today:
  *  paid: اتدفع/نزل الشهر ده، due: ميعاده، need: لسه مستحق، done: القسط أو الجمعية خلصوا،
  *  a: المبلغ المقترح (الدخل: آخر مرة نزل، أو المعتاد)، left/leftA: شهور وفلوس فاضلة في القسط،
- *  idx: رقم شهر الجمعية، getYm/get: شهر قبضك، ولو جه ولسه ماقبضتش.
+ *  idx: رقم شهر الجمعية، getYm/get: شهر القبضة الجاية، ولو جه ولسه ماقبضتش.
+ *  parts: بتتقبض على كام مرة، getN: رقم القبضة الجاية، getA: مبلغها، gotA: اتقبض كام، got: اتقبضت كلها.
  */
 export function rcState(it, days, today) {
   const ym = today.slice(0, 7);
@@ -2510,9 +2511,23 @@ export function rcState(it, days, today) {
     st.idx = (+it.pre || 0) + 1 + monthsBetween(it.ym || ym, ym);
     st.done = st.idx > (+it.cnt || 0);
     // شهر القبض ثابت: من أول شهر اتسجلت فيه (رقمه pre + 1)، مش من الشهر اللي إحنا فيه
-    st.getYm = addMonths(it.ym || ym, (+it.turn || 1) - ((+it.pre || 0) + 1));
-    st.got = log.some((l) => l.got);
-    st.getA = cents(it.a) * (+it.cnt || 0) / 100;
+    const turn = +it.turn || 1;
+    const two = +it.turn2 > turn;
+    const pre = +it.pre || 0;
+    const total = cents(it.a) * (+it.cnt || 0);
+    const half = Math.round(total / 2);
+    const gots = log.filter((l) => l.got);
+    // على مرتين: قبضة شهرها عدّى قبل ما تضيف الجمعية هنا = قبضتها وقتها، فمابنطلبهاش تاني
+    st.before = two ? (+it.turn2 <= pre ? 2 : turn <= pre ? 1 : 0) : 0;
+    const n = st.before + gots.length;
+    const sum = gots.reduce((s, l) => s + cents(l.a), 0) + (st.before === 2 ? total : st.before ? half : 0);
+    st.parts = two ? 2 : 1;
+    st.got = two ? n >= 2 || (n > 0 && sum >= total) : n > 0;
+    st.gotA = sum / 100;
+    st.getN = two && n > 0 ? 2 : 1;
+    st.getYm = addMonths(it.ym || ym, (st.getN === 2 ? +it.turn2 : turn) - (pre + 1));
+    // التانية = كل اللي فاضل، مش النص: لو الأولى جت أقل، الفرق بييجي معاها
+    st.getA = (!two ? total : st.getN === 2 ? Math.max(0, total - sum) : half) / 100;
     st.getDue = rcDueDate(it, st.getYm);
     st.get = !st.got && st.getYm <= ym && st.getDue <= today;
   }
@@ -2858,7 +2873,8 @@ function validFinancialItem(id, x) {
     Number.isInteger(x.day) && x.day >= 1 && x.day <= 31 && (x.ym == null || validMonth(x.ym)) &&
     (!multi || (Number.isSafeInteger(x.cnt) && x.cnt > 0 && Number.isSafeInteger(cents(x.a) * x.cnt) &&
       (x.pre == null || (Number.isInteger(x.pre) && x.pre >= 0 && x.pre < x.cnt)))) &&
-    (x.k !== 'gam' || (Number.isInteger(x.turn) && x.turn >= 1 && x.turn <= x.cnt));
+    (x.k !== 'gam' || (Number.isInteger(x.turn) && x.turn >= 1 && x.turn <= x.cnt &&
+      (x.turn2 == null || (Number.isInteger(x.turn2) && x.turn2 > x.turn && x.turn2 <= x.cnt))));
 }
 
 // نفس الفحص قبل الحفظ والرفع والسحب والاستيراد، بما فيه الناتج بعد جمع الحركات.
@@ -3074,14 +3090,14 @@ export function isBacklogGoal(g) {
   return !!g && !g.done && (g.st === 'backlog' || g.st === 'frozen');
 }
 
-/** مهام النهاردة المفتوحة فقط (بحد أقصى ٣ للتركيز). */
+/** مهام النهارده المفتوحة فقط (بحد أقصى ٣ للتركيز). */
 export function todayOpenTasks(tasks, today) {
   return (tasks || [])
     .filter((t) => !t.done && t.due && t.due <= today)
     .sort((a, b) => (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (a.at || 0) - (b.at || 0));
 }
 
-/** فحص قاعدة الـ ٣ مهام للنهاردة قبل الإضافة أو النقل للنهاردة. */
+/** فحص قاعدة الـ ٣ مهام للنهارده قبل الإضافة أو النقل للنهارده. */
 export function canAddTodayTask(tasks, today, excludeId = '') {
   const open = todayOpenTasks(tasks, today).filter((t) => String(t.id) !== String(excludeId));
   return { ok: open.length < TODAY_TASK_LIMIT, count: open.length, limit: TODAY_TASK_LIMIT, open };
@@ -3432,7 +3448,7 @@ export function goalsSummary(goals, ctx) {
 
 /**
  * حالة النظام الكاملة بناءً على الفلتر والربط الموحّد:
- * المجال ← هدف (ليه) ← مشروع (إيه اللي هيحققه — ٣ شغّالين بالكتير) ← مهمة النهاردة (٣ بالكتير)
+ * المجال ← هدف (ليه) ← مشروع (إيه اللي هيحققه — ٣ شغّالين بالكتير) ← مهمة النهارده (٣ بالكتير)
  * + العادات تخدم المجال مباشرة (شغّالة / مجمّدة) من غير هدف تحتها.
  */
 export function systemState(goals, tasks, settings, ctx = {}) {

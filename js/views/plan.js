@@ -79,13 +79,13 @@ function nextBox(p, s, heavy) {
 
 // ---------- «المواعيد»: قرار واحد ----------
 const units = (n, cls, all) => `<span class="ld-u ${cls}" style="--n:${all}" aria-hidden="true">${'<i></i>'.repeat(Math.max(0, n))}</span>`;
-function loadHtml(l, today) {
+function loadHtml(l, today, inRow = false) {
   const p = l.pick;
   if (!p) return '';
   const why = dueLine(p, today, true, true).t;
   const act = `<div class="ld-p"><span><small>${l.heavy && l.n > 1 ? 'ابدأ بقرار واحد' : 'محتاج قرارك'}</small><b><bdi>${esc(p.short)}</bdi></b><small class="mu">${esc(why)}</small></span>
       <button type="button" class="pd-btn" data-act="decide" data-id="${esc(p.id)}" aria-label="قرّر في ${esc(p.t)}">قرّر${ic(P.chev)}</button></div>`;
-  if (!l.heavy) return `${pdHead('المواعيد', `<bdi>${esc(cutName(p.short))}</bdi> محتاج قرار`)}<section class="pd-pan" aria-label="المواعيد">${act}</section>`;
+  if (!l.heavy) return inRow ? '' : `<section class="pd-pan ld-one" aria-label="المواعيد">${act}</section>`;
   const top = Math.min(28, Math.max(l.need, l.pace));
   return `${pdHead(l.n === 1 ? 'المعاد' : 'المواعيد', esc(loadLine(l)))}<section class="pd-pan ld" aria-label="المواعيد">
       <div class="ld-r"><small>سرعتك</small>${units(Math.min(l.pace, top), 'on', top)}<b>${nz(l.pace)}</b></div>
@@ -106,7 +106,7 @@ function restHtml(ps, s, heavy, pick = null) {
     return `<div class="nx-b">
         <button type="button" class="nx-nm" data-act="gopen" data-id="${esc(p.id)}"><span class="nx-t"><b><bdi>${esc(p.short)}</bdi></b><span><b>${fmtNum(p.left)}</b> ${leftW(p.left)}</span></span>${cells(p, 1)}</button>
         <div class="nx-s"><span><small>الجاية</small><bdi>${esc(nx.t)}</bdi></span>${doneBtn(nx, 'q')}</div>
-        ${pick === p ? '' : dueBtn(p, s.today, heavy)}
+        ${pick === p && heavy ? '' : pick === p ? `<div class="ld-p in"><span><small>محتاج قرارك</small><small class="mu">${esc(dueLine(p, s.today, true, true).t)}</small></span><button type="button" class="pd-btn" data-act="decide" data-id="${esc(p.id)}" aria-label="قرّر في ${esc(p.t)}">قرّر${ic(P.chev)}</button></div>` : dueBtn(p, s.today, heavy)}
       </div>`;
   }).join('');
   const line = live.length > 1 ? 'خطوة واحدة من كل مشروع' : live.length ? 'خطوة واحدة، والباقي بعدين' : 'مفيش خطوة مفتوحة';
@@ -117,7 +117,7 @@ function restHtml(ps, s, heavy, pick = null) {
 export function planHtml(ps, s, load) {
   const i = ps.findIndex((p) => p.kind === 'steps' && p.left > 0);
   const first = i < 0 ? null : ps[i];
-  return `${first ? nextBox(first, s, load.heavy) : ''}${loadHtml(load, s.today)}${restHtml(ps.filter((p) => p !== first), s, load.heavy, load.pick)}`;
+  return `${first ? nextBox(first, s, load.heavy) : ''}${loadHtml(load, s.today, !!load.pick && load.pick !== first && load.pick.kind === 'steps' && load.pick.left > 0)}${restHtml(ps.filter((p) => p !== first), s, load.heavy, load.pick)}`;
 }
 
 // ---------- «قرّر» ----------

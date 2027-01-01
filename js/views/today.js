@@ -392,7 +392,7 @@ function prayersSection(s, activePick) {
   const ps = prayerSummary(s.day);
   const stat = ps.count
     ? `${fmtNum(ps.count)} من ٥${ps.avg != null ? `، خشوع ${fmtNum(ps.avg)}` : ''}`
-    : 'اضغط على أي صلاة لتقييم خشوعك';
+    : 'دوس على الصلاة تقيّم خشوعك';
   return `<div class="sec" id="prayers-sec"><b>الصلوات والخشوع</b><span class="${ps.count ? '' : 'mut'}">${stat}</span></div>
     <section class="panel pblock" aria-label="الصلوات والخشوع">
       ${salahRow(s.day, activePick)}
@@ -461,7 +461,7 @@ function habitsSection(s, linkedHabits, hOpen = {}) {
 
   // التفاصيل (نوع التمرين، والصفحات…) جوه البلاطة بس: أول «تم» بيفتح شاشتها لوحده، والتعديل بعدها بدوسة طويلة
   const hold = items.some(({ h }) => habitHasDetail(h)) ? '، وطويلة للتفاصيل' : '';
-  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="mut">دوس: تم ← جزئي ← لأ${hold}</span></div>
+  return `<div class="sec" id="habits-sec"><b>العادات اليومية</b><span class="mut">${groups.some((g) => hOpen[g.id] === true) ? `دوس: تم ← جزئي ← لأ${hold}` : ''}</span></div>
     <section class="panel hunified" aria-label="العادات اليومية">
       <div class="h-sum"${pct ? ` role="img" aria-label="${esc(`${big}، ${sub}`)}"` : ''}>${ring}<span class="h-sum-t"><b>${big}</b><span>${sub}</span></span></div>
       ${areas}
